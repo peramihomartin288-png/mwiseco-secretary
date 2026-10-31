@@ -97,6 +97,7 @@ export default function ProfilesList() {
     const { error } = await supabase
       .from('profiles')
       .insert([{ 
+        id: crypto.randomUUID(),
         full_name: fullName, 
         role, 
         subject, 
