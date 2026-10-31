@@ -43,7 +43,8 @@ export default function BackupPage() {
         let rows: any[] = []
         let start = 0
         while (true) {
-          const { data, error } = await supabase.from(table).select('*').range(start, start + 999)
+          const query = table === 'admin_settings' ? supabase.from(table).select('id,email,created_at') : supabase.from(table).select('*')
+          const { data, error } = await query.range(start, start + 999)
           if (error) throw new Error(table + ': ' + error.message)
           const batch = data || []
           rows = rows.concat(batch)
