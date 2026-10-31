@@ -5,6 +5,8 @@ import AppLayout from '../../components/layout/AppLayout'
 export default function MessagesList() {
   const [messages, setMessages] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [hasMore, setHasMore] = useState(false)
   const [selectedMsg, setSelectedMsg] = useState<any>(null)
   const [searchTerm, setSearchTerm] = useState('')
   const [filter, setFilter] = useState<'all' | 'unread' | 'read'>('all')
@@ -25,13 +27,38 @@ export default function MessagesList() {
 
   const fetchMessages = async () => {
     setLoading(true)
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('messages')
       .select('*')
       .order('created_at', { ascending: false })
-    
-    if (data) setMessages(data)
+      .range(0, 49)
+
+    if (error) {
+      showToast('Imeshindikana kupakia ujumbe: ' + error.message, 'error')
+    } else {
+      setMessages(data || [])
+      setHasMore((data?.length || 0) === 50)
+    }
     setLoading(false)
+  }
+
+  const loadMoreMessages = async () => {
+    if (loadingMore || !hasMore) return
+    setLoadingMore(true)
+    const from = messages.length
+    const { data, error } = await supabase
+      .from('messages')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .range(from, from + 49)
+
+    if (error) {
+      showToast('Imeshindikana kupakia ujumbe zaidi: ' + error.message, 'error')
+    } else {
+      setMessages(current => [...current, ...(data || [])])
+      setHasMore((data?.length || 0) === 50)
+    }
+    setLoadingMore(false)
   }
 
   useEffect(() => {
@@ -45,7 +72,7 @@ export default function MessagesList() {
       .eq('id', id)
     
     if (!error) {
-      setMessages(messages.map(m => m.id === id ? { ...m, is_read: true } : m))
+      setMessages(current => current.map(m => m.id === id ? { ...m, is_read: true } : m))
     }
   }
 
@@ -65,7 +92,7 @@ export default function MessagesList() {
       .eq('id', deleteId)
     
     if (!error) {
-      setMessages(messages.filter(m => m.id !== deleteId))
+      setMessages(current => current.filter(m => m.id !== deleteId))
       setSelectedMsg(null)
       setMobileView('list')
       showToast('Ujumbe umefutwa.', 'success')
@@ -322,6 +349,17 @@ export default function MessagesList() {
                     </div>
                   </div>
                 ))}
+              </div>
+            )}
+            {!loading && hasMore && (
+              <div className="border-t border-slate-100 p-3">
+                <button
+                  onClick={loadMoreMessages}
+                  disabled={loadingMore}
+                  className="w-full rounded-lg bg-orange-50 px-4 py-2.5 text-xs font-bold text-orange-700 hover:bg-orange-100 disabled:opacity-50"
+                >
+                  {loadingMore ? 'Inapakia...' : 'Pakia ujumbe 50 zaidi'}
+                </button>
               </div>
             )}
           </div>
