@@ -108,6 +108,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         { name: 'Ripoti', path: '/dashboard/reports', icon: Icons.reports },
         { name: 'Walimu', path: '/dashboard/profiles', icon: Icons.profiles },
         { name: 'Mipangilio', path: '/dashboard/settings', icon: Icons.settings },
+        { name: 'Backup na Storage', path: '/dashboard/backup', icon: Icons.settings },
       ]
     }
   ]
@@ -118,6 +119,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     // Handle nested routes
     if (location.pathname.includes('/dashboard/results/view/')) return 'Matokeo ya Mwanafunzi'
     if (location.pathname === '/dashboard/reports') return 'Ripoti za Matokeo'
+    if (location.pathname === '/dashboard/backup') return 'Backup na Storage'
     const current = allItems.find(item => item.path === location.pathname)
     return current?.name || 'Dashibodi'
   }
