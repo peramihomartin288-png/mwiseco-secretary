@@ -1,0 +1,773 @@
+import { useState, useEffect } from 'react'
+import { useParams, useNavigate } from 'react-router-dom'
+import { supabase } from '../../lib/supabase'
+import AppLayout from '../../components/layout/AppLayout'
+
+export default function ViewResultDetails() {
+  const { schoolNumber, examType, year } = useParams()
+  const navigate = useNavigate()
+  
+  const [students, setStudents] = useState<any[]>([])
+  const [centreData, setCentreData] = useState<any>(null)
+  const [loading, setLoading] = useState(true)
+
+  const isNecta = ['CSEE', 'FTNA', 'PSLE'].includes(examType || '')
+  const tableName = isNecta ? 'results_necta' : 'results_school'
+
+  const [isEditing, setIsEditing] = useState(false)
+  const [editCentre, setEditCentre] = useState<any>({})
+  const [isSaving, setIsSaving] = useState(false)
+  
+  const [editingStudentId, setEditingStudentId] = useState<string | null>(null)
+  const [studentForm, setStudentForm] = useState<any>({})
+  const [subjectsString, setSubjectsString] = useState('')
+
+  // Search & Sort
+  const [searchTerm, setSearchTerm] = useState('')
+  const [sortBy, setSortBy] = useState<'number' | 'points' | 'division'>('number')
+
+  // Student detail modal
+  const [selectedStudent, setSelectedStudent] = useState<any>(null)
+
+  // Toast
+  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null)
+  const showToast = (message: string, type: 'success' | 'error' = 'success') => {
+    setToast({ message, type })
+    setTimeout(() => setToast(null), 3000)
+  }
+
+  const fetchData = async () => {
+    setLoading(true)
+    const { data: centre } = await supabase.from('exam_centres').select('*').eq('school_number', schoolNumber).eq('exam_type', examType).eq('year', year).maybeSingle()
+    if (centre) { setCentreData(centre); setEditCentre(centre) }
+
+    const { data: results } = await supabase.from(tableName).select('*').eq('exam_type', examType).eq('year', year).order(isNecta ? 'exam_number' : 'student_name', { ascending: true })
+    if (results) setStudents(results)
+    setLoading(false)
+  }
+
+  useEffect(() => { fetchData() }, [schoolNumber, examType, year])
+
+  const handleSaveCentre = async () => {
+    setIsSaving(true)
+    const { error } = await supabase.from('exam_centres').update({
+      total_passed: editCentre.total_passed,
+      centre_gpa: editCentre.centre_gpa,
+      div_1: editCentre.div_1, div_2: editCentre.div_2, div_3: editCentre.div_3, div_4: editCentre.div_4, div_0: editCentre.div_0
+    }).eq('school_number', schoolNumber).eq('exam_type', examType).eq('year', year)
+    if (error) showToast('Kosa: ' + error.message, 'error')
+    else { setIsEditing(false); fetchData(); showToast('Taarifa za kituo zimehifadhiwa!', 'success') }
+    setIsSaving(false)
+  }
+
+  const handleEditClick = (student: any) => {
+    setEditingStudentId(student.id)
+    setStudentForm(student)
+    
+    if (student.subjects && Object.keys(student.subjects).length > 0) {
+      const str = Object.entries(student.subjects).map(([k, v]) => `${k}: ${v}`).join(', ')
+      setSubjectsString(str)
+    } else {
+      setSubjectsString('')
+    }
+  }
+
+  const handleSaveStudent = async (id: string) => {
+    setIsSaving(true)
+    
+    let subjectsObj = {}
+    if (subjectsString.trim() !== '') {
+      subjectsString.split(',').forEach(item => {
+        const [sub, grade] = item.split(':')
+        if (sub && grade) subjectsObj[sub.trim().toUpperCase()] = grade.trim().toUpperCase()
+      })
+    }
+
+    const updateData: any = {
+      sex: studentForm.sex,
+      points: studentForm.points,
+      division: studentForm.division,
+      subjects: subjectsObj
+    }
+
+    if (!isNecta) {
+      updateData.student_name = studentForm.student_name
+    }
+
+    const { error } = await supabase.from(tableName).update(updateData).eq('id', id)
+    
+    if (error) showToast('Kosa: ' + error.message, 'error')
+    else { setEditingStudentId(null); fetchData(); showToast('Matokeo yamehifadhiwa!', 'success') }
+    setIsSaving(false)
+  }
+
+  // Filter & sort
+  const filteredStudents = students
+    .filter(s => !searchTerm || 
+      (isNecta ? s.exam_number : s.student_name)?.toLowerCase().includes(searchTerm.toLowerCase())
+    )
+    .sort((a, b) => {
+      if (sortBy === 'points') return (parseInt(a.points) || 0) - (parseInt(b.points) || 0)
+      if (sortBy === 'division') return (a.division || 'Z').localeCompare(b.division || 'Z')
+      const aKey = isNecta ? a.exam_number : a.student_name
+      const bKey = isNecta ? b.exam_number : b.student_name
+      return (aKey || '').localeCompare(bKey || '')
+    })
+
+  const divisionCounts = {
+    I: centreData?.div_1 || 0,
+    II: centreData?.div_2 || 0,
+    III: centreData?.div_3 || 0,
+    IV: centreData?.div_4 || 0,
+    '0': centreData?.div_0 || 0,
+  }
+  const totalDivisions = Object.values(divisionCounts).reduce((a, b) => a + b, 0)
+
+  const divisionConfig: any = {
+    I: { bg: 'bg-emerald-500', light: 'bg-emerald-100 text-emerald-700 border-emerald-200' },
+    II: { bg: 'bg-blue-500', light: 'bg-blue-100 text-blue-700 border-blue-200' },
+    III: { bg: 'bg-amber-500', light: 'bg-amber-100 text-amber-700 border-amber-200' },
+    IV: { bg: 'bg-orange-500', light: 'bg-orange-100 text-orange-700 border-orange-200' },
+    '0': { bg: 'bg-red-500', light: 'bg-red-100 text-red-700 border-red-200' },
+  }
+  const getDivConfig = (div: string) => divisionConfig[div] || { light: 'bg-slate-100 text-slate-700 border-slate-200', bg: 'bg-slate-400' }
+
+  const parseSubjects = (subjects: any) => {
+    if (!subjects) return []
+    if (typeof subjects === 'string') {
+      try { subjects = JSON.parse(subjects) } catch { return [] }
+    }
+    if (typeof subjects !== 'object') return []
+    return Object.entries(subjects).map(([key, val]) => ({ subject: key, grade: val as string }))
+  }
+
+  const getGradeColor = (grade: string) => {
+    const g = grade?.toUpperCase()
+    if (g === 'A') return 'bg-emerald-100 text-emerald-700 border-emerald-200'
+    if (g === 'B') return 'bg-blue-100 text-blue-700 border-blue-200'
+    if (g === 'C') return 'bg-amber-100 text-amber-700 border-amber-200'
+    if (g === 'D') return 'bg-orange-100 text-orange-700 border-orange-200'
+    if (g === 'F') return 'bg-red-100 text-red-700 border-red-200'
+    return 'bg-slate-100 text-slate-700 border-slate-200'
+  }
+
+  return (
+    <AppLayout>
+      <div className="max-w-6xl mx-auto space-y-6 animate-fade-in">
+        
+        {/* Toast */}
+        {toast && (
+          <div className={`fixed top-4 right-4 z-[100] flex items-center gap-3 px-5 py-3.5 rounded-xl shadow-2xl border backdrop-blur-xl animate-slide-down ${
+            toast.type === 'success' 
+              ? 'bg-emerald-50/95 border-emerald-200 text-emerald-800' 
+              : 'bg-red-50/95 border-red-200 text-red-800'
+          }`}>
+            <svg className="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d={toast.type === 'success' ? "M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" : "M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"} />
+            </svg>
+            <span className="text-sm font-medium">{toast.message}</span>
+          </div>
+        )}
+
+        {/* Header Banner */}
+        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-indigo-900 via-indigo-800 to-purple-900 p-6 sm:p-8 shadow-lg shadow-indigo-900/20">
+          <div className="absolute -top-20 -right-20 w-64 h-64 bg-purple-400/20 rounded-full blur-3xl"></div>
+          <div className="absolute -bottom-20 -left-10 w-56 h-56 bg-indigo-400/20 rounded-full blur-3xl"></div>
+
+          <div className="relative">
+            <div className="flex items-center justify-between mb-4">
+              <button 
+                onClick={() => navigate('/dashboard/results')} 
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-indigo-200 bg-white/10 hover:bg-white/20 border border-white/20 rounded-lg backdrop-blur transition"
+              >
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M15 19l-7-7 7-7" />
+                </svg>
+                Rudi
+              </button>
+
+              <button 
+                onClick={() => setIsEditing(!isEditing)} 
+                className={`group inline-flex items-center gap-2 px-4 py-2 rounded-xl font-semibold text-xs transition-all ${
+                  isEditing 
+                    ? 'bg-red-500 hover:bg-red-600 text-white shadow-md shadow-red-900/30' 
+                    : 'bg-white hover:bg-indigo-50 text-indigo-900 shadow-md'
+                }`}
+              >
+                {isEditing ? (
+                  <>
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                    Ghairi Kuedit
+                  </>
+                ) : (
+                  <>
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                    </svg>
+                    Hariri
+                  </>
+                )}
+              </button>
+            </div>
+
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+              <div>
+                <div className="flex items-center gap-2 mb-2.5">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-purple-500/20 border border-purple-400/30 text-[10px] font-bold text-purple-300 uppercase tracking-wider backdrop-blur-sm">
+                    <span className="w-1.5 h-1.5 rounded-full bg-purple-400 animate-pulse"></span>
+                    {isEditing ? 'Hali ya Kuedit' : isNecta ? 'Matokeo ya NECTA' : 'Matokeo ya Shule'}
+                  </span>
+                </div>
+                <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight">
+                  Matokeo ya {year}
+                </h1>
+                <p className="text-indigo-100/80 text-sm mt-1.5 font-medium flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1">
+                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                    </svg>
+                    {examType}
+                  </span>
+                  <span className="text-indigo-300/50">·</span>
+                  <span className="inline-flex items-center gap-1">
+                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+                    </svg>
+                    Kituo: {schoolNumber}
+                  </span>
+                </p>
+              </div>
+
+              <div className="flex items-center gap-3 bg-white/10 backdrop-blur border border-white/20 rounded-xl p-3 self-start sm:self-auto">
+                <div className="text-center px-3 border-r border-white/20">
+                  <p className="text-2xl font-bold text-white">{students.length}</p>
+                  <p className="text-[10px] text-indigo-200 uppercase tracking-wider font-semibold">Wanafunzi</p>
+                </div>
+                <div className="text-center px-3">
+                  <p className="text-2xl font-bold text-emerald-300">{centreData?.total_passed || 0}</p>
+                  <p className="text-[10px] text-indigo-200 uppercase tracking-wider font-semibold">Waliofaulu</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {loading ? (
+          <div className="space-y-4">
+            {[1, 2, 3].map((i) => (
+              <div key={i} className="bg-white rounded-2xl border border-slate-100 p-6">
+                <div className="h-5 bg-slate-100 rounded w-1/3 mb-4 animate-pulse"></div>
+                <div className="space-y-2">
+                  <div className="h-4 bg-slate-100 rounded w-full animate-pulse"></div>
+                  <div className="h-4 bg-slate-100 rounded w-5/6 animate-pulse"></div>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <>
+            {/* 1. OVERVIEW CARDS */}
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              <div className="relative bg-white rounded-2xl p-4 border border-slate-100 shadow-sm overflow-hidden">
+                <div className="absolute -top-8 -right-8 w-20 h-20 bg-emerald-50 rounded-full blur-xl"></div>
+                <div className="relative">
+                  <div className="flex items-center gap-2 mb-1">
+                    <svg className="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                    <span className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Waliofaulu</span>
+                  </div>
+                  {isEditing ? (
+                    <input 
+                      type="number" 
+                      value={editCentre.total_passed || ''} 
+                      onChange={e => setEditCentre({...editCentre, total_passed: e.target.value})} 
+                      className="w-full text-xl font-bold text-slate-800 bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-400 outline-none transition"
+                    />
+                  ) : (
+                    <p className="text-2xl font-bold text-slate-800">{centreData?.total_passed || '—'}</p>
+                  )}
+                </div>
+              </div>
+
+              <div className="relative bg-white rounded-2xl p-4 border border-slate-100 shadow-sm overflow-hidden">
+                <div className="absolute -top-8 -right-8 w-20 h-20 bg-indigo-50 rounded-full blur-xl"></div>
+                <div className="relative">
+                  <div className="flex items-center gap-2 mb-1">
+                    <svg className="w-4 h-4 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
+                    </svg>
+                    <span className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">GPA</span>
+                  </div>
+                  {isEditing ? (
+                    <input 
+                      type="text" 
+                      value={editCentre.centre_gpa || ''} 
+                      onChange={e => setEditCentre({...editCentre, centre_gpa: e.target.value})} 
+                      className="w-full text-xl font-bold text-slate-800 bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-400 outline-none transition"
+                    />
+                  ) : (
+                    <p className="text-2xl font-bold text-slate-800">{centreData?.centre_gpa || '—'}</p>
+                  )}
+                </div>
+              </div>
+
+              <div className="relative bg-white rounded-2xl p-4 border border-slate-100 shadow-sm overflow-hidden">
+                <div className="absolute -top-8 -right-8 w-20 h-20 bg-amber-50 rounded-full blur-xl"></div>
+                <div className="relative">
+                  <div className="flex items-center gap-2 mb-1">
+                    <svg className="w-4 h-4 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v13m0-13V6a2 2 0 112 2h-2zm0 0V5.5A2.5 2.5 0 109.5 8H12zm-7 4h14M5 12a2 2 0 110-4h14a2 2 0 110 4M5 12v7a2 2 0 002 2h10a2 2 0 002-2v-7" />
+                    </svg>
+                    <span className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Div I</span>
+                  </div>
+                  {isEditing ? (
+                    <input 
+                      type="number" 
+                      value={editCentre.div_1 || ''} 
+                      onChange={e => setEditCentre({...editCentre, div_1: e.target.value})} 
+                      className="w-full text-xl font-bold text-slate-800 bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-400 outline-none transition"
+                    />
+                  ) : (
+                    <p className="text-2xl font-bold text-slate-800">{divisionCounts.I}</p>
+                  )}
+                </div>
+              </div>
+
+              <div className="relative bg-white rounded-2xl p-4 border border-slate-100 shadow-sm overflow-hidden">
+                <div className="absolute -top-8 -right-8 w-20 h-20 bg-blue-50 rounded-full blur-xl"></div>
+                <div className="relative">
+                  <div className="flex items-center gap-2 mb-1">
+                    <svg className="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+                    </svg>
+                    <span className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Jumla</span>
+                  </div>
+                  <p className="text-2xl font-bold text-slate-800">{totalDivisions}</p>
+                </div>
+              </div>
+            </div>
+
+            {/* Save Button wakati wa kuedit */}
+            {isEditing && (
+              <div className="sticky top-4 z-20 bg-amber-50 border border-amber-200 rounded-xl p-3 flex items-center justify-between gap-3 shadow-lg">
+                <div className="flex items-center gap-2 text-xs">
+                  <svg className="w-4 h-4 text-amber-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                  </svg>
+                  <span className="text-amber-800 font-semibold">Unarekebisha taarifa za kituo</span>
+                </div>
+                <button 
+                  onClick={handleSaveCentre} 
+                  disabled={isSaving}
+                  className="inline-flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white rounded-lg font-semibold text-xs shadow-md hover:shadow-lg transition disabled:opacity-60"
+                >
+                  {isSaving ? (
+                    <>
+                      <svg className="animate-spin w-3.5 h-3.5" fill="none" viewBox="0 0 24 24">
+                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+                      </svg>
+                      Inahifadhi...
+                    </>
+                  ) : (
+                    <>
+                      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M5 13l4 4L19 7" />
+                      </svg>
+                      Hifadhi Kituo
+                    </>
+                  )}
+                </button>
+              </div>
+            )}
+
+            {/* 2. DIVISION DISTRIBUTION */}
+            <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+              <div className="p-5 border-b border-slate-100 bg-slate-50/50 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <svg className="w-4 h-4 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+                  </svg>
+                  <h2 className="text-sm font-bold text-slate-800">Mgawanyo wa Division</h2>
+                </div>
+                <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+                  {isEditing ? 'Inarekebishwa' : `${totalDivisions} wanafunzi`}
+                </span>
+              </div>
+
+              <div className="p-5 space-y-3">
+                {(['I', 'II', 'III', 'IV', '0'] as const).map((div) => {
+                  const key = div === '0' ? 'div_0' : `div_${['I','II','III','IV'].indexOf(div) + 1}`
+                  const count = divisionCounts[div]
+                  const percent = totalDivisions > 0 ? (count / totalDivisions) * 100 : 0
+                  const config = getDivConfig(div)
+                  return (
+                    <div key={div}>
+                      <div className="flex items-center justify-between mb-1.5">
+                        <div className="flex items-center gap-2">
+                          <span className={`inline-flex items-center justify-center w-8 h-8 rounded-lg text-xs font-bold border ${config.light}`}>
+                            {div}
+                          </span>
+                          <span className="text-xs font-semibold text-slate-700">Division {div}</span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          {isEditing ? (
+                            <input 
+                              type="number" 
+                              value={editCentre[key] || ''} 
+                              onChange={e => setEditCentre({...editCentre, [key]: e.target.value})} 
+                              className="w-16 text-xs font-bold text-slate-800 bg-slate-50 border border-slate-200 rounded-md px-2 py-1 text-center focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-400 outline-none transition"
+                            />
+                          ) : (
+                            <>
+                              <span className="text-xs font-bold text-slate-800">{count}</span>
+                              <span className="text-[10px] text-slate-400">({percent.toFixed(0)}%)</span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                      <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                        <div 
+                          className={`h-full ${config.bg} rounded-full transition-all duration-700`}
+                          style={{ width: `${percent}%` }}
+                        ></div>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+
+            {/* 3. ORODHA YA WANAFUNZI */}
+            <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+              <div className="p-5 border-b border-slate-100 bg-slate-50/50">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <svg className="w-4 h-4 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+                    </svg>
+                    <h2 className="text-sm font-bold text-slate-800">Orodha ya Wanafunzi</h2>
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 text-[10px] font-bold">
+                      {filteredStudents.length}
+                    </span>
+                  </div>
+                </div>
+
+                {!isEditing && (
+                  <div className="flex flex-col sm:flex-row gap-2 mt-3">
+                    <div className="relative flex-1 group">
+                      <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
+                        <svg className="w-4 h-4 text-slate-400 group-focus-within:text-indigo-600 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                        </svg>
+                      </div>
+                      <input
+                        type="text"
+                        placeholder={isNecta ? "Tafuta namba ya mtihani..." : "Tafuta jina la mwanafunzi..."}
+                        value={searchTerm}
+                        onChange={(e) => setSearchTerm(e.target.value)}
+                        className="w-full pl-10 pr-10 py-2 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-400 transition-all"
+                      />
+                      {searchTerm && (
+                        <button
+                          onClick={() => setSearchTerm('')}
+                          className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600 transition"
+                        >
+                          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
+                          </svg>
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-1 bg-white p-1 rounded-lg border border-slate-200">
+                      <span className="px-2 text-[10px] font-bold text-slate-500 uppercase tracking-wider">Panga:</span>
+                      {[
+                        { key: 'number', label: isNecta ? 'Namba' : 'Jina' },
+                        { key: 'points', label: 'Points' },
+                        { key: 'division', label: 'Division' }
+                      ].map((s) => (
+                        <button
+                          key={s.key}
+                          onClick={() => setSortBy(s.key as any)}
+                          className={`px-2.5 py-1 rounded text-[10px] font-semibold transition-all ${
+                            sortBy === s.key ? 'bg-indigo-900 text-white' : 'text-slate-600 hover:bg-slate-100'
+                          }`}
+                        >
+                          {s.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {filteredStudents.length === 0 ? (
+                <div className="p-12 text-center">
+                  <div className="w-16 h-16 mx-auto mb-3 rounded-2xl bg-slate-50 border border-slate-100 flex items-center justify-center">
+                    <svg className="w-8 h-8 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                    </svg>
+                  </div>
+                  <h3 className="text-sm font-bold text-slate-800 mb-1">Hakuna Mwanafunzi</h3>
+                  <p className="text-xs text-slate-500">
+                    {searchTerm ? `Hatukupata mwanafunzi mwenye "${searchTerm}"` : 'Hakuna wanafunzi kwenye kituo hiki.'}
+                  </p>
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead className="bg-slate-50 border-b border-slate-100">
+                      <tr>
+                        <th className="px-4 py-3 text-[10px] font-bold text-slate-500 uppercase tracking-widest text-left">#</th>
+                        <th className="px-4 py-3 text-[10px] font-bold text-slate-500 uppercase tracking-widest text-left">
+                          {isNecta ? 'Namba' : 'Jina la Mwanafunzi'}
+                        </th>
+                        <th className="px-4 py-3 text-[10px] font-bold text-slate-500 uppercase tracking-widest">Jinsia</th>
+                        <th className="px-4 py-3 text-[10px] font-bold text-slate-500 uppercase tracking-widest">Points</th>
+                        <th className="px-4 py-3 text-[10px] font-bold text-slate-500 uppercase tracking-widest">Division</th>
+                        <th className="px-4 py-3 text-[10px] font-bold text-slate-500 uppercase tracking-widest text-right">
+                          {isEditing ? 'Vitendo' : 'Masomo'}
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {filteredStudents.map((s, idx) => {
+                        const isRowEditing = editingStudentId === s.id
+                        return (
+                          <tr 
+                            key={s.id} 
+                            className={`transition-colors ${
+                              isRowEditing 
+                                ? 'bg-amber-50/60' 
+                                : 'hover:bg-indigo-50/30 group cursor-pointer'
+                            }`}
+                            onClick={() => !isEditing && !isRowEditing && setSelectedStudent(s)}
+                          >
+                            <td className="px-4 py-3 text-xs font-mono text-slate-400">{idx + 1}</td>
+                            <td className="px-4 py-3 font-semibold text-slate-800 text-xs">
+                              {isRowEditing && !isNecta ? (
+                                <input 
+                                  type="text" 
+                                  value={studentForm.student_name} 
+                                  onChange={e => setStudentForm({...studentForm, student_name: e.target.value})} 
+                                  className="w-full text-xs bg-white border border-slate-200 rounded-md px-2 py-1 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-400 outline-none"
+                                />
+                              ) : (
+                                isNecta ? s.exam_number : s.student_name
+                              )}
+                            </td>
+                            <td className="px-4 py-3">
+                              {isRowEditing ? (
+                                <select 
+                                  value={studentForm.sex} 
+                                  onChange={e => setStudentForm({...studentForm, sex: e.target.value})} 
+                                  className="w-16 text-xs bg-white border border-slate-200 rounded-md px-1.5 py-1 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-400 outline-none"
+                                >
+                                  <option value="M">M</option>
+                                  <option value="F">F</option>
+                                </select>
+                              ) : (
+                                <span className={`inline-flex items-center justify-center w-6 h-6 rounded-full text-[10px] font-bold ${
+                                  s.sex === 'M' ? 'bg-blue-100 text-blue-700' : 'bg-pink-100 text-pink-700'
+                                }`}>
+                                  {s.sex}
+                                </span>
+                              )}
+                            </td>
+                            <td className="px-4 py-3">
+                              {isRowEditing ? (
+                                <input 
+                                  type="number" 
+                                  value={studentForm.points} 
+                                  onChange={e => setStudentForm({...studentForm, points: e.target.value})} 
+                                  className="w-16 text-xs font-mono bg-white border border-slate-200 rounded-md px-1.5 py-1 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-400 outline-none"
+                                />
+                              ) : (
+                                <span className="font-mono font-semibold text-slate-700 text-xs">{s.points}</span>
+                              )}
+                            </td>
+                            <td className="px-4 py-3">
+                              {isRowEditing ? (
+                                <select 
+                                  value={studentForm.division} 
+                                  onChange={e => setStudentForm({...studentForm, division: e.target.value})} 
+                                  className="w-16 text-xs bg-white border border-slate-200 rounded-md px-1.5 py-1 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-400 outline-none"
+                                >
+                                  <option value="I">I</option>
+                                  <option value="II">II</option>
+                                  <option value="III">III</option>
+                                  <option value="IV">IV</option>
+                                  <option value="0">0</option>
+                                </select>
+                              ) : (
+                                <span className={`inline-flex items-center px-2.5 py-1 rounded-lg text-[10px] font-bold border ${getDivConfig(s.division).light}`}>
+                                  Div {s.division}
+                                </span>
+                              )}
+                            </td>
+                            <td className="px-4 py-3 text-right">
+                              {isEditing ? (
+                                isRowEditing ? (
+                                  <div className="flex items-center justify-end gap-1">
+                                    <button 
+                                      onClick={() => setEditingStudentId(null)} 
+                                      className="px-2 py-1 text-[10px] font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-md transition"
+                                    >
+                                      Ghairi
+                                    </button>
+                                    <button 
+                                      onClick={() => handleSaveStudent(s.id)} 
+                                      disabled={isSaving} 
+                                      className="px-2.5 py-1 text-[10px] font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-md transition disabled:opacity-60"
+                                    >
+                                      Hifadhi
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <button 
+                                    onClick={() => handleEditClick(s)} 
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[10px] font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-100 rounded-md transition"
+                                  >
+                                    <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                                    </svg>
+                                    Edit
+                                  </button>
+                                )
+                              ) : (
+                                <button className="inline-flex items-center gap-1 px-2 py-1 text-[10px] font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-100 rounded-md transition opacity-0 group-hover:opacity-100">
+                                  <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                                  </svg>
+                                  Ona
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {/* EDIT MODE: Masomo textarea kwa row inayorekebishwa */}
+              {editingStudentId && (
+                <div className="border-t border-amber-200 bg-amber-50 p-5">
+                  <label className="block text-xs font-bold text-amber-900 uppercase tracking-widest mb-2">
+                    Masomo (Format: SOMO: GRADE, SOMO: GRADE)
+                  </label>
+                  <textarea 
+                    value={subjectsString} 
+                    onChange={e => setSubjectsString(e.target.value)} 
+                    className="w-full bg-white border border-amber-200 rounded-xl px-3 py-2 text-sm text-slate-800 focus:ring-2 focus:ring-amber-500/20 focus:border-amber-400 outline-none resize-none font-mono"
+                    placeholder="Mfano: PHY: A, CHEM: B, BIO: C"
+                    rows={3}
+                  />
+                  <p className="text-[10px] text-amber-700 mt-1.5 flex items-center gap-1">
+                    <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                    Tumia koma (,) kutenganisha masomo na alama ya koloni (:) kwa grade
+                  </p>
+                </div>
+              )}
+            </div>
+          </>
+        )}
+      </div>
+
+      {/* STUDENT DETAILS MODAL */}
+      {selectedStudent && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden animate-scale-in">
+            <div className="relative bg-gradient-to-r from-indigo-900 to-purple-800 px-6 py-5 overflow-hidden">
+              <div className="absolute -top-10 -right-10 w-32 h-32 bg-purple-400/20 rounded-full blur-2xl"></div>
+              <div className="relative flex justify-between items-start">
+                <div>
+                  <p className="text-indigo-200/80 text-[10px] font-bold uppercase tracking-widest mb-1">
+                    {isNecta ? 'Mwanafunzi' : 'Jina la Mwanafunzi'}
+                  </p>
+                  <h3 className="text-white font-bold text-lg">
+                    {isNecta ? selectedStudent.exam_number : selectedStudent.student_name}
+                  </h3>
+                  <div className="flex items-center gap-3 mt-2 flex-wrap">
+                    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                      selectedStudent.sex === 'M' ? 'bg-blue-400/20 text-blue-200 border border-blue-400/30' : 'bg-pink-400/20 text-pink-200 border border-pink-400/30'
+                    }`}>
+                      {selectedStudent.sex === 'M' ? '👨 Me' : '👩 Ke'}
+                    </span>
+                    <span className={`inline-flex items-center px-2.5 py-1 rounded-lg text-[10px] font-bold border bg-white/10 text-white border-white/20`}>
+                      Div {selectedStudent.division}
+                    </span>
+                    <span className="text-white/90 text-xs font-mono">
+                      Points: <span className="font-bold">{selectedStudent.points}</span>
+                    </span>
+                  </div>
+                </div>
+                <button 
+                  onClick={() => setSelectedStudent(null)}
+                  className="p-1.5 rounded-lg text-indigo-200 hover:text-white hover:bg-white/10 transition"
+                >
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <div className="p-6 max-h-[60vh] overflow-y-auto">
+              <h4 className="text-xs font-bold text-slate-700 uppercase tracking-widest mb-3">Alama za Masomo</h4>
+              {parseSubjects(selectedStudent.subjects).length === 0 ? (
+                <p className="text-sm text-slate-500 text-center py-4">Hakuna masomo yaliyorekodiwa.</p>
+              ) : (
+                <div className="grid grid-cols-2 gap-2">
+                  {parseSubjects(selectedStudent.subjects).map((s, i) => (
+                    <div key={i} className="flex items-center justify-between p-3 bg-slate-50 border border-slate-100 rounded-xl">
+                      <span className="text-xs font-semibold text-slate-700 uppercase">{s.subject}</span>
+                      <span className={`inline-flex items-center justify-center w-8 h-8 rounded-lg text-xs font-bold border ${getGradeColor(s.grade)}`}>
+                        {s.grade}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="p-4 border-t border-slate-100 bg-slate-50 flex justify-end">
+              <button 
+                onClick={() => setSelectedStudent(null)}
+                className="px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-white rounded-lg transition"
+              >
+                Funga
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <style>{`
+        @keyframes fade-in {
+          from { opacity: 0; transform: translateY(12px); }
+          to { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes scale-in {
+          from { opacity: 0; transform: scale(0.95); }
+          to { opacity: 1; transform: scale(1); }
+        }
+        @keyframes slide-down {
+          from { opacity: 0; transform: translateY(-20px); }
+          to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in { animation: fade-in 0.6s cubic-bezier(0.16, 1, 0.3, 1); }
+        .animate-scale-in { animation: scale-in 0.3s cubic-bezier(0.16, 1, 0.3, 1); }
+        .animate-slide-down { animation: slide-down 0.4s cubic-bezier(0.16, 1, 0.3, 1); }
+      `}</style>
+    </AppLayout>
+  )
+}
