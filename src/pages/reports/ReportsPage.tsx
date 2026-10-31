@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
+/* eslint-disable no-irregular-whitespace */
+import { useMemo, useState } from 'react'
 import AppLayout from '../../components/layout/AppLayout'
 import { supabase } from '../../lib/supabase'
 
@@ -162,8 +163,8 @@ export default function ReportsPage() {
             <tbody>{subjectRows.map((s,i)=><tr key={s.name}><td className="border border-blue-950 px-1 py-1 text-center">{i+1}</td><td className="border border-blue-950 px-1 py-1 font-semibold">{s.name}</td><td className="border border-blue-950 px-1 py-1 text-center">{s.marks}</td><td className="border border-blue-950 px-1 py-1 text-center">{s.grade}</td><td className="border border-blue-950 px-1 py-1 text-center">{s.comment}</td></tr>)}</tbody>
           </table>
           <div className="mt-3 grid grid-cols-2 gap-2 text-[10px] sm:text-xs"><p><b>Jumla ya Alama:</b> {selected.points || '................'}</p><p><b>Division:</b> {selected.division || '................'}</p><p><b>Nafasi ya mwanafunzi:</b> ................</p><p><b>Points:</b> {selected.points || '................'}</p></div>
-          <div className="mt-3 space-y-2 text-[10px] sm:text-xs"><p>Jina la mwalimu wa Darasa: {info.class_teacher_name || '................................................'}　 Sahihi: ........................</p><p>Maoni ya mwalimu wa Darasa: {info.class_teacher_comment || '........................................................................'}</p><p>Jina la Mkuu wa Shule: {info.headteacher_name || '................................................'}　 Sahihi: ........................</p><p>Maoni ya Mkuu wa Shule: {info.headteacher_comment || '........................................................................'}</p></div>
-          <footer className="mt-4 border-t-4 border-double border-blue-900 pt-2 text-center"><p className="text-xs font-bold sm:text-sm">mwiseso.us.ci　|　www.mwiseco.us.ci</p><p className="text-sm font-extrabold sm:text-base">{info.school_name || 'MWISHO WA SHAMBA SECONDARY SCHOOL'}</p></footer>
+          <div className="mt-3 space-y-2 text-[10px] sm:text-xs"><p>Jina la mwalimu wa Darasa: {info.class_teacher_name || '................................................'}  Sahihi: ........................</p><p>Maoni ya mwalimu wa Darasa: {info.class_teacher_comment || '........................................................................'}</p><p>Jina la Mkuu wa Shule: {info.headteacher_name || '................................................'}  Sahihi: ........................</p><p>Maoni ya Mkuu wa Shule: {info.headteacher_comment || '........................................................................'}</p></div>
+          <footer className="mt-4 border-t-4 border-double border-blue-900 pt-2 text-center"><p className="text-xs font-bold sm:text-sm">mwiseso.us.ci | www.mwiseco.us.ci</p><p className="text-sm font-extrabold sm:text-base">{info.school_name || 'MWISHO WA SHAMBA SECONDARY SCHOOL'}</p></footer>
         </article>
       </section>}
     </div>
