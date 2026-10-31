@@ -130,29 +130,23 @@ export default function LibraryList() {
         return
       }
 
-      const fileExt = selectedFile.name.split('.').pop()
-      const fileName = `${Date.now()}-${Math.random().toString(36).substring(7)}.${fileExt}`
-      
-      // Pandisha kwenda Supabase Storage
-      const { error: uploadError } = await supabase.storage
-        .from('library_files')
-        .upload(fileName, selectedFile, {
-          cacheControl: '3600',
-          upsert: false
-        })
+      const { data: uploadData, error: uploadError } = await supabase.functions.invoke('uploadcare-storage', {
+        body: (() => {
+          const form = new FormData()
+          form.append('action', 'upload')
+          form.append('project', 'library')
+          form.append('file', selectedFile)
+          return form
+        })()
+      })
 
-      if (uploadError) {
-        showToast('Kosa la kupandisha: ' + uploadError.message, 'error')
+      if (uploadError || !uploadData?.url) {
+        showToast('Kosa la kupandisha: ' + (uploadError?.message || uploadData?.error || 'Uploadcare haikurudisha link'), 'error')
         setIsSaving(false)
         return
       }
 
-      // Pata link ya umma
-      const { data: urlData } = supabase.storage
-        .from('library_files')
-        .getPublicUrl(fileName)
-      
-      finalFileUrl = urlData.publicUrl
+      finalFileUrl = uploadData.url
     }
 
     if (!finalFileUrl) {
@@ -196,11 +190,14 @@ export default function LibraryList() {
 
     if (!error) {
       // Jaribu kufuta kwenye storage (kama ni faili yetu)
-      if (book?.file_url?.includes('/storage/v1/object/public/library_files/')) {
-        const fileName = book.file_url.split('/').pop()
-        if (fileName) {
-          await supabase.storage.from('library_files').remove([fileName])
+      if (book?.file_url?.includes('ucarecdn.com/')) {
+        const fileUuid = book.file_url.match(/ucarecdn\.com\/([0-9a-f-]{36})/i)?.[1]
+        if (fileUuid) {
+          await supabase.functions.invoke('uploadcare-storage', {
+            body: { action: 'delete', project: 'library', uuid: fileUuid }
+          })
         }
+      }
       }
       setBooks(books.filter(b => b.id !== deleteId))
       showToast('Faili limefutwa.', 'success')
