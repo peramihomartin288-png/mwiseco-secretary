@@ -73,7 +73,7 @@ export default function ReportsPage() {
     if (result.error) setError(result.error.message)
     else {
       const base = (result.data || fallback.data || student) as Student
-      setSelected({ ...base, exam_type: targetExam, year, subjects: base.subjects || null })
+      setSelected({ ...base, exam_type: targetExam, year, points: result.data ? base.points : '', division: result.data ? base.division : '', subjects: base.subjects || null })
       const saved = savedInfo.data as Partial<ReportInfo> | null
       setInfo({ ...emptyInfo, ...(saved || {}) })
       setInfoSaved(!!saved)
