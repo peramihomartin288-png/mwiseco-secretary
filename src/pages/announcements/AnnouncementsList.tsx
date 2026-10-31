@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { supabase } from '../../lib/supabase'
 import AppLayout from '../../components/layout/AppLayout'
 
@@ -14,6 +14,8 @@ export default function AnnouncementsList() {
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [title, setTitle] = useState('')
   const [content, setContent] = useState('')
+  const [announcementFile, setAnnouncementFile] = useState<File | null>(null)
+  const announcementFileRef = useRef<HTMLInputElement>(null)
   const [isSaving, setIsSaving] = useState(false)
 
   // Delete state
@@ -48,14 +50,30 @@ export default function AnnouncementsList() {
     e.preventDefault()
     setIsSaving(true)
 
+    let attachmentUrl: string | null = null
+    if (announcementFile) {
+      const form = new FormData()
+      form.append('action', 'upload')
+      form.append('project', 'announcements')
+      form.append('file', announcementFile)
+      const { data, error: uploadError } = await supabase.functions.invoke('uploadcare-storage', { body: form })
+      if (uploadError || !data?.url) {
+        showToast('Kosa la kupakia faili: ' + (uploadError?.message || data?.error || 'Uploadcare error'), 'error')
+        setIsSaving(false)
+        return
+      }
+      attachmentUrl = data.url
+    }
     const { error } = await supabase
       .from('announcements')
-      .insert([{ title, content }])
+      .insert([{ title, content, attachment_url: attachmentUrl }])
 
     if (!error) {
       setIsModalOpen(false)
       setTitle('')
       setContent('')
+      setAnnouncementFile(null)
+      if (announcementFileRef.current) announcementFileRef.current.value = ''
       fetchAnnouncements()
       showToast('Tangazo limehifadhiwa kikamilifu!', 'success')
     } else {
@@ -310,6 +328,7 @@ export default function AnnouncementsList() {
                           )}
                         </div>
 
+                        {item.attachment_url && <a href={item.attachment_url} target="_blank" rel="noreferrer" className="text-xs text-blue-700 underline inline-block mb-2">Fungua kiambatisho</a>}
                         <p className="text-sm text-slate-600 leading-relaxed whitespace-pre-line line-clamp-4">
                           {item.content}
                         </p>
@@ -393,6 +412,11 @@ export default function AnnouncementsList() {
                   className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 focus:bg-white outline-none text-sm text-slate-800 transition-all" 
                   placeholder="Mfano: Kufungwa kwa shule kwa likizo"
                 />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-2 uppercase tracking-widest">Picha au Faili (Hiari)</label>
+                <input ref={announcementFileRef} type="file" onChange={(e) => setAnnouncementFile(e.target.files?.[0] || null)} className="w-full text-sm" />
+                {announcementFile && <p className="text-xs text-blue-700 mt-1">{announcementFile.name}</p>}
               </div>
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-2 uppercase tracking-widest">
