@@ -74,21 +74,23 @@ export default function ProfilesList() {
 
     // 1. Upload picha
     if (selectedFile) {
-      const fileExt = selectedFile.name.split('.').pop()
-      const fileName = `${Date.now()}-${Math.random().toString(36).substring(7)}.${fileExt}`
-      
-      const { error: uploadError } = await supabase.storage
-        .from('profiles')
-        .upload(fileName, selectedFile, { cacheControl: '3600', upsert: false })
+      const { data: uploadData, error: uploadError } = await supabase.functions.invoke('uploadcare-storage', {
+        body: (() => {
+          const form = new FormData()
+          form.append('action', 'upload')
+          form.append('project', 'profiles')
+          form.append('file', selectedFile)
+          return form
+        })()
+      })
 
-      if (uploadError) {
-        showToast('Kosa la kupandisha picha: ' + uploadError.message, 'error')
+      if (uploadError || !uploadData?.url) {
+        showToast('Kosa la kupandisha picha: ' + (uploadError?.message || uploadData?.error || 'Uploadcare haikurudisha link'), 'error')
         setIsSaving(false)
         return
       }
 
-      const { data: urlData } = supabase.storage.from('profiles').getPublicUrl(fileName)
-      imageUrl = urlData.publicUrl
+      imageUrl = uploadData.url
     }
 
     // 2. Save kwenye database
@@ -122,9 +124,13 @@ export default function ProfilesList() {
 
     if (!error) {
       // Futa picha kwenye storage kama ni yetu
-      if (profile?.image_url?.includes('/storage/v1/object/public/profiles/')) {
-        const fileName = profile.image_url.split('/').pop()
-        if (fileName) await supabase.storage.from('profiles').remove([fileName])
+      if (profile?.image_url?.includes('ucarecdn.com/')) {
+        const fileUuid = profile.image_url.match(/ucarecdn\.com\/([0-9a-f-]{36})/i)?.[1]
+        if (fileUuid) {
+          await supabase.functions.invoke('uploadcare-storage', {
+            body: { action: 'delete', project: 'profiles', uuid: fileUuid }
+          })
+        }
       }
       setProfiles(profiles.filter(p => p.id !== deleteId))
       showToast('Mwalimu amefutwa.', 'success')
