@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
 
@@ -79,11 +79,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const email = localStorage.getItem('mwiseco_email')
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
 
-  // Funga sidebar kila mtu anapobadilisha ukurasa
-  useEffect(() => {
-    setIsSidebarOpen(false)
-  }, [location.pathname])
-
   const handleLogout = () => {
     signOut(); window.location.href = '/login'
     navigate('/login')
@@ -124,7 +119,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     return current?.name || 'Dashibodi'
   }
 
-  const SidebarContent = () => (
+  const sidebarContent = (
     <div className="flex flex-col h-full bg-gradient-to-b from-slate-900 via-blue-950 to-slate-950 text-white relative overflow-hidden">
       {/* Mapambo ya Nyuma */}
       <div className="absolute -top-20 -right-20 w-48 h-48 bg-blue-500/10 rounded-full blur-3xl pointer-events-none"></div>
@@ -164,6 +159,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                   <Link
                     key={item.path}
                     to={item.path}
+                    onClick={() => setIsSidebarOpen(false)}
                     className={`group relative flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 ${
                       isActive
                         ? 'bg-gradient-to-r from-blue-600/90 to-blue-500/80 text-white shadow-lg shadow-blue-900/50'
@@ -217,7 +213,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     <div className="flex h-screen bg-slate-50 overflow-hidden">
       {/* Sidebar ya Desktop */}
       <aside className="w-64 hidden md:block shadow-xl shadow-slate-900/10">
-        <SidebarContent />
+        {sidebarContent}
       </aside>
 
       {/* Sidebar ya Simu */}
