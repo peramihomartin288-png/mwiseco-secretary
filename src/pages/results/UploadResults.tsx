@@ -429,6 +429,28 @@ export default function UploadResults() {
                 </div>
               </div>
 
+              {/* Excel reminder shown after all required details are entered */}
+              {((category === 'NECTA' && schoolNumber.trim() && year.trim()) ||
+                (category === 'SHULE' && examType.trim() && year.trim() && form.trim())) && (
+                <div className="mb-5 rounded-xl border-2 border-amber-400 bg-amber-50 p-4 shadow-sm">
+                  <div className="flex items-start gap-3">
+                    <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg bg-amber-100 text-amber-700">
+                      <svg className="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v3m0 4h.01M10.29 3.86l-7.1 12.3A2 2 0 004.92 19h14.16a2 2 0 001.73-2.84l-7.1-12.3a2 2 0 00-3.46 0z" />
+                      </svg>
+                    </div>
+                    <div>
+                      <p className="text-sm font-extrabold uppercase tracking-wide text-amber-900">
+                        Muhimu: Usisahau kuweka faili la Excel
+                      </p>
+                      <p className="mt-1 text-sm font-medium leading-relaxed text-amber-800">
+                        Umekamilisha kujaza taarifa za mtihani. Hatua inayofuata ni kuchagua na kupakia faili la matokeo ya Excel (.xlsx) kwenye eneo la kupakia faili hapa chini.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )}
+
               {/* Template Download */}
               <div className="bg-indigo-50 border border-indigo-100 rounded-xl p-4 mb-4">
                 <div className="flex items-start gap-3">
