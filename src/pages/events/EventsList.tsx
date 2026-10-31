@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { supabase } from '../../lib/supabase'
 import AppLayout from '../../components/layout/AppLayout'
 
@@ -15,6 +15,8 @@ export default function EventsList() {
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [eventDate, setEventDate] = useState('')
+  const [eventFile, setEventFile] = useState<File | null>(null)
+  const eventFileRef = useRef<HTMLInputElement>(null)
   const [isSaving, setIsSaving] = useState(false)
 
   // Delete state
@@ -48,15 +50,31 @@ export default function EventsList() {
     e.preventDefault()
     setIsSaving(true)
 
+    let imageUrl: string | null = null
+    if (eventFile) {
+      const form = new FormData()
+      form.append('action', 'upload')
+      form.append('project', 'events')
+      form.append('file', eventFile)
+      const { data, error: uploadError } = await supabase.functions.invoke('uploadcare-storage', { body: form })
+      if (uploadError || !data?.url) {
+        showToast('Kosa la kupakia faili: ' + (uploadError?.message || data?.error || 'Uploadcare error'), 'error')
+        setIsSaving(false)
+        return
+      }
+      imageUrl = data.url
+    }
     const { error } = await supabase
       .from('events')
-      .insert([{ title, description, event_date: eventDate }])
+      .insert([{ title, description, event_date: eventDate, image_url: imageUrl }])
 
     if (!error) {
       setIsModalOpen(false)
       setTitle('')
       setDescription('')
       setEventDate('')
+      setEventFile(null)
+      if (eventFileRef.current) eventFileRef.current.value = ''
       fetchEvents()
       showToast('Tukio limehifadhiwa kikamilifu!', 'success')
     } else {
@@ -340,6 +358,7 @@ export default function EventsList() {
                           )}
                         </div>
 
+                        {item.image_url && <a href={item.image_url} target="_blank" rel="noreferrer" className="text-xs text-emerald-700 underline mt-2 inline-block">Fungua kiambatisho</a>}
                         {item.description && (
                           <p className="text-xs text-slate-500 leading-relaxed line-clamp-2 mt-1">
                             {item.description}
@@ -437,6 +456,11 @@ export default function EventsList() {
                 />
               </div>
 
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-2 uppercase tracking-widest">Picha au Faili ya Tukio (Hiari)</label>
+                <input ref={eventFileRef} type="file" onChange={(e) => setEventFile(e.target.files?.[0] || null)} className="w-full text-sm" />
+                {eventFile && <p className="text-xs text-emerald-700 mt-1">{eventFile.name}</p>}
+              </div>
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-2 uppercase tracking-widest">
                   Maelezo <span className="text-slate-400 font-normal normal-case">(Hiari)</span>
