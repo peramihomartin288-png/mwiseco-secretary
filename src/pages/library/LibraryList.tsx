@@ -198,7 +198,6 @@ export default function LibraryList() {
           })
         }
       }
-      }
       setBooks(books.filter(b => b.id !== deleteId))
       showToast('Faili limefutwa.', 'success')
     } else {
