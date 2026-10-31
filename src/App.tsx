@@ -13,6 +13,7 @@ import UploadResults from './pages/results/UploadResults'
 import ProfilesList from './pages/profiles/ProfilesList'
 import ExamCentresList from './pages/exam_centres/ExamCentresList'
 import ReportsPage from './pages/reports/ReportsPage'
+import BackupPage from './pages/BackupPage'
 
 export default function App() {
   const { isLoggedIn, loading } = useAuth()
@@ -29,6 +30,7 @@ export default function App() {
         <Route path="/dashboard/library" element={isLoggedIn ? <LibraryList /> : <Navigate to="/login" />} />
         <Route path="/dashboard/messages" element={isLoggedIn ? <MessagesList /> : <Navigate to="/login" />} />
         <Route path="/dashboard/settings" element={isLoggedIn ? <SettingsForm /> : <Navigate to="/login" />} />
+        <Route path="/dashboard/backup" element={isLoggedIn ? <BackupPage /> : <Navigate to="/login" />} />
         <Route path="/dashboard/profiles" element={isLoggedIn ? <ProfilesList /> : <Navigate to="/login" />} />
         <Route path="/dashboard/exam-centres" element={isLoggedIn ? <ExamCentresList /> : <Navigate to="/login" />} />
         
