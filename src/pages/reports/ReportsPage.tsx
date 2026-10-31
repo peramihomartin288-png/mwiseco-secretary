@@ -3,32 +3,28 @@ import AppLayout from '../../components/layout/AppLayout'
 import { supabase } from '../../lib/supabase'
 
 type Student = {
-  id: string
-  student_number: string
-  student_name: string
-  form: string
-  exam_type: string
-  year: string
-  sex: string
-  points: string
-  division: string
-  subjects: Record<string, unknown> | null
+  id: string; student_number: string; student_name: string; form: string
+  exam_type: string; year: string; sex: string; points: string
+  division: string; subjects: Record<string, unknown> | null
+}
+type ReportInfo = {
+  school_name: string; council_name: string; phone: string; email: string
+  postal_address: string; report_date: string; class_teacher_name: string
+  class_teacher_comment: string; headteacher_name: string; headteacher_comment: string
+}
+const emptyInfo: ReportInfo = {
+  school_name: 'MWISHO WA SHAMBA SECONDARY SCHOOL', council_name: 'KOROGWE DISTRICT COUNCIL',
+  phone: '', email: '', postal_address: '', report_date: '',
+  class_teacher_name: '', class_teacher_comment: '', headteacher_name: '', headteacher_comment: ''
 }
 const FORMS = ['Form 1', 'Form 2', 'Form 3', 'Form 4']
 const EXAMS = ['Midterm', 'Terminal', 'Midannual', 'Annual', 'Other']
 const clean = (v: unknown) => String(v ?? '').trim()
-const gradeInfo = (grade: string) => {
-  const g = grade.toUpperCase()
-  if (g === 'A') return 'Vizuri sana'
-  if (g === 'B') return 'Vizuri'
-  if (g === 'C') return 'Wastani'
-  if (g === 'D') return 'Dhaifu'
-  return g === 'F' ? 'Mbaya' : ''
-}
+const gradeInfo = (grade: string) => ({ A: 'Vizuri sana', B: 'Vizuri', C: 'Wastani', D: 'Dhaifu', F: 'Mbaya' }[grade.toUpperCase()] || '')
 const markGrade = (value: unknown) => {
   const raw = clean(value)
-  const match = raw.match(/^([^|]+)(?:\\s*\\|\\s*(.*))?$/)
-  return { grade: clean(match?.[1]), marks: clean(match?.[2]) }
+  const parts = raw.split('|')
+  return { grade: clean(parts[0]), marks: clean(parts[1]) }
 }
 
 export default function ReportsPage() {
@@ -41,20 +37,11 @@ export default function ReportsPage() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [years, setYears] = useState<string[]>([])
-  const [schoolName, setSchoolName] = useState('MWISHO WA SHAMBA SECONDARY SCHOOL')
+  const [info, setInfo] = useState<ReportInfo>(emptyInfo)
+  const [infoSaved, setInfoSaved] = useState(false)
+  const [editingInfo, setEditingInfo] = useState(true)
 
-  useEffect(() => {
-    let active = true
-    const load = async () => {
-      const { data, error } = await supabase.from('settings').select('*').limit(1).maybeSingle()
-      if (active && !error && data) {
-        const name = clean((data as Record<string, unknown>).school_name)
-        if (name) setSchoolName(name)
-      }
-    }
-    void load()
-    return () => { active = false }
-  }, [])
+  const targetExam = `${form} - ${exam}`
 
   const loadStudents = async () => {
     if (!form) return
@@ -67,12 +54,9 @@ export default function ReportsPage() {
     const unique = new Map<string, Student>()
     all.forEach(s => {
       const key = clean(s.student_number).toUpperCase()
-      if (!key) return
-      const prev = unique.get(key)
-      if (!prev || Number(s.year) > Number(prev.year)) unique.set(key, s)
+      if (key && !unique.has(key)) unique.set(key, s)
     })
-    const list = Array.from(unique.values()).sort((a,b) => a.student_name.localeCompare(b.student_name))
-    setStudents(list)
+    setStudents(Array.from(unique.values()).sort((a,b) => a.student_name.localeCompare(b.student_name)))
     const ys = Array.from(new Set(all.map(s => clean(s.year)).filter(Boolean))).sort((a,b) => b.localeCompare(a))
     setYears(ys)
     if (ys.length && !ys.includes(year)) setYear(ys[0])
@@ -81,21 +65,42 @@ export default function ReportsPage() {
 
   const report = async (student: Student) => {
     setLoading(true); setError('')
-    const targetType = `${form} - ${exam}`
-    const { data, error } = await supabase.from('results_school').select('*')
-      .eq('form', form).eq('exam_type', targetType).eq('year', year)
-      .eq('student_number', student.student_number).maybeSingle()
+    const [result, savedInfo, fallback] = await Promise.all([
+      supabase.from('results_school').select('*').eq('form', form).eq('exam_type', targetExam).eq('year', year).eq('student_number', student.student_number).maybeSingle(),
+      supabase.from('report_info').select('*').eq('form', form).eq('exam_type', targetExam).eq('year', year).maybeSingle(),
+      supabase.from('results_school').select('*').eq('form', form).eq('year', year).eq('student_number', student.student_number).order('created_at', { ascending: false }).limit(1).maybeSingle()
+    ])
+    if (result.error) setError(result.error.message)
+    else {
+      const base = (result.data || fallback.data || student) as Student
+      setSelected({ ...base, exam_type: targetExam, year, subjects: base.subjects || null })
+      const saved = savedInfo.data as Partial<ReportInfo> | null
+      setInfo({ ...emptyInfo, ...(saved || {}) })
+      setInfoSaved(!!saved)
+      setEditingInfo(!saved)
+    }
+    setLoading(false)
+  }
+
+  const saveInfo = async () => {
+    setLoading(true); setError('')
+    const payload = { form, exam_type: targetExam, year, ...info, updated_at: new Date().toISOString() }
+    const { error } = await supabase.from('report_info').upsert(payload, { onConflict: 'form,exam_type,year' })
     if (error) setError(error.message)
-    else if (!data) {
-      setSelected({ ...student, exam_type: targetType, year, subjects: null, points: '', division: '' })
-    } else setSelected(data as Student)
+    else { setInfoSaved(true); setEditingInfo(false) }
     setLoading(false)
   }
 
   const subjectRows = useMemo(() => Object.entries(selected?.subjects || {}).map(([name, value]) => {
     const parsed = markGrade(value)
-    return { name, grade: parsed.grade, marks: parsed.marks, comment: gradeInfo(parsed.grade) }
+    return { name, ...parsed, comment: gradeInfo(parsed.grade) }
   }), [selected])
+
+  const field = (label: string, key: keyof ReportInfo, placeholder = '') => (
+    <label className="block text-xs font-semibold text-slate-700">{label}
+      <input value={info[key]} onChange={e => setInfo(prev => ({ ...prev, [key]: e.target.value }))} placeholder={placeholder} className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2.5 text-sm font-normal" />
+    </label>
+  )
 
   return <AppLayout>
     <div className="mx-auto max-w-6xl space-y-5">
@@ -107,29 +112,16 @@ export default function ReportsPage() {
 
       {warning && <div className="rounded-2xl border-2 border-amber-300 bg-amber-50 p-5 print:hidden">
         <h2 className="text-lg font-bold text-amber-950">Tahadhari kabla ya kuendelea</h2>
-        <p className="mt-2 text-sm text-amber-900">Hakikisha umeingiza matokeo ya wanafunzi angalau kwa mtihani mmoja (mfano Midterm). Mfumo utatumia majina yaliyopo kwenye matokeo hayo kujenga orodha ya wanafunzi. Aina ya ripoti utakayochagua inaweza kuwa na matokeo au isiwe nayo.</p>
+        <p className="mt-2 text-sm text-amber-900">Hakikisha umeingiza matokeo ya wanafunzi angalau kwa mtihani mmoja. Mfumo utatumia majina yaliyopo kwenye matokeo hayo kujenga orodha ya wanafunzi. Matokeo ya mtihani unaotengeneza ripoti yanaweza kuwepo au yasiwepo.</p>
         <button onClick={() => setWarning(false)} className="mt-4 rounded-xl bg-amber-800 px-5 py-2.5 text-sm font-bold text-white">Nimeelewa, endelea</button>
       </div>}
 
       {!warning && !selected && <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm print:hidden">
         <h2 className="font-bold text-slate-800">Chagua taarifa za ripoti</h2>
         <div className="mt-4 grid gap-3 sm:grid-cols-3">
-          <label className="text-sm font-semibold text-slate-700">Kidato
-            <select value={form} onChange={e => { setForm(e.target.value); setStudents([]); setExam('') }} className="mt-1 w-full rounded-xl border border-slate-200 bg-white p-3">
-              <option value="">Chagua kidato</option>{FORMS.map(x => <option key={x}>{x}</option>)}
-            </select>
-          </label>
-          <label className="text-sm font-semibold text-slate-700">Aina ya ripoti
-            <select value={exam} onChange={e => setExam(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 bg-white p-3">
-              <option value="">Chagua mtihani</option>{EXAMS.map(x => <option key={x}>{x}</option>)}
-            </select>
-          </label>
-          <label className="text-sm font-semibold text-slate-700">Mwaka
-            <select value={year} onChange={e => setYear(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 bg-white p-3">
-              <option value={String(new Date().getFullYear())}>{String(new Date().getFullYear())}</option>
-              {years.filter(x => x !== String(new Date().getFullYear())).map(x => <option key={x}>{x}</option>)}
-            </select>
-          </label>
+          <label className="text-sm font-semibold text-slate-700">Kidato<select value={form} onChange={e => { setForm(e.target.value); setStudents([]); setExam('') }} className="mt-1 w-full rounded-xl border border-slate-200 bg-white p-3"><option value="">Chagua kidato</option>{FORMS.map(x => <option key={x}>{x}</option>)}</select></label>
+          <label className="text-sm font-semibold text-slate-700">Aina ya ripoti<select value={exam} onChange={e => setExam(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 bg-white p-3"><option value="">Chagua mtihani</option>{EXAMS.map(x => <option key={x}>{x}</option>)}</select></label>
+          <label className="text-sm font-semibold text-slate-700">Mwaka<select value={year} onChange={e => setYear(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 bg-white p-3"><option value={String(new Date().getFullYear())}>{String(new Date().getFullYear())}</option>{years.filter(x => x !== String(new Date().getFullYear())).map(x => <option key={x}>{x}</option>)}</select></label>
         </div>
         <button onClick={() => void loadStudents()} disabled={!form || loading} className="mt-4 rounded-xl bg-indigo-700 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">{loading ? 'Inapakia...' : 'Tafuta Wanafunzi'}</button>
         {error && <p className="mt-3 text-sm text-red-700">{error}</p>}
@@ -137,37 +129,44 @@ export default function ReportsPage() {
 
       {!warning && !selected && students.length > 0 && <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm print:hidden">
         <div className="border-b border-slate-100 p-4"><h2 className="font-bold text-slate-800">Orodha ya {form}</h2><p className="text-sm text-slate-500">Wanafunzi {students.length} · {exam} · {year}</p></div>
-        <div className="divide-y divide-slate-100">{students.map((s,i) => <div key={s.student_number} className="flex flex-wrap items-center justify-between gap-3 p-4">
-          <div><p className="text-xs text-slate-500">{i+1}. {s.student_number}</p><p className="font-semibold text-slate-800">{s.student_name}</p></div>
-          <button onClick={() => void report(s)} disabled={loading} className="rounded-lg bg-indigo-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">Tengeneza Report</button>
-        </div>)}</div>
+        <div className="divide-y divide-slate-100">{students.map((s,i) => <div key={s.student_number} className="flex flex-wrap items-center justify-between gap-3 p-4"><div><p className="text-xs text-slate-500">{i+1}. {s.student_number}</p><p className="font-semibold text-slate-800">{s.student_name}</p></div><button onClick={() => void report(s)} disabled={loading} className="rounded-lg bg-indigo-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">Tengeneza Report</button></div>)}</div>
       </section>}
-      {!warning && !loading && !error && form && students.length === 0 && <p className="rounded-xl bg-white p-6 text-center text-sm text-slate-600 print:hidden">Hakuna majina ya wanafunzi wa {form}. Ingiza matokeo ya mtihani mmoja kwanza, kisha rudi hapa.</p>}
+      {!warning && !loading && !error && form && students.length === 0 && <p className="rounded-xl bg-white p-6 text-center text-sm text-slate-600 print:hidden">Hakuna wanafunzi wa {form}. Ingiza matokeo ya mtihani mmoja kwanza.</p>}
 
       {selected && <section className="space-y-4">
         <div className="flex flex-wrap justify-between gap-2 print:hidden">
           <button onClick={() => setSelected(null)} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold">← Rudi kwenye orodha</button>
-          <div className="flex gap-2"><button onClick={() => window.print()} className="rounded-lg bg-indigo-700 px-4 py-2 text-sm font-bold text-white">Chapisha / Pakua PDF</button></div>
+          <button onClick={() => window.print()} disabled={!infoSaved} className="rounded-lg bg-indigo-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-40">Chapisha / Pakua PDF</button>
         </div>
-        <article id="student-report" className="report-sheet mx-auto bg-white p-5 text-blue-950 shadow-lg sm:p-8">
+
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm print:hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="font-bold text-slate-800">Taarifa za ripoti</h2><p className="text-xs text-slate-500">Taarifa hizi zitahifadhiwa kwa {form} · {exam} · {year} na zitatumika kwa wanafunzi wote wa kundi hili.</p></div>{infoSaved && <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-800">Zimehifadhiwa</span>}</div>
+          {editingInfo ? <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {field('Jina la shule','school_name')}{field('Halmashauri / Wilaya','council_name')}{field('Simu','phone')}{field('Barua pepe','email')}{field('S.L.P','postal_address')}{field('Tarehe ya ripoti','report_date','Mfano: Jumapili, Mei 31, 2026')}{field('Jina la mwalimu wa darasa','class_teacher_name')}{field('Maoni ya mwalimu wa darasa','class_teacher_comment')}{field('Jina la mkuu wa shule','headteacher_name')}{field('Maoni ya mkuu wa shule','headteacher_comment')}
+            <div className="flex flex-wrap items-end gap-2 sm:col-span-2 lg:col-span-3"><button onClick={() => void saveInfo()} disabled={loading} className="rounded-lg bg-emerald-700 px-5 py-2.5 text-sm font-bold text-white disabled:opacity-50">{loading ? 'Inahifadhi...' : 'Hifadhi taarifa za ripoti'}</button>{infoSaved && <button onClick={() => setEditingInfo(false)} className="rounded-lg border px-4 py-2.5 text-sm font-semibold">Ghairi mabadiliko</button>}</div>
+          </div> : <div className="mt-3 flex flex-wrap items-center justify-between gap-3"><p className="text-sm text-slate-600">Taarifa zimehifadhiwa. Hutahitaji kuzijaza tena kwa ripoti nyingine za kundi hili.</p><button onClick={() => setEditingInfo(true)} className="rounded-lg border border-indigo-200 px-4 py-2 text-sm font-bold text-indigo-700">Badilisha taarifa</button></div>}
+          {error && <p className="mt-3 text-sm text-red-700">{error}</p>}
+        </section>
+
+        <article id="student-report" className="report-sheet mx-auto bg-white p-4 text-blue-950 shadow-lg sm:p-7">
           <header className="text-center font-bold">
-            <p className="text-sm sm:text-base">THE PRESIDENT'S OFFICE REGIONAL ADMINISTRATION AND LOCAL GOVERNMENT</p>
-            <p className="text-lg sm:text-xl">KOROGWE DISTRICT COUNCIL</p>
-            <p className="mt-3 text-base">RIPOTI YA MAENDELEO KITAALUMA KIDATO CHA {form.toUpperCase()} · MWAKA {year}</p>
+            <p className="text-[11px] sm:text-sm">THE PRESIDENT'S OFFICE REGIONAL ADMINISTRATION AND LOCAL GOVERNMENT</p>
+            <p className="text-base sm:text-lg">{info.council_name || 'KOROGWE DISTRICT COUNCIL'}</p>
+            <p className="mt-2 text-sm sm:text-base">RIPOTI YA MAENDELEO KITAALUMA KIDATO CHA {form.toUpperCase()} · {exam.toUpperCase()} · {year}</p>
           </header>
-          <div className="mt-5 grid grid-cols-2 gap-2 text-xs sm:text-sm"><p>SIMU: ........................................</p><p className="text-right">S.L.P ................................</p><p>Email: .......................................</p><p className="text-right font-bold">KOROGWE</p></div>
-          <div className="mt-4 border-y-4 border-double border-blue-900 py-2 text-sm font-bold">KWA MZAZI WA: {selected.student_name}</div>
-          <div className="mt-4 grid grid-cols-2 gap-2 text-sm"><p><b>Jina:</b> {selected.student_name}</p><p><b>Namba:</b> {selected.student_number}</p><p><b>Kidato:</b> {form}</p><p><b>Jinsia:</b> {selected.sex || '—'}</p><p><b>Mtihani:</b> {exam}</p><p><b>Mwaka:</b> {year}</p></div>
-          <table className="mt-4 w-full border-collapse text-xs sm:text-sm">
-            <thead><tr className="bg-blue-100"><th className="border border-blue-950 p-2">NO</th><th className="border border-blue-950 p-2 text-left">SOMO</th><th className="border border-blue-950 p-2">ALAMA</th><th className="border border-blue-950 p-2">DARAJA</th><th className="border border-blue-950 p-2">MAONI</th></tr></thead>
-            <tbody>{(subjectRows.length ? subjectRows : Array.from({length:11},(_,i)=>({name:['MATHEMATICS','CIVICS','BIOLOGY','GEOGRAPHY','HISTORY','CHEMISTRY','KISWAHILI','PHYSICS','ENGLISH LANGUAGE','LITERATURE IN ENGLISH','ICS'][i],marks:'',grade:'',comment:''}))).map((s,i)=><tr key={s.name}><td className="border border-blue-950 p-2 text-center">{i+1}</td><td className="border border-blue-950 p-2 font-semibold">{s.name}</td><td className="border border-blue-950 p-2 text-center">{s.marks}</td><td className="border border-blue-950 p-2 text-center">{s.grade}</td><td className="border border-blue-950 p-2 text-center">{s.comment}</td></tr>)}</tbody>
+          <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1 text-[10px] sm:text-xs"><p>SIMU: {info.phone || '................................'}</p><p className="text-right">S.L.P: {info.postal_address || '........................'}</p><p>Email: {info.email || '................................'}</p><p className="text-right font-bold">KOROGWE</p><p className="col-span-2 text-right">{info.report_date}</p></div>
+          <div className="mt-3 border-y-4 border-double border-blue-900 py-1.5 text-xs font-bold sm:text-sm">KWA MZAZI WA: {selected.student_name}</div>
+          <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1 text-[10px] sm:text-xs"><p><b>Jina:</b> {selected.student_name}</p><p><b>Namba:</b> {selected.student_number}</p><p><b>Kidato:</b> {form}</p><p><b>Jinsia:</b> {selected.sex || '—'}</p><p><b>Mtihani:</b> {exam}</p><p><b>Mwaka:</b> {year}</p></div>
+          <table className={`mt-3 w-full border-collapse ${subjectRows.length > 9 ? 'text-[8px] sm:text-[10px]' : 'text-[10px] sm:text-xs'}`}>
+            <thead><tr className="bg-blue-100"><th className="border border-blue-950 px-1 py-1">NO</th><th className="border border-blue-950 px-1 py-1 text-left">SOMO</th><th className="border border-blue-950 px-1 py-1">ALAMA</th><th className="border border-blue-950 px-1 py-1">DARAJA</th><th className="border border-blue-950 px-1 py-1">MAONI</th></tr></thead>
+            <tbody>{subjectRows.map((s,i)=><tr key={s.name}><td className="border border-blue-950 px-1 py-1 text-center">{i+1}</td><td className="border border-blue-950 px-1 py-1 font-semibold">{s.name}</td><td className="border border-blue-950 px-1 py-1 text-center">{s.marks}</td><td className="border border-blue-950 px-1 py-1 text-center">{s.grade}</td><td className="border border-blue-950 px-1 py-1 text-center">{s.comment}</td></tr>)}</tbody>
           </table>
-          <div className="mt-4 grid grid-cols-2 gap-3 text-sm"><p><b>Jumla ya Alama:</b> {selected.points || '................'}</p><p><b>Division:</b> {selected.division || '................'}</p><p><b>Nafasi ya mwanafunzi:</b> ................</p><p><b>Points:</b> {selected.points || '................'}</p></div>
-          <div className="mt-5 space-y-3 text-sm"><p>Jina la mwalimu wa Darasa: .................................................... Sahihi: ........................</p><p>Maoni ya mwalimu wa Darasa: ....................................................................................</p><p>Jina la Mkuu wa Shule: ............................................................ Sahihi: ........................</p><p>Maoni ya Mkuu wa Shule: ...........................................................................................</p></div>
-          <footer className="mt-6 border-t-4 border-double border-blue-900 pt-3 text-center"><p className="font-bold">mwiseso.us.ci　|　www.mwiseco.us.ci</p><p className="text-lg font-extrabold">{schoolName}</p></footer>
+          <div className="mt-3 grid grid-cols-2 gap-2 text-[10px] sm:text-xs"><p><b>Jumla ya Alama:</b> {selected.points || '................'}</p><p><b>Division:</b> {selected.division || '................'}</p><p><b>Nafasi ya mwanafunzi:</b> ................</p><p><b>Points:</b> {selected.points || '................'}</p></div>
+          <div className="mt-3 space-y-2 text-[10px] sm:text-xs"><p>Jina la mwalimu wa Darasa: {info.class_teacher_name || '................................................'}　 Sahihi: ........................</p><p>Maoni ya mwalimu wa Darasa: {info.class_teacher_comment || '........................................................................'}</p><p>Jina la Mkuu wa Shule: {info.headteacher_name || '................................................'}　 Sahihi: ........................</p><p>Maoni ya Mkuu wa Shule: {info.headteacher_comment || '........................................................................'}</p></div>
+          <footer className="mt-4 border-t-4 border-double border-blue-900 pt-2 text-center"><p className="text-xs font-bold sm:text-sm">mwiseso.us.ci　|　www.mwiseco.us.ci</p><p className="text-sm font-extrabold sm:text-base">{info.school_name || 'MWISHO WA SHAMBA SECONDARY SCHOOL'}</p></footer>
         </article>
       </section>}
     </div>
-    <style>{`@page { size: A4 portrait; margin: 10mm; } @media print { body * { visibility: hidden !important; } #student-report, #student-report * { visibility: visible !important; } #student-report { position: absolute; left: 0; top: 0; width: 100%; margin: 0; padding: 0 !important; box-shadow: none !important; } .report-sheet { color: #101f70 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; } }`}</style>
+    <style>{`@page { size: A4 portrait; margin: 8mm; } @media print { body * { visibility: hidden !important; } #student-report, #student-report * { visibility: visible !important; } #student-report { position: absolute; left: 0; top: 0; width: 100%; margin: 0; padding: 0 !important; box-shadow: none !important; } .report-sheet { color: #101f70 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; } }`}</style>
   </AppLayout>
 }
