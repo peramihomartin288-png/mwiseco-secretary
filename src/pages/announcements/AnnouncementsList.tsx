@@ -20,12 +20,12 @@ const getVideoEmbedUrl = (url = '') => {
 };
 const isVideoUrl = (url = '') => /\.(mp4|webm|ogg|mov)(\?|#|$)/i.test(url) || !!getVideoEmbedUrl(url);
 const isImageUrl = (url = '') => /\.(png|jpe?g|gif|webp|avif|svg)(\?|#|$)/i.test(url) || /images\.unsplash\.com|ucarecdn\.com/i.test(url);
-const MediaPreview = ({ url, title = 'Media' }) => {
+const MediaPreview = ({ url, title = 'Media' }: { url: string; title?: string }) => {
   if (!url) return null;
   const embedUrl = getVideoEmbedUrl(url);
-  if (embedUrl) return <div className="media-frame"><iframe src={embedUrl} title={title} loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowFullScreen /></div>;
-  if (isVideoUrl(url)) return <div className="media-frame"><video src={url} controls playsInline preload="metadata">Browser yako haiwezi kucheza video hii.</video></div>;
-  if (isImageUrl(url)) return <a href={url} target="_blank" rel="noreferrer"><img className="media-image" src={url} alt={title} loading="lazy" /></a>;
+  if (embedUrl) return <div className="media-frame" style={{ width: "100%", aspectRatio: "16 / 9", marginTop: "12px" }}><iframe style={{ width: "100%", height: "100%", border: 0, borderRadius: "12px" }} src={embedUrl} title={title} loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowFullScreen /></div>;
+  if (isVideoUrl(url)) return <div className="media-frame"><video style={{ width: "100%", maxHeight: "420px", borderRadius: "12px", background: "#000" }} src={url} controls playsInline preload="metadata">Browser yako haiwezi kucheza video hii.</video></div>;
+  if (isImageUrl(url)) return <a href={url} target="_blank" rel="noreferrer"><img className="media-image" style={{ width: "100%", maxHeight: "420px", objectFit: "cover", borderRadius: "12px" }} src={url} alt={title} loading="lazy" /></a>;
   return <a href={url} target="_blank" rel="noreferrer">Fungua kiambatisho</a>;
 };
 
