@@ -18,6 +18,7 @@ export default function ProfilesList() {
   const [bio, setBio] = useState('')
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
+  const [imageUrlInput, setImageUrlInput] = useState('')
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   // Delete
@@ -63,7 +64,7 @@ export default function ProfilesList() {
 
   const resetForm = () => {
     setFullName(''); setRole('Mwalimu'); setSubject(''); setBio('')
-    setSelectedFile(null); setPreviewUrl(null)
+    setSelectedFile(null); setPreviewUrl(null); setImageUrlInput('')
     if (fileInputRef.current) fileInputRef.current.value = ''
   }
 
@@ -71,10 +72,11 @@ export default function ProfilesList() {
     e.preventDefault()
     setIsSaving(true)
 
-    let imageUrl = null
+    let imageUrl: string | null = imageUrlInput.trim() || null
 
     // 1. Upload picha
     if (selectedFile) {
+      imageUrl = null
       const { data: uploadData, error: uploadError } = await supabase.functions.invoke('uploadcare-storage', {
         body: (() => {
           const form = new FormData()
@@ -456,7 +458,10 @@ export default function ProfilesList() {
                   )}
                 </div>
                 <div className="flex-1">
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5 uppercase tracking-widest">Picha ya Mwalimu</label>
+                  <label className="block text-xs font-bold text-slate-700 mb-1.5 uppercase tracking-widest">Link ya Picha ya CDN (hiari)</label>
+                  <input type="url" value={imageUrlInput} onChange={(e) => { setImageUrlInput(e.target.value); setSelectedFile(null); setPreviewUrl(null); if (fileInputRef.current) fileInputRef.current.value = '' }} placeholder="https://ucarecdn.com/... au https://cdn.example.com/picha.jpg" className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm mb-3" />
+                  <p className="text-xs text-slate-500 mb-3">Unaweza kutumia link ya moja kwa moja ya picha kutoka Uploadcare, Cloudinary, ImageKit au CDN nyingine.</p>
+                  <label className="block text-xs font-bold text-slate-700 mb-1.5 uppercase tracking-widest">Au pakia picha kutoka simu</label>
                   <input
                     ref={fileInputRef}
                     type="file"
