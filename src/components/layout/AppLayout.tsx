@@ -231,7 +231,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             >
               {Icons.close}
             </button>
-            <SidebarContent />
+            {sidebarContent}
           </div>
         </div>
       )}
