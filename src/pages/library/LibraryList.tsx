@@ -90,6 +90,7 @@ export default function LibraryList() {
   // Auto-detect file type
   const detectFileType = (fileName: string) => {
     const ext = fileName.split('.').pop()?.toLowerCase()
+    if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'svg'].includes(ext || '')) return 'IMAGE'
     if (ext === 'pdf') return 'PDF'
     if (['doc', 'docx'].includes(ext || '')) return 'DOCX'
     if (['mp4', 'mov', 'avi', 'webm', 'mkv'].includes(ext || '')) return 'VIDEO'
@@ -583,7 +584,7 @@ export default function LibraryList() {
                     ref={fileInputRef}
                     type="file"
                     onChange={handleFileSelect}
-                    accept=".pdf,.doc,.docx,.mp4,.mov,.avi,.webm,.mkv"
+                    accept=".pdf,.doc,.docx,.mp4,.mov,.avi,.webm,.mkv,.png,.jpg,.jpeg,.gif,.webp,.avif"
                     className="hidden"
                   />
                   
@@ -636,7 +637,7 @@ export default function LibraryList() {
                   Aina ya Faili
                 </label>
                 <div className="grid grid-cols-3 gap-2">
-                  {['PDF', 'DOCX', 'VIDEO'].map((type) => (
+                  {['PDF', 'DOCX', 'VIDEO', 'IMAGE'].map((type) => (
                     <button
                       key={type}
                       type="button"
