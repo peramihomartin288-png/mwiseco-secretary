@@ -22,7 +22,7 @@ export default function EventsList() {
 
   // Delete state
   const [deleteId, setDeleteId] = useState<string | null>(null)
-  const [isDeleting, setIsDeleting] = useState(false)
+  const [isDeleting] = useState(false)
 
   // Toast
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null)
@@ -33,7 +33,7 @@ export default function EventsList() {
 
   const fetchEvents = async () => {
     setLoading(true)
-    const { data, error } = await supabase
+    const { data } = await supabase
       .from('events')
       .select('*')
       .order('event_date', { ascending: true })
@@ -117,15 +117,7 @@ export default function EventsList() {
     return Math.floor(diffMs / (1000 * 60 * 60 * 24))
   }
 
-  const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleDateString('sw-TZ', {
-      weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
-    })
-  }
-
   const isUpcoming = (dateString: string) => new Date(dateString) >= new Date(new Date().toDateString())
-
-  // Takwimu
   const upcomingCount = events.filter(e => isUpcoming(e.event_date)).length
   const pastCount = events.filter(e => !isUpcoming(e.event_date)).length
 
@@ -537,7 +529,7 @@ export default function EventsList() {
                   Ghairi
                 </button>
                 <button
-                  onClick={handleDelete}
+                  onClick={() => handleDelete(deleteId!)}
                   disabled={isDeleting}
                   className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-gradient-to-r from-red-600 to-red-500 hover:from-red-500 hover:to-red-400 rounded-xl shadow-md hover:shadow-lg transition-all disabled:opacity-60"
                 >

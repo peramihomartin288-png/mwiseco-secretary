@@ -1,0 +1,527 @@
+/* eslint-disable @typescript-eslint/no-explicit-any, react-hooks/set-state-in-effect, @typescript-eslint/no-unused-vars, no-unused-vars, prefer-const */
+import { useState, useEffect } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { supabase } from '../../lib/supabase'
+import AppLayout from '../../components/layout/AppLayout'
+
+export default function ResultsList() {
+  const [groups, setGroups] = useState<any[]>([])
+  const [loading, setLoading] = useState(true)
+  const navigate = useNavigate()
+
+  const [category, setCategory] = useState<'NECTA' | 'SHULE' | null>(null)
+  const [selectedForm, setSelectedForm] = useState<string>('')
+  const [selectedExam, setSelectedExam] = useState<string>('')
+
+  useEffect(() => {
+    const fetchGroups = async () => {
+      setLoading(true)
+      const { data } = await supabase.from('exam_centres').select('*').order('year', { ascending: false })
+      if (data) setGroups(data)
+      setLoading(false)
+    }
+    fetchGroups()
+  }, [])
+
+  const filteredGroups = groups.filter(g => {
+    if (category === 'NECTA') {
+      return ['CSEE', 'FTNA'].includes(g.exam_type) && (!selectedExam || g.exam_type === selectedExam)
+    } else if (category === 'SHULE') {
+      return !['CSEE', 'FTNA', 'PSLE'].includes(g.exam_type) && (!selectedForm || g.exam_type === selectedForm)
+    }
+    return false
+  })
+
+  // Reset
+  const handleReset = () => {
+    setCategory(null)
+    setSelectedForm('')
+    setSelectedExam('')
+  }
+
+  const handleDeleteCentre = async (e: React.MouseEvent, id: string, schoolNumber: string, examType: string, year: string) => {
+    e.stopPropagation();
+    if (!confirm("Una uhakika unataka kufuta kituo hiki na matokeo yake yote?")) return
+    
+    const { error } = await supabase.from("exam_centres").delete().eq("school_number", schoolNumber).eq("exam_type", examType).eq("year", year)
+    if (!error) {
+      setGroups(groups.filter(g => !(g.school_number === schoolNumber && g.exam_type === examType && g.year === year)))
+    } else {
+      alert("Kosa: " + error.message)
+    }
+  }
+
+  // Progress
+  const currentStep = !category ? 1 : (category === 'NECTA' ? (!selectedExam ? 2 : 3) : (!selectedForm ? 2 : 3))
+
+  // GPA color
+  const getPerfColor = (gpa: number) => {
+    if (gpa >= 3.5) return { bg: 'bg-emerald-50', border: 'border-emerald-200', text: 'text-emerald-700', accent: 'from-emerald-500 to-teal-400' }
+    if (gpa >= 2.5) return { bg: 'bg-blue-50', border: 'border-blue-200', text: 'text-blue-700', accent: 'from-blue-500 to-indigo-400' }
+    if (gpa >= 1.5) return { bg: 'bg-amber-50', border: 'border-amber-200', text: 'text-amber-700', accent: 'from-amber-500 to-orange-400' }
+    return { bg: 'bg-red-50', border: 'border-red-200', text: 'text-red-700', accent: 'from-red-500 to-pink-400' }
+  }
+
+  // Stats
+  const totalPassed = groups.reduce((sum, g) => sum + Number(g.total_passed || 0), 0)
+
+  return (
+    <AppLayout>
+      <div className="max-w-6xl mx-auto space-y-6 animate-fade-in">
+        
+        {/* Header Banner - Responsive */}
+        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-indigo-900 via-indigo-800 to-purple-900 p-6 sm:p-8 shadow-lg shadow-indigo-900/20">
+          <div className="absolute -top-20 -right-20 w-64 h-64 bg-purple-400/20 rounded-full blur-3xl"></div>
+          <div className="absolute -bottom-20 -left-10 w-56 h-56 bg-indigo-400/20 rounded-full blur-3xl"></div>
+
+          <div className="relative flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div>
+              <div className="flex items-center gap-2 mb-2.5">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-purple-500/20 border border-purple-400/30 text-[10px] font-bold text-purple-300 uppercase tracking-wider backdrop-blur-sm">
+                  <span className="w-1.5 h-1.5 rounded-full bg-purple-400 animate-pulse"></span>
+                  Matokeo
+                </span>
+              </div>
+              <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight">
+                Matokeo ya Wanafunzi
+              </h1>
+              <p className="text-indigo-100/80 text-sm mt-1.5 font-medium">
+                Chagua aina ya matokeo unayotaka kuona au kuhariri.
+              </p>
+
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mt-4">
+                <div className="flex items-center gap-1.5 text-xs">
+                  <span className="w-2 h-2 rounded-full bg-purple-300 animate-pulse"></span>
+                  <span className="text-indigo-100/90 font-semibold">{groups.length} Vikundi</span>
+                </div>
+                <div className="w-px h-3 bg-indigo-300/30"></div>
+                <div className="flex items-center gap-1.5 text-xs">
+                  <span className="text-indigo-200/60">Waliofaulu:</span>
+                  <span className="text-emerald-300 font-semibold">{totalPassed}</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-2 self-start sm:self-auto">
+              <button 
+                onClick={() => navigate('/dashboard/results/upload')} 
+                className="group relative inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl font-bold text-white bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 shadow-md hover:shadow-lg hover:-translate-y-0.5 transition-all duration-300 whitespace-nowrap"
+              >
+                <svg className="w-4 h-4 group-hover:translate-y-0.5 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M7 16a4 4 0 01-.755-7.956A5.5 5.5 0 0117.5 9c0 3.5-2.5 6-5.5 6H7z" />
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 12v9m0 0l-3-3m3 3l3-3" />
+                </svg>
+                <span className="text-sm">Pakia Matokeo</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Progress Steps */}
+        {!loading && (
+          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-2">
+              {[
+                { step: 1, label: 'Aina', icon: (
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
+                  </svg>
+                )},
+                { step: 2, label: category === 'NECTA' ? 'Mtihani' : category === 'SHULE' ? 'Kidato' : 'Chagua', icon: (
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+                  </svg>
+                )},
+                { step: 3, label: 'Matokeo', icon: (
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  </svg>
+                )}
+              ].map((s, i) => {
+                const isActive = s.step === currentStep
+                const isDone = s.step < currentStep
+                return (
+                  <div key={s.step} className="flex items-center flex-1">
+                    <div className="flex items-center gap-2 sm:gap-3">
+                      <div className={`flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-full font-bold text-xs transition-all ${
+                        isDone ? 'bg-emerald-500 text-white shadow-md shadow-emerald-500/30' :
+                        isActive ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/30 ring-4 ring-indigo-100' :
+                        'bg-slate-100 text-slate-400'
+                      }`}>
+                        {isDone ? (
+                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M5 13l4 4L19 7" />
+                          </svg>
+                        ) : s.icon}
+                      </div>
+                      <div className="hidden sm:block">
+                        <p className={`text-[10px] font-bold uppercase tracking-widest ${isActive ? 'text-indigo-600' : 'text-slate-400'}`}>
+                          Hatua {s.step}
+                        </p>
+                        <p className={`text-xs font-semibold ${isActive ? 'text-slate-800' : isDone ? 'text-emerald-600' : 'text-slate-400'}`}>
+                          {s.label}
+                        </p>
+                      </div>
+                    </div>
+                    {i < 2 && (
+                      <div className={`flex-1 h-0.5 mx-2 sm:mx-3 rounded-full transition-all ${
+                        s.step < currentStep ? 'bg-emerald-400' : 'bg-slate-200'
+                      }`}></div>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        )}
+
+        {loading ? (
+          <div className="space-y-4">
+            {[1, 2, 3].map((i) => (
+              <div key={i} className="bg-white rounded-2xl border border-slate-100 p-6">
+                <div className="h-5 bg-slate-100 rounded w-1/3 mb-4 animate-pulse"></div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="h-20 bg-slate-100 rounded-xl animate-pulse"></div>
+                  <div className="h-20 bg-slate-100 rounded-xl animate-pulse"></div>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="space-y-5">
+            
+            {/* HATUA 1: AINA YA MATOKEO */}
+            <div className="relative bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+              <div className="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-indigo-500 via-purple-400 to-indigo-500"></div>
+              
+              <div className="p-5 border-b border-slate-100 bg-slate-50/50 flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="w-8 h-8 rounded-lg bg-indigo-100 border border-indigo-200 flex items-center justify-center text-indigo-700 font-bold text-xs">
+                    1
+                  </div>
+                  <div>
+                    <h2 className="text-sm font-bold text-slate-800">Chagua Aina ya Matokeo</h2>
+                    <p className="text-[10px] text-slate-500">NECTA au Shule</p>
+                  </div>
+                </div>
+                {(category || selectedForm || selectedExam) && (
+                  <button 
+                    onClick={handleReset}
+                    className="group inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] font-bold text-slate-600 bg-white border border-slate-200 hover:bg-slate-50 transition"
+                  >
+                    <svg className="w-3 h-3 group-hover:-rotate-180 transition-transform duration-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                    </svg>
+                    Anza Upya
+                  </button>
+                )}
+              </div>
+
+              <div className="p-5 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <button 
+                  onClick={() => { setCategory('NECTA'); setSelectedForm(''); setSelectedExam(''); }}
+                  className={`group relative overflow-hidden rounded-xl border-2 p-4 text-left transition-all duration-300 ${
+                    category === 'NECTA' 
+                      ? 'border-indigo-600 bg-gradient-to-br from-indigo-50 to-purple-50 shadow-lg shadow-indigo-200/50' 
+                      : 'border-slate-200 hover:border-indigo-300 hover:bg-slate-50'
+                  }`}
+                >
+                  <div className="flex items-center gap-3 mb-2">
+                    <div className={`w-10 h-10 rounded-lg flex items-center justify-center transition-all ${
+                      category === 'NECTA' 
+                        ? 'bg-gradient-to-br from-indigo-500 to-purple-600 text-white shadow-md shadow-indigo-500/30' 
+                        : 'bg-slate-100 text-slate-500 group-hover:bg-indigo-100 group-hover:text-indigo-600'
+                    }`}>
+                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                      </svg>
+                    </div>
+                    {category === 'NECTA' && (
+                      <span className="inline-flex items-center px-1.5 py-0.5 rounded-full bg-emerald-500 text-white text-[9px] font-bold uppercase">
+                        ✓ Imechaguliwa
+                      </span>
+                    )}
+                  </div>
+                  <h3 className={`text-sm font-bold ${category === 'NECTA' ? 'text-indigo-900' : 'text-slate-800'}`}>
+                    Matokeo ya NECTA
+                  </h3>
+                  <p className="text-[10px] text-slate-500 mt-0.5">CSEE, FTNA</p>
+                </button>
+
+                <button 
+                  onClick={() => { setCategory('SHULE'); setSelectedForm(''); setSelectedExam(''); }}
+                  className={`group relative overflow-hidden rounded-xl border-2 p-4 text-left transition-all duration-300 ${
+                    category === 'SHULE' 
+                      ? 'border-indigo-600 bg-gradient-to-br from-indigo-50 to-purple-50 shadow-lg shadow-indigo-200/50' 
+                      : 'border-slate-200 hover:border-indigo-300 hover:bg-slate-50'
+                  }`}
+                >
+                  <div className="flex items-center gap-3 mb-2">
+                    <div className={`w-10 h-10 rounded-lg flex items-center justify-center transition-all ${
+                      category === 'SHULE' 
+                        ? 'bg-gradient-to-br from-indigo-500 to-purple-600 text-white shadow-md shadow-indigo-500/30' 
+                        : 'bg-slate-100 text-slate-500 group-hover:bg-indigo-100 group-hover:text-indigo-600'
+                    }`}>
+                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+                      </svg>
+                    </div>
+                    {category === 'SHULE' && (
+                      <span className="inline-flex items-center px-1.5 py-0.5 rounded-full bg-emerald-500 text-white text-[9px] font-bold uppercase">
+                        ✓ Imechaguliwa
+                      </span>
+                    )}
+                  </div>
+                  <h3 className={`text-sm font-bold ${category === 'SHULE' ? 'text-indigo-900' : 'text-slate-800'}`}>
+                    Matokeo ya Shule
+                  </h3>
+                  <p className="text-[10px] text-slate-500 mt-0.5">Mitihani ya ndani</p>
+                </button>
+              </div>
+            </div>
+
+            {/* HATUA 2: NECTA */}
+            {category === 'NECTA' && (
+              <div className="relative bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden animate-fade-in">
+                <div className="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-indigo-500 via-purple-400 to-indigo-500"></div>
+                
+                <div className="p-5 border-b border-slate-100 bg-slate-50/50">
+                  <div className="flex items-center gap-3">
+                    <div className="w-8 h-8 rounded-lg bg-indigo-100 border border-indigo-200 flex items-center justify-center text-indigo-700 font-bold text-xs">
+                      2
+                    </div>
+                    <div>
+                      <h2 className="text-sm font-bold text-slate-800">Chagua Aina ya Mtihani wa NECTA</h2>
+                      <p className="text-[10px] text-slate-500">CSEE au FTNA</p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="p-5 flex flex-wrap gap-2">
+                  {['CSEE', 'FTNA'].map(type => (
+                    <button 
+                      key={type}
+                      onClick={() => setSelectedExam(type)}
+                      className={`group relative flex items-center gap-2 px-4 py-2.5 rounded-xl font-semibold border-2 transition-all ${
+                        selectedExam === type 
+                          ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white border-transparent shadow-lg shadow-indigo-500/30' 
+                          : 'bg-white text-slate-700 border-slate-200 hover:border-indigo-300 hover:bg-indigo-50'
+                      }`}
+                    >
+                      <svg className={`w-4 h-4 ${selectedExam === type ? 'text-white' : 'text-indigo-500'}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                      </svg>
+                      <span className="text-sm">{type}</span>
+                      {selectedExam === type && (
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M5 13l4 4L19 7" />
+                        </svg>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* HATUA 2: SHULE */}
+            {category === 'SHULE' && (
+              <div className="relative bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden animate-fade-in">
+                <div className="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-indigo-500 via-purple-400 to-indigo-500"></div>
+                
+                <div className="p-5 border-b border-slate-100 bg-slate-50/50">
+                  <div className="flex items-center gap-3">
+                    <div className="w-8 h-8 rounded-lg bg-indigo-100 border border-indigo-200 flex items-center justify-center text-indigo-700 font-bold text-xs">
+                      2
+                    </div>
+                    <div>
+                      <h2 className="text-sm font-bold text-slate-800">Chagua Kidato</h2>
+                      <p className="text-[10px] text-slate-500">Form 1 hadi Form 4</p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="p-5 grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {['Form 1', 'Form 2', 'Form 3', 'Form 4'].map(form => (
+                    <button 
+                      key={form}
+                      onClick={() => setSelectedForm(form)}
+                      className={`group relative flex items-center justify-center gap-2 px-4 py-3 rounded-xl font-semibold border-2 transition-all ${
+                        selectedForm === form 
+                          ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white border-transparent shadow-lg shadow-indigo-500/30' 
+                          : 'bg-white text-slate-700 border-slate-200 hover:border-indigo-300 hover:bg-indigo-50'
+                      }`}
+                    >
+                      <svg className={`w-4 h-4 ${selectedForm === form ? 'text-white' : 'text-indigo-500'}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+                      </svg>
+                      <span className="text-sm">{form}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* HATUA 3: MATOKEO */}
+            {((category === 'NECTA' && selectedExam) || (category === 'SHULE' && selectedForm)) && (
+              <div className="relative bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden animate-fade-in">
+                <div className="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-emerald-500 via-teal-400 to-emerald-500"></div>
+                
+                <div className="p-5 border-b border-slate-100 bg-slate-50/50 flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <div className="w-8 h-8 rounded-lg bg-emerald-100 border border-emerald-200 flex items-center justify-center text-emerald-700 font-bold text-xs">
+                      3
+                    </div>
+                    <div>
+                      <h2 className="text-sm font-bold text-slate-800">Matokeo Yaliyopatikana</h2>
+                      <p className="text-[10px] text-slate-500">
+                        {category === 'NECTA' ? `Mtihani: ${selectedExam}` : `Kidato: ${selectedForm}`}
+                      </p>
+                    </div>
+                  </div>
+                  <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-700 text-[10px] font-bold">
+                    {filteredGroups.length} vituo
+                  </span>
+                </div>
+
+                <div className="p-5">
+                  {filteredGroups.length === 0 ? (
+                    <div className="text-center py-8">
+                      <div className="w-16 h-16 mx-auto mb-3 rounded-2xl bg-slate-50 border border-slate-100 flex items-center justify-center">
+                        <svg className="w-8 h-8 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                        </svg>
+                      </div>
+                      <h3 className="text-sm font-bold text-slate-800 mb-1">Hakuna Matokeo</h3>
+                      <p className="text-xs text-slate-500 max-w-xs mx-auto mb-4">
+                        Hakuna matokeo yaliyowekwa kwenye kundi hili bado.
+                      </p>
+                      <button 
+                        onClick={() => navigate('/dashboard/results/upload')}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 bg-gradient-to-r from-indigo-700 to-purple-600 hover:from-indigo-600 hover:to-purple-500 text-white rounded-lg text-xs font-semibold shadow-md transition"
+                      >
+                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M12 4v16m8-8H4" />
+                        </svg>
+                        Pakia Matokeo
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      {filteredGroups.map((group, index) => {
+                        const gpa = Number(group.centre_gpa) || 0
+                        const perf = getPerfColor(gpa)
+                        const div1 = Number(group.div_1) || 0
+                        const div2 = Number(group.div_2) || 0
+                        const div3 = Number(group.div_3) || 0
+                        const div4 = Number(group.div_4) || 0
+                        const div0 = Number(group.div_0) || 0
+                        const totalDivs = div1 + div2 + div3 + div4 + div0
+                        const passed = Number(group.total_passed) || 0
+                        const passPercent = totalDivs > 0 ? ((passed / totalDivs) * 100).toFixed(0) : '0'
+
+                        return (
+                          <div 
+                            key={index} 
+                            onClick={() => navigate(`/dashboard/results/view/${group.school_number}/${group.exam_type}/${group.year}`)}
+                            className="group relative bg-slate-50 hover:bg-white p-4 rounded-xl border border-slate-200 hover:border-indigo-300 hover:shadow-lg hover:shadow-indigo-200/30 cursor-pointer transition-all duration-300 overflow-hidden"
+                            style={{ animationDelay: `${index * 50}ms` }}
+                          >
+                            <div className={`absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r ${perf.accent} opacity-0 group-hover:opacity-100 transition-opacity`}></div>
+
+                            <div className="flex items-start justify-between mb-2">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-indigo-100 text-indigo-800 text-[10px] font-bold uppercase">
+                                  {group.exam_type}
+                                </span>
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-200 text-slate-700 text-[10px] font-bold">
+                                  {group.year}
+                                </span>
+                              </div>
+                              {gpa > 0 && (
+                                <span className={`inline-flex items-center justify-center min-w-[40px] h-9 px-2 rounded-lg ${perf.bg} ${perf.border} border ${perf.text} text-[10px] font-black`}>
+                                  {gpa.toFixed(1)}
+                                </span>
+                              )}
+                            </div>
+
+                            <h3 className="text-sm font-bold text-slate-800 group-hover:text-indigo-900 transition-colors mb-1">
+                              {group.school_number}
+                            </h3>
+                            {group.region && (
+                              <div className="flex items-center gap-1 text-[10px] text-slate-500 mb-2">
+                                <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                                </svg>
+                                {group.region}
+                              </div>
+                            )}
+
+                            {totalDivs > 0 && (
+                              <div className="mb-2">
+                                <div className="flex gap-0.5 h-1.5 rounded-full overflow-hidden bg-slate-200">
+                                  {div1 > 0 && <div className="bg-emerald-500" style={{ width: `${(div1 / totalDivs) * 100}%` }}></div>}
+                                  {div2 > 0 && <div className="bg-blue-500" style={{ width: `${(div2 / totalDivs) * 100}%` }}></div>}
+                                  {div3 > 0 && <div className="bg-amber-500" style={{ width: `${(div3 / totalDivs) * 100}%` }}></div>}
+                                  {div4 > 0 && <div className="bg-orange-500" style={{ width: `${(div4 / totalDivs) * 100}%` }}></div>}
+                                  {div0 > 0 && <div className="bg-red-500" style={{ width: `${(div0 / totalDivs) * 100}%` }}></div>}
+                                </div>
+                              </div>
+                            )}
+
+                            <div className="flex items-center justify-between pt-2 border-t border-slate-200/60">
+                              <div className="flex items-center gap-1 text-[10px]">
+                                <svg className="w-3 h-3 text-emerald-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                </svg>
+                                <span className="font-bold text-slate-800">{passed}</span>
+                                <span className="text-slate-400">/{totalDivs}</span>
+                                <span className="text-emerald-600 font-bold ml-0.5">({passPercent}%)</span>
+                              </div>
+                              <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-indigo-600 group-hover:text-indigo-800">
+                                Fungua
+                                <svg className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M13 7l5 5m0 0l-5 5m5-5H6" />
+                                </svg>
+                              </span>
+                            </div>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Hint */}
+            {!category && (
+              <div className="bg-gradient-to-br from-indigo-50 to-purple-50 border border-indigo-100 rounded-2xl p-5 flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-white border border-indigo-200 flex items-center justify-center flex-shrink-0">
+                  <svg className="w-5 h-5 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  </svg>
+                </div>
+                <div>
+                  <h4 className="text-sm font-bold text-indigo-900 mb-0.5">Anza Hapa</h4>
+                  <p className="text-xs text-indigo-700/80">
+                    Chagua <strong>Matokeo ya NECTA</strong> au <strong>Matokeo ya Shule</strong> hapo juu ili kuendelea.
+                  </p>
+                </div>
+              </div>
+            )}
+
+          </div>
+        )}
+      </div>
+
+      <style>{`
+        @keyframes fade-in {
+          from { opacity: 0; transform: translateY(12px); }
+          to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in { animation: fade-in 0.5s cubic-bezier(0.16, 1, 0.3, 1); }
+      `}</style>
+    </AppLayout>
+  )
+}

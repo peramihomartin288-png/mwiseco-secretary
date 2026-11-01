@@ -1,6 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, react-hooks/set-state-in-effect, @typescript-eslint/no-unused-vars, no-unused-vars, prefer-const */
 import { useState, useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
 import { supabase } from '../lib/supabase'
 
@@ -12,7 +11,6 @@ export default function Login() {
   const [isFetching, setIsFetching] = useState(true)
   const [showPassword, setShowPassword] = useState(false)
   
-  const navigate = useNavigate()
   const { signIn } = useAuth()
 
   const SECRETARY_EMAIL = 'mwishowashambasec07@gmail.com'
