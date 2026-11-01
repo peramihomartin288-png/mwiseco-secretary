@@ -24,7 +24,7 @@ const MediaPreview = ({ url, title = 'Media' }: { url: string; title?: string })
   if (!url) return null;
   const embedUrl = getVideoEmbedUrl(url);
   if (embedUrl) return <div className="media-frame" style={{ width: "100%", aspectRatio: "16 / 9", marginTop: "12px" }}><iframe style={{ width: "100%", height: "100%", border: 0, borderRadius: "12px" }} src={embedUrl} title={title} loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowFullScreen /></div>;
-  if (isVideoUrl(url)) return <div className="media-frame"><video style={{ width: "100%", maxHeight: "420px", borderRadius: "12px", background: "#000" }} src={url} controls playsInline preload="metadata">Browser yako haiwezi kucheza video hii.</video></div>;
+  if (isVideoUrl(url)) return <div className="media-frame" style={{ width: "100%", aspectRatio: "16 / 9", marginTop: "12px" }}><video style={{ width: "100%", maxHeight: "420px", borderRadius: "12px", background: "#000" }} src={url} controls playsInline preload="metadata">Browser yako haiwezi kucheza video hii.</video></div>;
   if (isImageUrl(url)) return <a href={url} target="_blank" rel="noreferrer"><img className="media-image" style={{ width: "100%", maxHeight: "420px", objectFit: "cover", borderRadius: "12px" }} src={url} alt={title} loading="lazy" /></a>;
   return <a href={url} target="_blank" rel="noreferrer">Fungua kiambatisho</a>;
 };
@@ -484,7 +484,7 @@ export default function EventsList() {
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-2 uppercase tracking-widest">Picha au Faili ya Tukio (Hiari)</label>
-                <input value={mediaUrl} onChange={(e) => setMediaUrl(e.target.value)} type="url" placeholder="Weka URL ya picha au video (YouTube, Vimeo, MP4...)" className="w-full mb-3 px-3 py-2 border rounded-lg text-sm" />
+                <input value={mediaUrl} onChange={(e) => setMediaUrl(e.target.value)} type="text" placeholder="Weka URL ya picha au video (YouTube, Vimeo, MP4...)" className="w-full mb-3 px-3 py-2 border rounded-lg text-sm" />
                 <p className="text-xs text-slate-500 mb-2">Au pakia picha kutoka kwenye kifaa chako:</p>
                 <input ref={eventFileRef} type="file" accept="image/*" onChange={(e) => setEventFile(e.target.files?.[0] || null)} className="w-full text-sm" />
                 {eventFile && <p className="text-xs text-emerald-700 mt-1">{eventFile.name}</p>}
