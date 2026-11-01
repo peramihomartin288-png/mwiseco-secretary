@@ -33,7 +33,7 @@ export default function EventsList() {
 
   const fetchEvents = async () => {
     setLoading(true)
-    const { data, error } = await supabase
+    const { data } = await supabase
       .from('events')
       .select('*')
       .order('event_date', { ascending: true })
