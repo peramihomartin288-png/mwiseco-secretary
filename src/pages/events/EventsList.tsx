@@ -22,7 +22,7 @@ export default function EventsList() {
 
   // Delete state
   const [deleteId, setDeleteId] = useState<string | null>(null)
-  const [isDeleting] = useState(false)
+  const [isDeleting, setIsDeleting] = useState(false)
 
   // Toast
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null)
@@ -86,10 +86,15 @@ export default function EventsList() {
   }
 
   const handleDelete = async (id: string) => {
-    if (!confirm("Una uhakika unataka kufuta tukio hili?")) return
+    setIsDeleting(true)
     const { error } = await supabase.from("events").delete().eq("id", id)
-    if (!error) setEvents(events.filter(e => e.id !== id))
-    else alert("Kosa: " + error.message)
+    if (!error) {
+      setEvents(current => current.filter(event => event.id !== id))
+      setDeleteId(null)
+    } else {
+      alert("Kosa: " + error.message)
+    }
+    setIsDeleting(false)
   }
 
 
@@ -529,7 +534,7 @@ export default function EventsList() {
                   Ghairi
                 </button>
                 <button
-                  onClick={() => handleDelete(deleteId!)}
+                  onClick={() => deleteId && handleDelete(deleteId)}
                   disabled={isDeleting}
                   className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-gradient-to-r from-red-600 to-red-500 hover:from-red-500 hover:to-red-400 rounded-xl shadow-md hover:shadow-lg transition-all disabled:opacity-60"
                 >

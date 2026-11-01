@@ -39,7 +39,6 @@ export default function ResultsList() {
     setSelectedExam('')
   }
 
-
   // Progress
   const currentStep = !category ? 1 : (category === 'NECTA' ? (!selectedExam ? 2 : 3) : (!selectedForm ? 2 : 3))
 
