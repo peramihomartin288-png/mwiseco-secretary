@@ -33,7 +33,7 @@ export default function AnnouncementsList() {
   // Kazi ya kuvuta matangazo
   const fetchAnnouncements = async () => {
     setLoading(true)
-    const { data, error } = await supabase
+    const { data } = await supabase
       .from('announcements')
       .select('*')
       .order('created_at', { ascending: false })
