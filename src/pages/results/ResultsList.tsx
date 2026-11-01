@@ -39,18 +39,6 @@ export default function ResultsList() {
     setSelectedExam('')
   }
 
-  const handleDeleteCentre = async (e: React.MouseEvent, id: string, schoolNumber: string, examType: string, year: string) => {
-    e.stopPropagation();
-    if (!confirm("Una uhakika unataka kufuta kituo hiki na matokeo yake yote?")) return
-    
-    const { error } = await supabase.from("exam_centres").delete().eq("school_number", schoolNumber).eq("exam_type", examType).eq("year", year)
-    if (!error) {
-      setGroups(groups.filter(g => !(g.school_number === schoolNumber && g.exam_type === examType && g.year === year)))
-    } else {
-      alert("Kosa: " + error.message)
-    }
-  }
-
   // Progress
   const currentStep = !category ? 1 : (category === 'NECTA' ? (!selectedExam ? 2 : 3) : (!selectedForm ? 2 : 3))
 
