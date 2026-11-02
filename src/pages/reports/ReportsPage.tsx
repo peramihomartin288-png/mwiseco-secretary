@@ -127,6 +127,7 @@ export default function ReportsPage() {
   const subjectRows = useMemo(() => {
     if (!selected?.subjects) return [];
     const isFull = selected.exam_type === "Terminal" || selected.exam_type === "Annual";
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     return Object.entries(selected.subjects).map(([name, value]: [string, any]) => {
       const march = isFull ? (value.march ?? value.october ?? null) : (selected.exam_type === "Midterm" || selected.exam_type === "Midannual" ? value : null);
       const june = isFull ? (value.june ?? value.december ?? null) : null;
