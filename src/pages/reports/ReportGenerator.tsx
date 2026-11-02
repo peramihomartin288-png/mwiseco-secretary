@@ -411,10 +411,10 @@ export default function ReportGenerator() {
               <div className="w-full flex justify-between text-[11px] sm:text-sm font-bold">
                  <div>
                    <p>Shule imefungwa tarehe: <span className={`${info.school_closed_date ? 'font-extrabold text-blue-950 underline underline-offset-2' : 'font-normal'}`}>{info.school_closed_date || '..................................'}</span></p>
-                   <p className="mt-2">Ataporudi Shuleni aje na:</p>
-                   <p className="ml-4 flex gap-2 font-normal">I &nbsp;<span className="inline-block w-48 border-b border-slate-400"></span></p>
-                   <p className="ml-4 flex gap-2 font-normal">II <span className="inline-block w-48 border-b border-slate-400"></span></p>
-                   <p className="ml-4 flex gap-2 font-normal">III <span className="inline-block w-48 border-b border-slate-400"></span></p>
+                   <div className="mt-2">
+                     <p>Ataporudi Shuleni aje na:</p>
+                     <p className="ml-4 font-normal">{info.return_items || ''}</p>
+                   </div>
                  </div>
                  <div>
                    <p>Shule itafunguliwa tarehe: <span className={`${info.school_open_date ? 'font-extrabold text-blue-950 underline underline-offset-2' : 'font-normal'}`}>{info.school_open_date || '..................................'}</span></p>
