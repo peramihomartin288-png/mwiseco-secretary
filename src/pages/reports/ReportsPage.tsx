@@ -24,11 +24,6 @@ const EXAMS = ['Midterm', 'Terminal', 'Midannual', 'Annual']
 const examLabel = (e: string) => e;
 const clean = (v: unknown) => String(v ?? '').trim()
 const gradeInfo = (grade: string) => ({ A: 'Vizuri sana', B: 'Vizuri', C: 'Wastani', D: 'Dhaifu', F: 'Mbaya' }[grade.toUpperCase()] || '')
-const markGrade = (value: unknown) => {
-  const raw = clean(value)
-  const parts = raw.split('|')
-  return { grade: clean(parts[0]), marks: clean(parts[1]) }
-}
 
 export default function ReportsPage() {
   const [checking, setChecking] = useState(true)
@@ -129,10 +124,28 @@ export default function ReportsPage() {
   }
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const subjectRows = useMemo((): any[] => Object.entries(selected?.subjects || {}).map(([name, value]) => {
-    const parsed = markGrade(value)
-    return { name, ...parsed, comment: gradeInfo(parsed.grade) }
-  }), [selected])
+  const subjectRows = useMemo(() => {
+    if (!selected?.subjects) return [];
+    const isFull = selected.exam_type === "Terminal" || selected.exam_type === "Annual";
+    return Object.entries(selected.subjects).map(([name, value]: [string, any]) => {
+      const march = isFull ? (value.march ?? value.october ?? null) : (selected.exam_type === "Midterm" || selected.exam_type === "Midannual" ? value : null);
+      const june = isFull ? (value.june ?? value.december ?? null) : null;
+      
+      let wastani = null;
+      if (march !== null && june !== null) wastani = (Number(march) + Number(june)) / 2;
+      else if (march !== null) wastani = Number(march);
+      else if (june !== null) wastani = Number(june);
+      
+      const finalMark = wastani !== null ? wastani : 0;
+      let grade = "F";
+      if (finalMark >= 75) grade = "A";
+      else if (finalMark >= 65) grade = "B";
+      else if (finalMark >= 45) grade = "C";
+      else if (finalMark >= 30) grade = "D";
+      
+      return { name, march, june, wastani: wastani !== null ? wastani.toFixed(1) : "-", grade, comment: gradeInfo(grade), isFull };
+    });
+  }, [selected]);
 
   const field = (label: string, key: keyof ReportInfo, placeholder = '') => (
     <label className="block text-xs font-semibold text-slate-700">{label}
