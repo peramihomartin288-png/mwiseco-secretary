@@ -8,6 +8,7 @@ type Student = {
   id: string; student_number: string; student_name: string; form: string
   exam_type: string; year: string; sex: string; points: string
   division: string; gpa: number | string; subjects: Record<string, any> | null
+  rankings?: Record<string, any>; overallRank?: any; totalStudents?: any;
 }
 
 type ReportInfo = {
@@ -118,7 +119,7 @@ export default function ReportGenerator() {
           }
         })
       }
-
+      
       let overallRank = "";
       let totalStudents = "";
       
@@ -129,7 +130,7 @@ export default function ReportGenerator() {
           totalStudents = myRank.total_students;
         }
       }
-
+      
       setSelected({ 
         ...baseData, 
         exam_type: exam, 
@@ -163,19 +164,22 @@ export default function ReportGenerator() {
     if (!selected?.subjects) return [];
     const isFull = selected.exam_type === "Terminal" || selected.exam_type === "Annual";
     
-      // Tunatumia const badala ya let ili kuepuka kosa la Lint (Cannot reassign)
-      const march = isFull 
-        ? (selected.exam_type === "Terminal" 
-            ? (value.march !== undefined && value.march !== null ? Number(value.march) : null)
-            : (value.october !== undefined && value.october !== null ? Number(value.october) : null))
-        : Number(value);
-        
-      const june = isFull 
-        ? (selected.exam_type === "Terminal"
-            ? (value.june !== undefined && value.june !== null ? Number(value.june) : null)
-            : (value.december !== undefined && value.december !== null ? Number(value.december) : null))
-        : null;
+    return Object.entries(selected.subjects).map(([name, value]: [string, any]) => {
+      let march: number | null = null;
+      let june: number | null = null;
 
+      if (isFull) {
+        if (selected.exam_type === "Terminal") {
+          march = value.march !== undefined && value.march !== null ? Number(value.march) : null;
+          june = value.june !== undefined && value.june !== null ? Number(value.june) : null;
+        } else {
+          march = value.october !== undefined && value.october !== null ? Number(value.october) : null;
+          june = value.december !== undefined && value.december !== null ? Number(value.december) : null;
+        }
+      } else {
+        march = Number(value);
+      }
+      
       let wastani = null;
       if (march !== null && june !== null) {
         wastani = (march + june) / 2;
@@ -358,8 +362,8 @@ export default function ReportGenerator() {
                     <td className="border border-blue-950 px-1 py-1 text-center">{s.march !== null ? s.march : ''}</td>
                     <td className="border border-blue-950 px-1 py-1 text-center">{s.june !== null ? s.june : ''}</td>
                     <td className="border border-blue-950 px-1 py-1 text-center font-bold">{s.wastani !== "-" ? s.wastani : ''}</td>
-                    <td className="border border-blue-950 px-1 py-1 text-center">{s.katika || ""}</td>
-                    <td className="border border-blue-950 px-1 py-1 text-center">{s.katiYa || ""}</td>
+                    <td className="border border-blue-950 px-1 py-1 text-center">{s.katika}</td>
+                    <td className="border border-blue-950 px-1 py-1 text-center">{s.katiYa}</td>
                     <td className="border border-blue-950 px-1 py-1 text-center font-bold">{s.grade}</td>
                     <td className="border border-blue-950 px-1 py-1 text-center">{s.comment}</td>
                   </tr>
@@ -367,21 +371,19 @@ export default function ReportGenerator() {
               </tbody>
             </table>
 
-            {/* HAPA NDIPO TATHMINI ILIPOWEKWA VIZURI */}
             <div className="mt-4 grid grid-cols-2 gap-x-6 gap-y-1 text-[10px] sm:text-xs font-bold">
               <p>Tathmini ya Ufaulu</p>
               <p></p>
-              <p>Jumla ya Alama zake:&nbsp;<span className="font-normal underline underline-offset-2">{selected.points || "&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"}</span></p>
-              <p>Wastani wa Alama zake:&nbsp;<span className="font-normal underline underline-offset-2">{selected.gpa || "&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"}</span></p>
-              <p>DIVISION:&nbsp;<span className="font-normal underline underline-offset-2">{selected.division || "&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"}</span></p>
+              <p>Jumla ya Alama zake:&nbsp;<span className="font-normal underline underline-offset-2">{selected.points || ""}</span></p>
+              <p>Wastani wa Alama zake:&nbsp;<span className="font-normal underline underline-offset-2">{selected.gpa || ""}</span></p>
+              <p>DIVISION:&nbsp;<span className="font-normal underline underline-offset-2">{selected.division || ""}</span></p>
               <p>Amekuwa nafasi <span className="font-normal underline underline-offset-2 px-1">{(selected as any).overallRank || ""}</span> kati ya wanafunzi <span className="font-normal underline underline-offset-2 px-1">{(selected as any).totalStudents || ""}</span></p>
-              <p>POINTS:&nbsp;<span className="font-normal underline underline-offset-2">{selected.points || "&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"}</span></p>
+              <p>POINTS:&nbsp;<span className="font-normal underline underline-offset-2">{selected.points || ""}</span></p>
             </div>
 
-            {/* HAPA NDIPO UNDERLINE ILIPOWEKWA VIZURI */}
-            <div className="mt-4 text-[11px] sm:text-sm font-bold space-y-2">
-              <p>Jina la mwalimu wa Darasa: <span className={`${info.class_teacher_name ? 'font-extrabold text-blue-950 underline underline-offset-2' : 'font-normal text-slate-400'}`}>{info.class_teacher_name || '................................................'}</span> &nbsp;&nbsp; Sahihi: <span className="font-normal text-slate-400">........................</span></p>
-              <p>Mwalimu mkuu ya mwalimu wa Darasa: <span className={`${info.class_teacher_comment ? 'font-extrabold text-blue-950 underline underline-offset-2' : 'font-normal text-slate-400'}`}>{info.class_teacher_comment || '................................................'}</span></p>
+            <div className="mt-4 text-[10px] sm:text-xs font-bold space-y-1">
+              <p>Jina la mwalimu wa Darasa: <span className={`font-extrabold text-blue-950 ${info.class_teacher_name ? 'underline underline-offset-2' : ''}`}>{info.class_teacher_name || ''}</span> &nbsp;&nbsp;&nbsp; Sahihi: <span className="inline-block w-32 border-b border-blue-950"></span></p>
+              <p>Mwalimu mkuu ya mwalimu wa Darasa: <span className={`font-extrabold text-blue-950 ${info.class_teacher_comment ? 'underline underline-offset-2' : ''}`}>{info.class_teacher_comment || ''}</span></p>
             </div>
 
             <div className="mt-6 flex flex-col items-center">
@@ -410,22 +412,23 @@ export default function ReportGenerator() {
               
               <div className="w-full flex justify-between text-[11px] sm:text-sm font-bold">
                  <div>
-                   <p>Shule imefungwa tarehe: <span className={`${info.school_closed_date ? 'font-extrabold text-blue-950 underline underline-offset-2' : 'font-normal text-slate-400'}`}>{info.school_closed_date || '..................................'}</span></p>
+                   <p>Shule imefungwa tarehe: <span className={`${info.school_closed_date ? 'font-extrabold text-blue-950 underline underline-offset-2' : 'font-normal'}`}>{info.school_closed_date || '..................................'}</span></p>
                    <p className="mt-2">Ataporudi Shuleni aje na:</p>
-                   <p className="ml-4 flex gap-2 font-normal text-slate-400">I <span className="inline-block w-48 border-b border-slate-400"></span></p>
-                   <p className="ml-4 flex gap-2 font-normal text-slate-400">II <span className="inline-block w-48 border-b border-slate-400"></span></p>
-                   <p className="ml-4 flex gap-2 font-normal text-slate-400">III <span className="inline-block w-48 border-b border-slate-400"></span></p>
+                   <p className="ml-4 flex gap-2 font-normal">I <span className="inline-block w-48 border-b border-slate-400"></span></p>
+                   <p className="ml-4 flex gap-2 font-normal">II <span className="inline-block w-48 border-b border-slate-400"></span></p>
+                   <p className="ml-4 flex gap-2 font-normal">III <span className="inline-block w-48 border-b border-slate-400"></span></p>
                  </div>
                  <div>
-                   <p>Shule itafunguliwa tarehe: <span className={`${info.school_open_date ? 'font-extrabold text-blue-950 underline underline-offset-2' : 'font-normal text-slate-400'}`}>{info.school_open_date || '..................................'}</span></p>
+                   <p>Shule itafunguliwa tarehe: <span className={`${info.school_open_date ? 'font-extrabold text-blue-950 underline underline-offset-2' : 'font-normal'}`}>{info.school_open_date || '..................................'}</span></p>
                  </div>
               </div>
+
               <div className="mt-6 w-full flex justify-between text-[11px] sm:text-sm font-bold">
                  <div>
-                   <p>Jina la Mkuu wa Shule: <span className={`${info.headteacher_name ? 'font-extrabold text-blue-950 underline underline-offset-2' : 'font-normal text-slate-400'}`}>{info.headteacher_name || '................................................'}</span></p>
-                   <p>Maoni ya Mkuu wa Shule: <span className={`${info.headteacher_comment ? 'font-extrabold text-blue-950 underline underline-offset-2' : 'font-normal text-slate-400'}`}>{info.headteacher_comment || '........................................................................'}</span></p>
+                   <p>Jina la Mkuu wa Shule: <span className={`${info.headteacher_name ? 'font-extrabold text-blue-950 underline underline-offset-2' : 'font-normal'}`}>{info.headteacher_name || '................................................'}</span></p>
+                   <p>Maoni ya Mkuu wa Shule: <span className={`${info.headteacher_comment ? 'font-extrabold text-blue-950 underline underline-offset-2' : 'font-normal'}`}>{info.headteacher_comment || '........................................................................'}</span></p>
                  </div>
-                 <div>
+                 <div className="ml-4 whitespace-nowrap">
                     <p>Sahihi: <span className="inline-block w-24 border-b border-slate-400"></span></p>
                  </div>
               </div>
