@@ -72,7 +72,7 @@ export default function ProfilesList() {
     e.preventDefault()
     setIsSaving(true)
 
-    let imageUrl: string | null = imageUrlInput.trim() || null
+    let imageUrl: string | null = null
 
     // 1. Upload picha
     if (selectedFile) {
