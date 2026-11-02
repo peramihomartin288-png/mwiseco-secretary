@@ -164,8 +164,8 @@ export default function ReportGenerator() {
     const isFull = selected.exam_type === "Terminal" || selected.exam_type === "Annual";
     
     return Object.entries(selected.subjects).map(([name, value]: [string, any]) => {
-      
-      let june = null;
+      let march: number | null = null;
+      let june: number | null = null;
 
       if (isFull) {
         if (selected.exam_type === "Terminal") {
@@ -180,7 +180,6 @@ export default function ReportGenerator() {
       }
       
       let wastani = null;
-      // Msimbo huu unafuata sheria ile ile ya database
       if (march !== null && june !== null) {
         wastani = (march + june) / 2;
       } else if (march !== null) {
