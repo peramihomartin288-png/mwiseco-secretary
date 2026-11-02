@@ -68,22 +68,6 @@ export default function UploadResults() {
     try {
       const rows = await readExcelRows(selected)
       const grouped = new Map<string, StudentRow>()
-      const normalize = (value: string) => value.trim().toLowerCase().replace(/[._]/g, '').replace(/\\s+/g, ' ')
-      const subjectAliases: Record<string, string> = {
-        'h tanzania': 'HISTORY OF TANZANIA',
-        'bussines st': 'BUSINESS STUDIES',
-        'bussiness': 'BUSINESS STUDIES',
-        'history': 'HISTORY',
-        'geography': 'GEOGRAPHY',
-        'kiswahili': 'KISWAHILI',
-        'english': 'ENGLISH',
-        'edk': 'EDK',
-        'physics': 'PHYSICS',
-        'chemistry': 'CHEMISTRY',
-        'biology': 'BIOLOGY',
-        'basic mathematics': 'BASIC MATHEMATICS',
-        'basic math': 'BASIC MATHEMATICS'
-      }
       const first = rows[0] || {}
       const smartFormat = Object.keys(first).some(key => key.startsWith('student name')) &&
         Object.keys(first).some(key => key.startsWith('student no'))
