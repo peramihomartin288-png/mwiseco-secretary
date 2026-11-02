@@ -143,7 +143,7 @@ export async function readExcelRows(file: File): Promise<Record<string, string>[
   }).filter(row => row.some(value => String(value || '').trim()))
   if (rows.length < 2) throw new Error('Excel haina mistari ya matokeo.')
   // Tafuta mstari wa vichwa hata kama kuna kichwa cha shule/mtihani juu yake.
-  const normalize = (value: unknown) => String(value ?? '').trim().toLowerCase().replace(/[._]/g, '').replace(/\\s+/g, ' ')
+  const normalize = (value: unknown) => String(value ?? '').trim().toLowerCase().replace(/[._]/g, '').replace(/\s+/g, ' ')
   const headerIndex = rows.findIndex(row => {
     const cells = row.map(normalize)
     return cells.includes('student name') && (cells.includes('student no') || cells.includes('student number'))
