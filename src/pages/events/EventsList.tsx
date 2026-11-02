@@ -3,20 +3,6 @@ import { useState, useEffect, useRef } from 'react'
 import { supabase } from '../../lib/supabase'
 import AppLayout from '../../components/layout/AppLayout'
 
-const getVideoEmbedUrl = (url = '') => {
-  try {
-    const parsed = new URL(url);
-    if (parsed.hostname.includes('youtu.be')) return 'https://www.youtube.com/embed/' + parsed.pathname.slice(1);
-    if (parsed.hostname.includes('youtube.com')) {
-      const id = parsed.searchParams.get('v') || parsed.pathname.match(/\/(?:embed|shorts)\/([^/?]+)/)?.[1];
-      return id ? 'https://www.youtube.com/embed/' + id : null;
-    }
-    if (parsed.hostname.includes('vimeo.com')) {
-      const id = parsed.pathname.split('/').filter(Boolean).pop();
-      return id ? 'https://player.vimeo.com/video/' + id : null;
-    }
-  } catch { return null; }
-  return null;
 };
 
 export default function EventsList() {
