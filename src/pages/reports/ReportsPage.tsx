@@ -93,6 +93,7 @@ export default function ReportsPage() {
     setLoading(false)
   }
 
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const subjectRows = useMemo((): any[] => Object.entries(selected?.subjects || {}).map(([name, value]) => {
     const parsed = markGrade(value)
     return { name, ...parsed, comment: gradeInfo(parsed.grade) }
