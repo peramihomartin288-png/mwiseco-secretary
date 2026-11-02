@@ -215,21 +215,24 @@ export default function ReportGenerator() {
     const isFull = selected.exam_type === "Terminal" || selected.exam_type === "Annual";
     
     return Object.entries(selected.subjects).map(([name, value]: [string, any]) => {
-      let march: number | null = null;
-      let june: number | null = null;
+      const isTerminal = selected.exam_type === "Terminal";
+      const isAnnual = selected.exam_type === "Annual";
       
-      if (isFull) {
-        if (selected.exam_type === "Terminal") {
-          march = value.march !== undefined && value.march !== null ? Number(value.march) : 0;
-          june = value.june !== undefined && value.june !== null ? Number(value.june) : 0;
-        } else {
-          march = value.october !== undefined && value.october !== null ? Number(value.october) : 0;
-          june = value.december !== undefined && value.december !== null ? Number(value.december) : 0;
-        }
-      } else {
-        march = Number(value);
-        june = 0;
-      }
+      const march = isFull 
+        ? (isTerminal 
+            ? (value.march !== undefined && value.march !== null ? Number(value.march) : 0)
+            : (isAnnual 
+                ? (value.october !== undefined && value.october !== null ? Number(value.october) : 0)
+                : 0))
+        : Number(value);
+        
+      const june = isFull 
+        ? (isTerminal 
+            ? (value.june !== undefined && value.june !== null ? Number(value.june) : 0)
+            : (isAnnual 
+                ? (value.december !== undefined && value.december !== null ? Number(value.december) : 0)
+                : 0))
+        : 0;
       
       // Wastani: (Manojeo + Minjua) / 2 (kama mmoja haupo, unachukuliwa kama 0)
       const wastani = isFull ? (march + june) / 2 : march;
