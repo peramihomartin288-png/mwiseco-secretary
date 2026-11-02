@@ -126,7 +126,7 @@ export default function ProfilesList() {
 
     if (!error) {
       // Futa picha kwenye storage kama ni yetu
-      if (profile?.image_url?.includes('ucarecdn.com/')) {
+      if (profile?.image_url?.includes('9vbq81oa0c.ucarecd.net/')) {
         const fileUuid = profile.image_url.match(/ucarecdn\.com\/([0-9a-f-]{36})/i)?.[1]
         if (fileUuid) {
           await supabase.functions.invoke('uploadcare-storage', {

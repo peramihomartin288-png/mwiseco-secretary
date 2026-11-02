@@ -192,7 +192,7 @@ export default function LibraryList() {
 
     if (!error) {
       // Jaribu kufuta kwenye storage (kama ni faili yetu)
-      if (book?.file_url?.includes('ucarecdn.com/')) {
+      if (book?.file_url?.includes('9vbq81oa0c.ucarecd.net/')) {
         const fileUuid = book.file_url.match(/ucarecdn\.com\/([0-9a-f-]{36})/i)?.[1]
         if (fileUuid) {
           await supabase.functions.invoke('uploadcare-storage', {
