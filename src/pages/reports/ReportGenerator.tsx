@@ -45,6 +45,8 @@ export default function ReportGenerator() {
   
   // Hizi ni aina za ripoti zinazopatikana (Midterm, Terminal, n.k.)
   const [availableExams, setAvailableExams] = useState<string[]>([])
+  const [showSigModal, setShowSigModal] = useState(false)
+  const [sigType, setSigType] = useState<'class' | 'head'>('class')
   const classSigRef = useRef<SignatureCanvas>(null)
   const headSigRef = useRef<SignatureCanvas>(null)
   const [availableForms, setAvailableForms] = useState<string[]>([])
@@ -352,15 +354,25 @@ export default function ReportGenerator() {
                 <div className="sm:col-span-2 lg:col-span-3 grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="border rounded-lg p-2">
                     <p className="text-xs font-semibold mb-1">Sahihi ya Mwalimu wa Darasa</p>
-                    <SignatureCanvas ref={classSigRef} penColor="black" canvasProps={{className: "w-full h-24 border rounded"}} />
-                    <button type="button" onClick={() => { if (classSigRef.current) { const data = classSigRef.current.getTrimmedCanvas().toDataURL('image/png'); setInfo(prev => ({ ...prev, class_teacher_signature: data })) } }} className="mt-1 text-xs bg-slate-200 px-2 py-1 rounded">Hifadhi Sahihi</button>
-                    <button type="button" onClick={() => { if (classSigRef.current) classSigRef.current.clear(); setInfo(prev => ({ ...prev, class_teacher_signature: "" })) }} className="mt-1 ml-2 text-xs bg-red-200 px-2 py-1 rounded">Futa</button>
+                    {info.class_teacher_signature ? (
+                      <div className="flex items-center gap-2">
+                        <img src={info.class_teacher_signature} alt="Sahihi" className="h-16 border rounded bg-white" />
+                        <button type="button" onClick={() => setInfo(prev => ({ ...prev, class_teacher_signature: "" }))} className="text-xs bg-red-200 px-2 py-1 rounded">Futa</button>
+                      </div>
+                    ) : (
+                      <button type="button" onClick={() => { setSigType('class'); setShowSigModal(true); }} className="w-full h-24 border-2 border-dashed rounded flex items-center justify-center text-slate-400">Bonyeza kuchorea sahihi</button>
+                    )}
                   </div>
                   <div className="border rounded-lg p-2">
                     <p className="text-xs font-semibold mb-1">Sahihi ya Mkuu wa Shule</p>
-                    <SignatureCanvas ref={headSigRef} penColor="black" canvasProps={{className: "w-full h-24 border rounded"}} />
-                    <button type="button" onClick={() => { if (headSigRef.current) { const data = headSigRef.current.getTrimmedCanvas().toDataURL('image/png'); setInfo(prev => ({ ...prev, headteacher_signature: data })) } }} className="mt-1 text-xs bg-slate-200 px-2 py-1 rounded">Hifadhi Sahihi</button>
-                    <button type="button" onClick={() => { if (headSigRef.current) headSigRef.current.clear(); setInfo(prev => ({ ...prev, headteacher_signature: "" })) }} className="mt-1 ml-2 text-xs bg-red-200 px-2 py-1 rounded">Futa</button>
+                    {info.headteacher_signature ? (
+                      <div className="flex items-center gap-2">
+                        <img src={info.headteacher_signature} alt="Sahihi" className="h-16 border rounded bg-white" />
+                        <button type="button" onClick={() => setInfo(prev => ({ ...prev, headteacher_signature: "" }))} className="text-xs bg-red-200 px-2 py-1 rounded">Futa</button>
+                      </div>
+                    ) : (
+                      <button type="button" onClick={() => { setSigType('head'); setShowSigModal(true); }} className="w-full h-24 border-2 border-dashed rounded flex items-center justify-center text-slate-400">Bonyeza kuchorea sahihi</button>
+                    )}
                   </div>
                 </div>
                 {field('Shule imefungwa tarehe','school_closed_date','Mfano: Jumanne, Juni 30, 2026')}{field('Shule itafunguliwa tarehe','school_open_date','Mfano: Jumatatu, Julai 15, 2026')}
@@ -511,5 +523,29 @@ export default function ReportGenerator() {
       )}
     </div>
     <style>{`@page { size: A4 portrait; margin: 8mm; } @media print { body * { visibility: hidden !important; } #student-report, #student-report * { visibility: visible !important; } #student-report { position: absolute; left: 0; top: 0; width: 100%; margin: 0; padding: 0 !important; box-shadow: none !important; } .report-sheet { color: #101f70 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; } }`}</style>
+  
+      {/* MODAL YA KUCHOREA SAHIHI */}
+      {showSigModal && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl p-4 w-full max-w-2xl">
+            <h3 className="font-bold text-lg mb-2">Chorea Sahihi</h3>
+            <p className="text-xs text-slate-500 mb-2">Tumia kidole au kalamu kuchorea sahihi. Unaweza kugeuza kioo kwa kubonyeza "Rotate".</p>
+            <div className="border rounded-lg bg-slate-50 flex items-center justify-center" style={{ transform: 'rotate(0deg)' }}>
+              <SignatureCanvas ref={sigType === 'class' ? classSigRef : headSigRef} penColor="black" canvasProps={{className: "w-full h-64 border rounded"}} />
+            </div>
+            <div className="flex justify-between mt-3">
+              <div className="flex gap-2">
+                <button onClick={() => { const ref = sigType === 'class' ? classSigRef : headSigRef; if (ref.current) ref.current.clear(); }} className="px-3 py-1.5 text-sm bg-red-100 text-red-700 rounded-lg">Futa</button>
+                <button onClick={() => { const el = document.getElementById('sig-canvas-container'); if (el) el.style.transform = el.style.transform === 'rotate(90deg)' ? 'rotate(0deg)' : 'rotate(90deg)'; }} className="px-3 py-1.5 text-sm bg-slate-100 rounded-lg">Rotate</button>
+              </div>
+              <div className="flex gap-2">
+                <button onClick={() => setShowSigModal(false)} className="px-4 py-1.5 text-sm border rounded-lg">Ghairi</button>
+                <button onClick={() => { const ref = sigType === 'class' ? classSigRef : headSigRef; if (ref.current) { const data = ref.current.getTrimmedCanvas().toDataURL('image/png'); setInfo(prev => ({ ...prev, [sigType === 'class' ? 'class_teacher_signature' : 'headteacher_signature']: data })); setShowSigModal(false); } }} className="px-4 py-1.5 text-sm bg-indigo-600 text-white rounded-lg">Hifadhi</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
   </AppLayout>
 }
