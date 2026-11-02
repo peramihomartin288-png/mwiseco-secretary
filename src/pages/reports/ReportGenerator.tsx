@@ -164,7 +164,7 @@ export default function ReportGenerator() {
     const isFull = selected.exam_type === "Terminal" || selected.exam_type === "Annual";
     
     return Object.entries(selected.subjects).map(([name, value]: [string, any]) => {
-      let march = null;
+      
       let june = null;
 
       if (isFull) {
