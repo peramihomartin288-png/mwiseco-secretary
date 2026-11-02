@@ -82,11 +82,13 @@ export default function ReportsPage() {
     
     if (result.error) setError(result.error.message)
     else {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       let baseData: any = result.data || fallback.data || student
       
       // Kama ni Midterm au Midannual (ambayo iko kwenye results_school), 
       // tunahitaji kuunda muundo wa { subject: { march: alama } }
       if (!isFull && result.data) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const rawSubjects = result.data.subjects || {}
         const formattedSubjects: Record<string, any> = {}
         for (const key in rawSubjects) {
