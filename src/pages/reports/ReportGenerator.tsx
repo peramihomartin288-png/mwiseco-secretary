@@ -90,10 +90,12 @@ export default function ReportGenerator() {
     const table = isFull ? (exam === 'Terminal' ? 'terminal_results' : 'annual_results') : 'results_school'
     const dbExamType = exam === 'Midterm' ? 'March' : exam === 'Midannual' ? 'October' : exam
     
-    const [result, savedInfo, fallback] = await Promise.all([
+    const [result, savedInfo, fallback, rankings, overallRankData] = await Promise.all([
       supabase.from(table).select('*').eq('form', form).eq('year', year).eq('student_number', student.student_number).maybeSingle(),
       supabase.from('report_info').select('*').eq('form', form).eq('exam_type', exam).eq('year', year).maybeSingle(),
-      supabase.from('results_school').select('*').eq('form', form).eq('year', year).eq('student_number', student.student_number).order('created_at', { ascending: false }).limit(1).maybeSingle()
+      supabase.from('results_school').select('*').eq('form', form).eq('year', year).eq('student_number', student.student_number).order('created_at', { ascending: false }).limit(1).maybeSingle(),
+      supabase.rpc('get_subject_rankings', { p_form: form, p_year: year, p_exam_type: dbExamType, p_table_name: table }),
+      supabase.rpc('get_student_overall_rank', { p_form: form, p_year: year, p_exam_type: dbExamType, p_table_name: table })
     ])
     
     if (result.error) setError(result.error.message)
@@ -108,7 +110,38 @@ export default function ReportGenerator() {
         baseData = { ...result.data, subjects: formattedSubjects }
       }
       
-      setSelected({ ...baseData, exam_type: exam, year, points: result.data ? baseData.points : '', division: result.data ? baseData.division : '', gpa: baseData.gpa || '', subjects: baseData.subjects || null })
+      const rankData: Record<string, any> = {}
+      if (rankings.data) {
+        (rankings.data as any[]).forEach((r) => {
+          if (r.student_number === student.student_number) {
+            rankData[r.subject_name.toLowerCase()] = { katika: r.rank, katiYa: r.total_students }
+          }
+        })
+      }
+
+      let overallRank = "";
+      let totalStudents = "";
+      
+      if (overallRankData && overallRankData.data) {
+        const myRank = (overallRankData.data as any[]).find((r: any) => r.student_number === student.student_number);
+        if (myRank) {
+          overallRank = myRank.overall_rank;
+          totalStudents = myRank.total_students;
+        }
+      }
+
+      setSelected({ 
+        ...baseData, 
+        exam_type: exam, 
+        year, 
+        points: result.data ? baseData.points : '', 
+        division: result.data ? baseData.division : '', 
+        gpa: baseData.gpa || '', 
+        subjects: baseData.subjects || null, 
+        rankings: rankData, 
+        overallRank, 
+        totalStudents 
+      } as any)
       const saved = savedInfo.data as Partial<ReportInfo> | null
       setInfo({ ...emptyInfo, ...(saved || {}) })
       setInfoSaved(!!saved)
@@ -129,14 +162,32 @@ export default function ReportGenerator() {
   const subjectRows = useMemo(() => {
     if (!selected?.subjects) return [];
     const isFull = selected.exam_type === "Terminal" || selected.exam_type === "Annual";
+    
     return Object.entries(selected.subjects).map(([name, value]: [string, any]) => {
-      const march = isFull ? (value.march ?? value.october ?? null) : (selected.exam_type === "Midterm" || selected.exam_type === "Midannual" ? value : null);
-      const june = isFull ? (value.june ?? value.december ?? null) : null;
+      let march = null;
+      let june = null;
+
+      if (isFull) {
+        if (selected.exam_type === "Terminal") {
+          march = value.march !== undefined && value.march !== null ? Number(value.march) : null;
+          june = value.june !== undefined && value.june !== null ? Number(value.june) : null;
+        } else {
+          march = value.october !== undefined && value.october !== null ? Number(value.october) : null;
+          june = value.december !== undefined && value.december !== null ? Number(value.december) : null;
+        }
+      } else {
+        march = Number(value);
+      }
       
       let wastani = null;
-      if (march !== null && june !== null) wastani = (Number(march) + Number(june)) / 2;
-      else if (march !== null) wastani = Number(march);
-      else if (june !== null) wastani = Number(june);
+      // Msimbo huu unafuata sheria ile ile ya database
+      if (march !== null && june !== null) {
+        wastani = (march + june) / 2;
+      } else if (march !== null) {
+        wastani = march; 
+      } else if (june !== null) {
+        wastani = june;
+      }
       
       const finalMark = wastani !== null ? wastani : 0;
       let grade = "F";
@@ -145,7 +196,19 @@ export default function ReportGenerator() {
       else if (finalMark >= 45) grade = "C";
       else if (finalMark >= 30) grade = "D";
       
-      return { name, march, june, wastani: wastani !== null ? wastani.toFixed(1) : "-", grade, comment: gradeInfo(grade), isFull };
+      const r = (selected as any).rankings?.[name.toLowerCase()] || {};
+      
+      return { 
+        name, 
+        march, 
+        june, 
+        wastani: wastani !== null ? wastani.toFixed(1) : "-", 
+        grade, 
+        comment: gradeInfo(grade), 
+        isFull, 
+        katika: r.katika || "", 
+        katiYa: r.katiYa || "" 
+      };
     });
   }, [selected]);
 
@@ -299,8 +362,8 @@ export default function ReportGenerator() {
                     <td className="border border-blue-950 px-1 py-1 text-center">{s.march !== null ? s.march : ''}</td>
                     <td className="border border-blue-950 px-1 py-1 text-center">{s.june !== null ? s.june : ''}</td>
                     <td className="border border-blue-950 px-1 py-1 text-center font-bold">{s.wastani !== "-" ? s.wastani : ''}</td>
-                    <td className="border border-blue-950 px-1 py-1 text-center"></td>
-                    <td className="border border-blue-950 px-1 py-1 text-center"></td>
+                    <td className="border border-blue-950 px-1 py-1 text-center">{s.katika || ""}</td>
+                    <td className="border border-blue-950 px-1 py-1 text-center">{s.katiYa || ""}</td>
                     <td className="border border-blue-950 px-1 py-1 text-center font-bold">{s.grade}</td>
                     <td className="border border-blue-950 px-1 py-1 text-center">{s.comment}</td>
                   </tr>
@@ -315,7 +378,7 @@ export default function ReportGenerator() {
               <p>Jumla ya Alama zake:&nbsp;<span className="font-normal underline underline-offset-2">{selected.points || "&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"}</span></p>
               <p>Wastani wa Alama zake:&nbsp;<span className="font-normal underline underline-offset-2">{selected.gpa || "&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"}</span></p>
               <p>DIVISION:&nbsp;<span className="font-normal underline underline-offset-2">{selected.division || "&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"}</span></p>
-              <p>Amekuwa nafasi <span className="font-normal underline underline-offset-2 px-1">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span> kati ya wanafunzi <span className="font-normal underline underline-offset-2 px-1">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span></p>
+              <p>Amekuwa nafasi <span className="font-normal underline underline-offset-2 px-1">{(selected as any).overallRank || ""}</span> kati ya wanafunzi <span className="font-normal underline underline-offset-2 px-1">{(selected as any).totalStudents || ""}</span></p>
               <p>POINTS:&nbsp;<span className="font-normal underline underline-offset-2">{selected.points || "&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"}</span></p>
             </div>
 
