@@ -33,7 +33,7 @@ export default function ReportGenerator() {
   const [hasResults, setHasResults] = useState(false)
   const [form, setForm] = useState('')
   const [exam, setExam] = useState('')
-  const [availableExams, setAvailableExams] = useState<string[]>([])
+  const [availableExams] = useState<string[]>([])
   const [year, setYear] = useState(String(new Date().getFullYear()))
   const [students, setStudents] = useState<Student[]>([])
   const [selected, setSelected] = useState<Student | null>(null)
