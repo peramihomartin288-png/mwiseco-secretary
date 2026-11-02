@@ -163,22 +163,19 @@ export default function ReportGenerator() {
     if (!selected?.subjects) return [];
     const isFull = selected.exam_type === "Terminal" || selected.exam_type === "Annual";
     
-    return Object.entries(selected.subjects).map(([name, value]: [string, any]) => {
-      let march: number | null = null;
-      let june: number | null = null;
+      // Tunatumia const badala ya let ili kuepuka kosa la Lint (Cannot reassign)
+      const march = isFull 
+        ? (selected.exam_type === "Terminal" 
+            ? (value.march !== undefined && value.march !== null ? Number(value.march) : null)
+            : (value.october !== undefined && value.october !== null ? Number(value.october) : null))
+        : Number(value);
+        
+      const june = isFull 
+        ? (selected.exam_type === "Terminal"
+            ? (value.june !== undefined && value.june !== null ? Number(value.june) : null)
+            : (value.december !== undefined && value.december !== null ? Number(value.december) : null))
+        : null;
 
-      if (isFull) {
-        if (selected.exam_type === "Terminal") {
-          march = value.march !== undefined && value.march !== null ? Number(value.march) : null;
-          june = value.june !== undefined && value.june !== null ? Number(value.june) : null;
-        } else {
-          march = value.october !== undefined && value.october !== null ? Number(value.october) : null;
-          june = value.december !== undefined && value.december !== null ? Number(value.december) : null;
-        }
-      } else {
-        march = Number(value);
-      }
-      
       let wastani = null;
       if (march !== null && june !== null) {
         wastani = (march + june) / 2;
