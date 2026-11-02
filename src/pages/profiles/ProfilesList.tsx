@@ -76,7 +76,6 @@ export default function ProfilesList() {
 
     // 1. Upload picha
     if (selectedFile) {
-      imageUrl = null
       const { data: uploadData, error: uploadError } = await supabase.functions.invoke('uploadcare-storage', {
         body: (() => {
           const form = new FormData()
