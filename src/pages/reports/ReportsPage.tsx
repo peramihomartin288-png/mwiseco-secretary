@@ -143,16 +143,35 @@ export default function ReportsPage() {
         <button onClick={() => setWarning(false)} className="mt-4 rounded-xl bg-amber-800 px-5 py-2.5 text-sm font-bold text-white">Nimeelewa, endelea</button>
       </div>}
 
-      {!warning && !selected && <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm print:hidden">
-        <h2 className="font-bold text-slate-800">Chagua taarifa za ripoti</h2>
-        <div className="mt-4 grid gap-3 sm:grid-cols-3">
-          <label className="text-sm font-semibold text-slate-700">Kidato<select value={form} onChange={e => { setForm(e.target.value); setStudents([]); setExam('') }} className="mt-1 w-full rounded-xl border border-slate-200 bg-white p-3"><option value="">Chagua kidato</option>{FORMS.map(x => <option key={x}>{x}</option>)}</select></label>
-          <label className="text-sm font-semibold text-slate-700">Aina ya ripoti<select value={exam} onChange={e => setExam(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 bg-white p-3"><option value="">Chagua mtihani</option>{EXAMS.map(x => <option key={x} value={x}>{examLabel(x)}</option>)}</select></label>
-          <label className="text-sm font-semibold text-slate-700">Mwaka<select value={year} onChange={e => setYear(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 bg-white p-3"><option value={String(new Date().getFullYear())}>{String(new Date().getFullYear())}</option>{years.filter(x => x !== String(new Date().getFullYear())).map(x => <option key={x}>{x}</option>)}</select></label>
-        </div>
-        <button onClick={() => void loadStudents()} disabled={!form || loading} className="mt-4 rounded-xl bg-indigo-700 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">{loading ? 'Inapakia...' : 'Tafuta Wanafunzi'}</button>
-        {error && <p className="mt-3 text-sm text-red-700">{error}</p>}
-      </section>}
+      {!warning && !selected && (
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm print:hidden">
+          <h2 className="font-bold text-slate-800">Chagua taarifa za ripoti</h2>
+          <div className="mt-4 grid gap-3 sm:grid-cols-3">
+            <label className="text-sm font-semibold text-slate-700">Aina ya ripoti
+              <select value={exam} onChange={e => { setExam(e.target.value); setStudents([]); setForm('') }} className="mt-1 w-full rounded-xl border border-slate-200 bg-white p-3">
+                <option value="">Chagua aina ya ripoti</option>
+                {EXAMS.map(x => <option key={x} value={x}>{examLabel(x)}</option>)}
+              </select>
+            </label>
+            <label className="text-sm font-semibold text-slate-700">Kidato
+              <select value={form} onChange={e => { setForm(e.target.value); setStudents([]) }} disabled={!exam} className="mt-1 w-full rounded-xl border border-slate-200 bg-white p-3 disabled:opacity-50">
+                <option value="">Chagua kidato</option>
+                {FORMS.map(x => <option key={x} value={x}>{x}</option>)}
+              </select>
+            </label>
+            <label className="text-sm font-semibold text-slate-700">Mwaka
+              <select value={year} onChange={e => setYear(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 bg-white p-3">
+                <option value={String(new Date().getFullYear())}>{String(new Date().getFullYear())}</option>
+                {years.filter(x => x !== String(new Date().getFullYear())).map(x => <option key={x}>{x}</option>)}
+              </select>
+            </label>
+          </div>
+          <button onClick={() => void loadStudents()} disabled={!form || !exam || loading} className="mt-4 rounded-xl bg-indigo-700 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">
+            {loading ? 'Inapakia...' : 'Tafuta Wanafunzi'}
+          </button>
+          {error && <p className="mt-3 text-sm text-red-700">{error}</p>}
+        </section>
+      )}
 
       {!warning && !selected && students.length > 0 && <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm print:hidden">
         <div className="border-b border-slate-100 p-4"><h2 className="font-bold text-slate-800">Orodha ya {form}</h2><p className="text-sm text-slate-500">Wanafunzi {students.length} · {exam} · {year}</p></div>
