@@ -30,7 +30,6 @@ const isImageUrl = (url = '') => {
       || ['format','fm','fit','w','width','h','height'].some(key => parsed.searchParams.has(key));
   } catch { return false; }
 };
-};
 
 export default function EventsList() {
   const [events, setEvents] = useState<any[]>([])
