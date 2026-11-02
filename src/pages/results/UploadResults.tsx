@@ -15,7 +15,7 @@ type StudentRow = {
   subjects: Record<string, string>
 }
 
-const SCHOOL_EXAMS = ['Midterm', 'Terminal', 'Midannual', 'Annual', 'Other']
+const SCHOOL_EXAMS = ['Midterm', 'Terminal', 'Midannual', 'Annual', 'Mock', 'Other']
 const FORMS = ['Form 1', 'Form 2', 'Form 3', 'Form 4']
 
 const clean = (value: unknown) => String(value ?? '').trim()
@@ -37,7 +37,7 @@ export default function UploadResults() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
 
-  const titleExam = category === 'SHULE' ? `${form} - ${examType}` : examType
+  const titleExam = category === 'SHULE' ? `${form} - ${examType === 'Mock' ? 'MOCK' : examType}` : examType
   const headers = useMemo(() => category === 'NECTA'
     ? ['exam_number', 'sex', 'division', 'points', 'subject', 'grade']
     : ['student_number', 'student_name', 'sex', 'division', 'points', 'subject', 'grade', 'marks'], [category])
@@ -106,9 +106,22 @@ export default function UploadResults() {
         const points = find(row, ['points']) || '0'
         const subjects: Record<string, string> = {}
         if (smartFormat) {
-          Object.entries(subjectAliases).forEach(([header, dbSubject]) => {
-            const marks = find(row, [header])
-            const grade = find(row, [header + '__2'])
+          const columns = [
+            ['h tanzania', 'h tanzania', 'HISTORY OF TANZANIA'],
+            ['bussines st', 'bussiness', 'BUSINESS STUDIES'],
+            ['history', 'history__2', 'HISTORY'],
+            ['geography', 'geography__2', 'GEOGRAPHY'],
+            ['kiswahili', 'kiswahili__2', 'KISWAHILI'],
+            ['english', 'english__2', 'ENGLISH'],
+            ['edk', 'edk__2', 'EDK'],
+            ['physics', 'physics__2', 'PHYSICS'],
+            ['chemistry', 'chemistry__2', 'CHEMISTRY'],
+            ['biology', 'biology__2', 'BIOLOGY'],
+            ['basic mathematics', 'basic math', 'BASIC MATHEMATICS']
+          ]
+          columns.forEach(([marksHeader, gradeHeader, dbSubject]) => {
+            const marks = find(row, [marksHeader])
+            const grade = find(row, [gradeHeader])
             if (marks !== '' && Number.isFinite(Number(marks))) {
               const actualGrade = /^[A-F]$/.test(grade.toUpperCase()) ? grade.toUpperCase() : 'F'
               subjects[dbSubject] = `${actualGrade} | ${marks}`
