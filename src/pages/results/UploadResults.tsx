@@ -107,7 +107,7 @@ export default function UploadResults() {
             const marks = find(row, [marksHeader])
             const grade = find(row, [gradeHeader])
             if (marks !== '' && Number.isFinite(Number(marks))) {
-              const actualGrade = /^[A-F]$/.test(grade.toUpperCase()) ? grade.toUpperCase() : 'F'
+              const actualGrade = /^[A-F]$/.test(grade.toUpperCase()) ? grade.toUpperCase() : '—'
               subjects[dbSubject] = `${actualGrade} | ${marks}`
             }
           })
