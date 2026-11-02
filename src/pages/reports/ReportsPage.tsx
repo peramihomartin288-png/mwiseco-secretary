@@ -1,5 +1,5 @@
 /* eslint-disable no-irregular-whitespace */
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import AppLayout from '../../components/layout/AppLayout'
 import { supabase } from '../../lib/supabase'
 
@@ -31,7 +31,8 @@ const markGrade = (value: unknown) => {
 }
 
 export default function ReportsPage() {
-  const [warning, setWarning] = useState(true)
+  const [checking, setChecking] = useState(true)
+  const [hasResults, setHasResults] = useState(false)
   const [form, setForm] = useState('')
   const [exam, setExam] = useState('')
   const [year, setYear] = useState(String(new Date().getFullYear()))
@@ -43,6 +44,16 @@ export default function ReportsPage() {
   const [info, setInfo] = useState<ReportInfo>(emptyInfo)
   const [infoSaved, setInfoSaved] = useState(false)
   const [editingInfo, setEditingInfo] = useState(true)
+
+  
+  useEffect(() => {
+    const checkResults = async () => {
+      const { count } = await supabase.from('results_school').select('*', { count: 'exact', head: true })
+      setHasResults(!!count && count > 0)
+      setChecking(false)
+    }
+    checkResults()
+  }, [])
 
   const targetExam = exam
 
@@ -137,13 +148,18 @@ export default function ReportsPage() {
         <p className="mt-2 text-sm text-blue-100">Chagua kidato na mtihani, kisha tengeneza ripoti ya kila mwanafunzi.</p>
       </div>
 
-      {warning && <div className="rounded-2xl border-2 border-amber-300 bg-amber-50 p-5 print:hidden">
-        <h2 className="text-lg font-bold text-amber-950">Tahadhari kabla ya kuendelea</h2>
-        <p className="mt-2 text-sm text-amber-900">Hakikisha umeingiza matokeo ya wanafunzi angalau kwa mtihani mmoja. Mfumo utatumia majina yaliyopo kwenye matokeo hayo kujenga orodha ya wanafunzi. Matokeo ya mtihani unaotengeneza ripoti yanaweza kuwepo au yasiwepo.</p>
-        <button onClick={() => setWarning(false)} className="mt-4 rounded-xl bg-amber-800 px-5 py-2.5 text-sm font-bold text-white">Nimeelewa, endelea</button>
-      </div>}
+      {checking ? (
+        <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm print:hidden">
+          <p className="text-slate-600">Inakagua matokeo...</p>
+        </div>
+      ) : !hasResults ? (
+        <div className="rounded-2xl border-2 border-red-300 bg-red-50 p-5 text-center print:hidden">
+          <h2 className="text-lg font-bold text-red-950">Hakuna Matokeo Kwa Sasa</h2>
+          <p className="mt-2 text-sm text-red-900">Tafadhali ingiza matokeo ya wanafunzi kwanza kabla ya kutengeneza ripoti.</p>
+        </div>
+      ) : null}
 
-      {!warning && !selected && (
+      {!checking && hasResults && !selected && (
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm print:hidden">
           <h2 className="font-bold text-slate-800">Chagua taarifa za ripoti</h2>
           <div className="mt-4 grid gap-3 sm:grid-cols-3">
@@ -173,11 +189,11 @@ export default function ReportsPage() {
         </section>
       )}
 
-      {!warning && !selected && students.length > 0 && <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm print:hidden">
+      {!checking && hasResults && !selected && students.length > 0 && <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm print:hidden">
         <div className="border-b border-slate-100 p-4"><h2 className="font-bold text-slate-800">Orodha ya {form}</h2><p className="text-sm text-slate-500">Wanafunzi {students.length} · {exam} · {year}</p></div>
         <div className="divide-y divide-slate-100">{students.map((s,i) => <div key={s.student_number} className="flex flex-wrap items-center justify-between gap-3 p-4"><div><p className="text-xs text-slate-500">{i+1}. {s.student_number}</p><p className="font-semibold text-slate-800">{s.student_name}</p></div><button onClick={() => void report(s)} disabled={loading} className="rounded-lg bg-indigo-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">Tengeneza Report</button></div>)}</div>
       </section>}
-      {!warning && !loading && !error && form && students.length === 0 && <p className="rounded-xl bg-white p-6 text-center text-sm text-slate-600 print:hidden">Hakuna wanafunzi wa {form}. Ingiza matokeo ya mtihani mmoja kwanza.</p>}
+      {!checking && hasResults && !loading && !error && form && students.length === 0 && <p className="rounded-xl bg-white p-6 text-center text-sm text-slate-600 print:hidden">Hakuna wanafunzi wa {form}. Ingiza matokeo ya mtihani mmoja kwanza.</p>}
 
       {selected && <section className="space-y-4">
         <div className="flex flex-wrap justify-between gap-2 print:hidden">
