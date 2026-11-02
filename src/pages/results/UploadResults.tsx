@@ -107,7 +107,7 @@ export default function UploadResults() {
         const subjects: Record<string, string> = {}
         if (smartFormat) {
           const columns = [
-            ['h tanzania', 'h tanzania', 'HISTORY OF TANZANIA'],
+            ['h tanzania', 'h tanzania__2', 'HISTORY OF TANZANIA'],
             ['bussines st', 'bussiness', 'BUSINESS STUDIES'],
             ['history', 'history__2', 'HISTORY'],
             ['geography', 'geography__2', 'GEOGRAPHY'],
