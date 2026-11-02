@@ -93,7 +93,7 @@ export default function ReportsPage() {
     setLoading(false)
   }
 
-  const subjectRows = useMemo(() => Object.entries(selected?.subjects || {}).map(([name, value]) => {
+  const subjectRows = useMemo((): any[] => Object.entries(selected?.subjects || {}).map(([name, value]) => {
     const parsed = markGrade(value)
     return { name, ...parsed, comment: gradeInfo(parsed.grade) }
   }), [selected])
@@ -161,8 +161,45 @@ export default function ReportsPage() {
           <div className="mt-3 border-y-4 border-double border-blue-900 py-1.5 text-xs font-bold sm:text-sm">KWA MZAZI WA: {selected.student_name}</div>
           <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1 text-[10px] sm:text-xs"><p><b>Jina:</b> {selected.student_name}</p><p><b>Namba:</b> {selected.student_number}</p><p><b>Kidato:</b> {form}</p><p><b>Jinsia:</b> {selected.sex || '—'}</p><p><b>Mtihani:</b> {exam}</p><p><b>Mwaka:</b> {year}</p></div>
           <table className={`mt-3 w-full border-collapse ${subjectRows.length > 9 ? 'text-[8px] sm:text-[10px]' : 'text-[10px] sm:text-xs'}`}>
-            <thead><tr className="bg-blue-100"><th className="border border-blue-950 px-1 py-1">NO</th><th className="border border-blue-950 px-1 py-1 text-left">SOMO</th><th className="border border-blue-950 px-1 py-1">ALAMA</th><th className="border border-blue-950 px-1 py-1">DARAJA</th><th className="border border-blue-950 px-1 py-1">MAONI</th></tr></thead>
-            <tbody>{subjectRows.map((s,i)=><tr key={s.name}><td className="border border-blue-950 px-1 py-1 text-center">{i+1}</td><td className="border border-blue-950 px-1 py-1 font-semibold">{s.name}</td><td className="border border-blue-950 px-1 py-1 text-center">{s.marks}</td><td className="border border-blue-950 px-1 py-1 text-center">{s.grade}</td><td className="border border-blue-950 px-1 py-1 text-center">{s.comment}</td></tr>)}</tbody>
+            <thead>
+              <tr className="bg-blue-100">
+                <th className="border border-blue-950 px-1 py-1" rowSpan={2}>NO</th>
+                <th className="border border-blue-950 px-1 py-1 text-left" rowSpan={2}>SOMO</th>
+                {subjectRows[0]?.isFull ? (
+                  <th className="border border-blue-950 px-1 py-1" colSpan={3}>ALAMA ZA</th>
+                ) : (
+                  <th className="border border-blue-950 px-1 py-1">ALAMA</th>
+                )}
+                <th className="border border-blue-950 px-1 py-1" rowSpan={2}>DARAJA</th>
+                <th className="border border-blue-950 px-1 py-1" rowSpan={2}>MAONI</th>
+              </tr>
+              {subjectRows[0]?.isFull && (
+                <tr className="bg-blue-100">
+                  <th className="border border-blue-950 px-1 py-1">MANOJEEO</th>
+                  <th className="border border-blue-950 px-1 py-1">MINJUA</th>
+                  <th className="border border-blue-950 px-1 py-1">WASTANI</th>
+                </tr>
+              )}
+            </thead>
+            <tbody>
+              {subjectRows.map((s, i) => (
+                <tr key={s.name}>
+                  <td className="border border-blue-950 px-1 py-1 text-center">{i + 1}</td>
+                  <td className="border border-blue-950 px-1 py-1 font-semibold">{s.name}</td>
+                  {s.isFull ? (
+                    <>
+                      <td className="border border-blue-950 px-1 py-1 text-center">{s.march !== null ? s.march : '-'}</td>
+                      <td className="border border-blue-950 px-1 py-1 text-center">{s.june !== null ? s.june : '-'}</td>
+                      <td className="border border-blue-950 px-1 py-1 text-center">{s.wastani}</td>
+                    </>
+                  ) : (
+                    <td className="border border-blue-950 px-1 py-1 text-center">{s.march !== null ? s.march : s.june}</td>
+                  )}
+                  <td className="border border-blue-950 px-1 py-1 text-center">{s.grade}</td>
+                  <td className="border border-blue-950 px-1 py-1 text-center">{s.comment}</td>
+                </tr>
+              ))}
+            </tbody>
           </table>
           <div className="mt-3 grid grid-cols-2 gap-2 text-[10px] sm:text-xs"><p><b>Jumla ya Alama:</b> {selected.points || '................'}</p><p><b>Division:</b> {selected.division || '................'}</p><p><b>Nafasi ya mwanafunzi:</b> ................</p><p><b>Points:</b> {selected.points || '................'}</p></div>
           <div className="mt-3 space-y-2 text-[10px] sm:text-xs"><p>Jina la mwalimu wa Darasa: {info.class_teacher_name || '................................................'}  Sahihi: ........................</p><p>Maoni ya mwalimu wa Darasa: {info.class_teacher_comment || '........................................................................'}</p><p>Jina la Mkuu wa Shule: {info.headteacher_name || '................................................'}  Sahihi: ........................</p><p>Maoni ya Mkuu wa Shule: {info.headteacher_comment || '........................................................................'}</p></div>
