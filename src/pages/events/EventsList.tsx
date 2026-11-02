@@ -19,7 +19,17 @@ const getVideoEmbedUrl = (url = '') => {
   return null;
 };
 const isVideoUrl = (url = '') => /\.(mp4|webm|ogg|mov)(\?|#|$)/i.test(url) || !!getVideoEmbedUrl(url);
-const isImageUrl = (url = '') => /\.(png|jpe?g|gif|webp|avif|svg)(\?|#|$)/i.test(url) || /images\.unsplash\.com|ucarecdn\.com/i.test(url);
+const isImageUrl = (url = '') => {
+  try {
+    const parsed = new URL(url);
+    const path = parsed.pathname.toLowerCase();
+    const host = parsed.hostname.toLowerCase();
+    return /\.(png|jpe?g|gif|webp|avif|svg|bmp|tiff?)$/i.test(path)
+      || /(^|\.)(images?|img|cdn|media|assets|ucarecdn|cloudinary|imgix|imagekit)(\.|$)/i.test(host)
+      || /\/(images?|image|uploads?)(\/|$)/i.test(path)
+      || ['format','fm','fit','w','width','h','height'].some(key => parsed.searchParams.has(key));
+  } catch { return false; }
+};
 const MediaPreview = ({ url, title = 'Media' }: { url: string; title?: string }) => {
   if (!url) return null;
   const embedUrl = getVideoEmbedUrl(url);
@@ -384,7 +394,7 @@ export default function EventsList() {
                           )}
                         </div>
 
-                        {item.image_url && <div className="mt-3"><MediaPreview url={item.image_url} title={item.title} /></div>}
+                        {item.image_url && <div className="mt-3"><img src={item.image_url} alt={item.title} className="w-full max-h-[420px] object-contain rounded-xl" loading="lazy" /></div>}
                         {item.description && (
                           <p className="text-xs text-slate-500 leading-relaxed line-clamp-2 mt-1">
                             {item.description}
