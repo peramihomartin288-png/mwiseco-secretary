@@ -97,6 +97,7 @@ export default function ReportGenerator() {
     
     if (result.error) setError(result.error.message)
     else {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       let baseData: any = result.data || fallback.data || student
       if (!isFull && result.data) {
         const rawSubjects = result.data.subjects || {}
@@ -291,6 +292,7 @@ export default function ReportGenerator() {
                 </tr>
               </thead>
               <tbody>
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
                 {subjectRows.map((s: any, i: number) => (
                   <tr key={s.name}>
                     <td className="border border-blue-950 px-1 py-1 text-center font-bold">{i + 1}</td>
