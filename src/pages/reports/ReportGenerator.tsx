@@ -23,7 +23,6 @@ const emptyInfo: ReportInfo = {
   class_teacher_comment: "", headteacher_name: "", headteacher_comment: "",
   school_closed_date: "", school_open_date: "", return_items: "", class_teacher_name: ""
 }
-const FORMS = ['Form 1', 'Form 2', 'Form 3', 'Form 4']
 const clean = (v: unknown) => String(v ?? '').trim()
 const gradeInfo = (grade: string) => ({ A: 'Vizuri sana', B: 'Vizuri', C: 'Wastani', D: 'Dhaifu', F: 'Mbaya' }[grade.toUpperCase()] || '')
 
