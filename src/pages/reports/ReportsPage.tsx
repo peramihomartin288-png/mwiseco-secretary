@@ -20,7 +20,8 @@ const emptyInfo: ReportInfo = {
   school_closed_date: "", school_open_date: "", return_items: "", class_teacher_name: ""
 }
 const FORMS = ['Form 1', 'Form 2', 'Form 3', 'Form 4']
-const EXAMS = ['Midterm', 'Terminal', 'Midannual', 'Annual', 'Other']
+const EXAMS = ['March', 'June', 'October', 'December']
+const examLabel = (e: string) => ({  'March': 'Midterm (Manojeo)',  'June': 'Terminal (Minjua)',  'October': 'Midannual (Manojeo)',  'December': 'Annual (Minjua)'}[e] || e);
 const clean = (v: unknown) => String(v ?? '').trim()
 const gradeInfo = (grade: string) => ({ A: 'Vizuri sana', B: 'Vizuri', C: 'Wastani', D: 'Dhaifu', F: 'Mbaya' }[grade.toUpperCase()] || '')
 const markGrade = (value: unknown) => {
@@ -43,7 +44,7 @@ export default function ReportsPage() {
   const [infoSaved, setInfoSaved] = useState(false)
   const [editingInfo, setEditingInfo] = useState(true)
 
-  const targetExam = `${form} - ${exam}`
+  const targetExam = exam
 
   const loadStudents = async () => {
     if (!form) return
@@ -123,7 +124,7 @@ export default function ReportsPage() {
         <h2 className="font-bold text-slate-800">Chagua taarifa za ripoti</h2>
         <div className="mt-4 grid gap-3 sm:grid-cols-3">
           <label className="text-sm font-semibold text-slate-700">Kidato<select value={form} onChange={e => { setForm(e.target.value); setStudents([]); setExam('') }} className="mt-1 w-full rounded-xl border border-slate-200 bg-white p-3"><option value="">Chagua kidato</option>{FORMS.map(x => <option key={x}>{x}</option>)}</select></label>
-          <label className="text-sm font-semibold text-slate-700">Aina ya ripoti<select value={exam} onChange={e => setExam(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 bg-white p-3"><option value="">Chagua mtihani</option>{EXAMS.map(x => <option key={x}>{x}</option>)}</select></label>
+          <label className="text-sm font-semibold text-slate-700">Aina ya ripoti<select value={exam} onChange={e => setExam(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 bg-white p-3"><option value="">Chagua mtihani</option>{EXAMS.map(x => <option key={x} value={x}>{examLabel(x)}</option>)}</select></label>
           <label className="text-sm font-semibold text-slate-700">Mwaka<select value={year} onChange={e => setYear(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 bg-white p-3"><option value={String(new Date().getFullYear())}>{String(new Date().getFullYear())}</option>{years.filter(x => x !== String(new Date().getFullYear())).map(x => <option key={x}>{x}</option>)}</select></label>
         </div>
         <button onClick={() => void loadStudents()} disabled={!form || loading} className="mt-4 rounded-xl bg-indigo-700 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">{loading ? 'Inapakia...' : 'Tafuta Wanafunzi'}</button>
