@@ -17,7 +17,6 @@ type StudentRow = {
 
 const SCHOOL_EXAMS = ['Midterm', 'Terminal', 'Midannual', 'Annual', 'Other']
 const FORMS = ['Form 1', 'Form 2', 'Form 3', 'Form 4']
-const DIVISIONS = ['I', 'II', 'III', 'IV', '0', 'REFERRED']
 
 const clean = (value: unknown) => String(value ?? '').trim()
 const upper = (value: unknown) => clean(value).toUpperCase()
@@ -68,52 +67,66 @@ export default function UploadResults() {
     setIsReading(true)
     try {
       const rows = await readExcelRows(selected)
-      const required = category === 'NECTA'
-        ? ['exam_number', 'sex', 'division', 'points', 'subject', 'grade']
-        : ['student_number', 'student_name', 'sex', 'division', 'points', 'subject', 'grade', 'marks']
-      const missing = required.filter(key => !Object.keys(rows[0] || {}).includes(key))
-      if (missing.length) throw new Error(`Safu hizi hazipo kwenye template: ${missing.join(', ')}. Pakua template sahihi kisha ujaze.`)
+      
+      // Safu wima za masomo kwenye Excel yako
+      const SUBJECTS_MAP: Record<string, string> = {
+        'BUSSINES ST': 'BUSSINESS',
+        'HISTORY': 'HISTORY',
+        'GEOGRAPHY': 'GEOGRAPHY',
+        'KISWAHILI': 'KISWAHILI',
+        'ENGLISH': 'ENGLISH',
+        'EDK': 'EDK',
+        'PHYSICS': 'PHYSICS',
+        'CHEMISTRY': 'CHEMISTRY',
+        'BIOLOGY': 'BIOLOGY',
+        'BASIC MATHEMATICS': 'BASIC MATH'
+      }
 
       const grouped = new Map<string, StudentRow>()
-      const seenSubjects = new Set<string>()
+
       rows.forEach((row, index) => {
-        const number = clean(category === 'NECTA' ? row.exam_number : row.student_number)
-        const name = clean(row.student_name)
-        const sex = upper(row.sex)
-        const division = upper(row.division)
-        const points = clean(row.points)
-        const subject = upper(row.subject)
-        const grade = upper(row.grade)
-        const marks = clean(row.marks)
+        const number = clean(row['STUDENT NO.'])
+        const name = clean(row['STUDENT NAME'])
+        const sex = upper(row['SEX'])
+        const division = upper(row['DIVISION'] || '0') 
+        const points = clean(row['POINTS'] || '0')
+        
         if (!number) throw new Error(`Mstari ${index + 2}: namba ya mwanafunzi haipo.`)
-        if (category === 'SHULE' && !name) throw new Error(`Mstari ${index + 2}: jina la mwanafunzi halipo.`)
         if (!['M', 'F'].includes(sex)) throw new Error(`Mstari ${index + 2}: jinsia iwe M au F.`)
-        if (!DIVISIONS.includes(division)) throw new Error(`Mstari ${index + 2}: Division si sahihi (${division}).`)
-        if (!points || !Number.isFinite(Number(points))) throw new Error(`Mstari ${index + 2}: points lazima iwe namba.`)
-        if (!subject || !grade) throw new Error(`Mstari ${index + 2}: somo na daraja vinahitajika.`)
-        if (category === 'SHULE' && (marks === '' || !Number.isFinite(Number(marks)))) throw new Error(`Mstari ${index + 2}: alama za somo lazima ziwe namba.`)
-        const key = number.toUpperCase()
-        const subjectKey = `${key}::${subject}`
-        if (seenSubjects.has(subjectKey)) throw new Error(`Mwanafunzi ${number} amewekewa somo ${subject} zaidi ya mara moja.`)
-        seenSubjects.add(subjectKey)
-        const existing = grouped.get(key)
-        if (existing) {
-          if (existing.sex !== sex || existing.division !== division || existing.points !== points || (category === 'SHULE' && existing.student_name !== name)) {
-            throw new Error(`Taarifa za mwanafunzi ${number} hazifanani kwenye mistari yote (jina/jinsia/points/division).`)
+
+        const subjects: Record<string, string> = {}
+        
+        Object.entries(SUBJECTS_MAP).forEach(([excelCol, dbSubject]) => {
+          const marks = clean(row[excelCol])
+          if (marks !== '') {
+            let grade = 'F'
+            const m = Number(marks)
+            if (m >= 75) grade = 'A'
+            else if (m >= 65) grade = 'B'
+            else if (m >= 45) grade = 'C'
+            else if (m >= 30) grade = 'D'
+            
+            subjects[dbSubject] = `${grade} | ${marks}`
           }
-          existing.subjects[subject] = category === 'SHULE' ? `${grade} | ${marks}` : grade
-        } else {
-          grouped.set(key, {
-            key, student_number: number, student_name: name, sex, points, division,
-            subjects: { [subject]: category === 'SHULE' ? `${grade} | ${marks}` : grade }
-          })
-        }
+        })
+
+        grouped.set(number.toUpperCase(), {
+          key: number.toUpperCase(),
+          student_number: number,
+          student_name: name,
+          sex,
+          points,
+          division,
+          subjects
+        })
       })
+
       const parsed = Array.from(grouped.values())
+      
       if (!parsed.length) throw new Error('Hakuna matokeo yaliyopatikana kwenye Excel.')
       setFile(selected)
       setStudents(parsed)
-      setNotice(`Excel imesomwa vizuri: ${rows.length} mistari ya masomo, wanafunzi ${parsed.length}.`)
+      setNotice(`Excel imesomwa vizuri: ${rows.length} mistari, wanafunzi ${parsed.length}.`)
       setStep(4)
     } catch (e) {
       setFile(null); setStudents([])
