@@ -90,6 +90,8 @@ export default function ReportsPage() {
       if (!isFull && result.data) {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const rawSubjects = result.data.subjects || {}
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const formattedSubjects: Record<string, any> = {}
         for (const key in rawSubjects) {
           formattedSubjects[key] = { [dbExamType.toLowerCase()]: rawSubjects[key] }
