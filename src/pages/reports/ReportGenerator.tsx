@@ -185,12 +185,7 @@ export default function ReportGenerator() {
                 : 0))
         : 0;
       
-      let wastani = null;
-      if (isFull) {
-        wastani = (march + june) / 2;
-      } else {
-        wastani = march;
-      }
+      const wastani = isFull ? (march + june) / 2 : march;
       
       const finalMark = wastani !== null ? wastani : 0;
       let grade = "F";
