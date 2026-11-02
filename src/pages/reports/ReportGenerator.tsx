@@ -171,27 +171,25 @@ export default function ReportGenerator() {
       // Tunatumia ternary moja kwa moja ili kuepuka 'let' na 'reassign'
       const march = isFull 
         ? (isTerminal 
-            ? (value.march !== undefined && value.march !== null ? Number(value.march) : null)
+            ? (value.march !== undefined && value.march !== null ? Number(value.march) : 0)
             : (isAnnual 
-                ? (value.october !== undefined && value.october !== null ? Number(value.october) : null)
-                : null))
+                ? (value.october !== undefined && value.october !== null ? Number(value.october) : 0)
+                : 0))
         : Number(value);
         
       const june = isFull 
         ? (isTerminal 
-            ? (value.june !== undefined && value.june !== null ? Number(value.june) : null)
+            ? (value.june !== undefined && value.june !== null ? Number(value.june) : 0)
             : (isAnnual 
-                ? (value.december !== undefined && value.december !== null ? Number(value.december) : null)
-                : null))
-        : null;
+                ? (value.december !== undefined && value.december !== null ? Number(value.december) : 0)
+                : 0))
+        : 0;
       
       let wastani = null;
-      if (march !== null && june !== null) {
+      if (isFull) {
         wastani = (march + june) / 2;
-      } else if (march !== null) {
-        wastani = march; 
-      } else if (june !== null) {
-        wastani = june;
+      } else {
+        wastani = march;
       }
       
       const finalMark = wastani !== null ? wastani : 0;
