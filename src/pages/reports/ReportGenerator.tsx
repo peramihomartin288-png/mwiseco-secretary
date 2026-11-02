@@ -297,7 +297,7 @@ export default function ReportGenerator() {
                 {field('Jina la shule','school_name')}{field('Halmashauri / Wilaya','council_name')}{field('Tarehe ya ripoti','report_date','Mfano: Jumapili, Mei 31, 2026')}
                 {field('Jina la mwalimu wa darasa','class_teacher_name')}{field('Maoni ya mwalimu wa darasa','class_teacher_comment')}
                 {field('Jina la mkuu wa shule','headteacher_name')}{field('Maoni ya mkuu wa shule','headteacher_comment')}
-                {field('Shule imefungwa tarehe','school_closed_date','Mfano: Jumanne, Juni 30, 2026')}{field('Shule itafunguliwa tarehe','school_open_date','Mfano: Jumatatu, Julai 15, 2026')}{field('Atakaporudi aje na','return_items','Mfano: I - Vitabu, II - Sare', true)}
+                {field('Shule imefungwa tarehe','school_closed_date','Mfano: Jumanne, Juni 30, 2026')}{field('Shule itafunguliwa tarehe','school_open_date','Mfano: Jumatatu, Julai 15, 2026')}{field('Atakaporudi aje na','return_items','Mfano: I - Vitabu, II - Sare')}
                 <div className="flex flex-wrap items-end gap-2 sm:col-span-2 lg:col-span-3">
                   <button onClick={() => void saveInfo()} disabled={loading} className="rounded-lg bg-emerald-700 px-5 py-2.5 text-sm font-bold text-white disabled:opacity-50">{loading ? 'Inahifadhi...' : 'Hifadhi taarifa za ripoti'}</button>
                   {infoSaved && <button onClick={() => setEditingInfo(false)} className="rounded-lg border px-4 py-2.5 text-sm font-semibold">Ghairi mabadiliko</button>}
