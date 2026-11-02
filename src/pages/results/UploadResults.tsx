@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import AppLayout from '../../components/layout/AppLayout'
-import { downloadExcelTemplate, readExcelRows } from '../../lib/excel'
+import { downloadExcelTemplate, readExcelRows, parseResultsWorkbook } from '../../lib/excel'
 
 type Category = 'NECTA' | 'SHULE'
 type StudentRow = {
@@ -17,9 +17,6 @@ type StudentRow = {
 
 const SCHOOL_EXAMS = ['Midterm', 'Terminal', 'Midannual', 'Annual', 'Mock', 'Other']
 const FORMS = ['Form 1', 'Form 2', 'Form 3', 'Form 4']
-
-const clean = (value: unknown) => String(value ?? '').trim()
-const upper = (value: unknown) => clean(value).toUpperCase()
 
 export default function UploadResults() {
   const navigate = useNavigate()
@@ -46,7 +43,7 @@ export default function UploadResults() {
     if (!category) return
     const sample = category === 'NECTA'
       ? ['S3375/0001', 'F', 'IV', '29', 'CIVICS', 'F']
-      : ['MW/0001', 'Juma Bakari', 'M', 'III', '25', 'HISABATI', 'B', '78']
+      : ['S3375/0001', 'Juma Bakari', 'M', 'III', '25', 'HISABATI', 'B', '78']
     downloadExcelTemplate(headers, sample, `Template_${category}_Matokeo.xlsx`)
   }
 
@@ -67,66 +64,21 @@ export default function UploadResults() {
     setIsReading(true)
     try {
       const rows = await readExcelRows(selected)
-      const grouped = new Map<string, StudentRow>()
-      const first = rows[0] || {}
-      const smartFormat = Object.keys(first).some(key => key.startsWith('student name')) &&
-        Object.keys(first).some(key => key.startsWith('student no'))
-      const find = (row: Record<string, string>, names: string[]) => {
-        for (const name of names) {
-          const key = Object.keys(row).find(k => k === name || k.startsWith(name + '__'))
-          if (key && clean(row[key])) return clean(row[key])
-        }
-        return ''
-      }
-      rows.forEach((row, index) => {
-        const name = find(row, ['student name'])
-        if (!name) return // ruka mistari ya vichwa, muhtasari na miguu ya ripoti
-        const rawNumber = find(row, ['student no', 'student number', 'exam number'])
-        // Namba za mfululizo 1,2,3... si namba rasmi za usajili.
-        const number = rawNumber && !/^\\d+$/.test(rawNumber) ? rawNumber : ''
-        const sex = upper(find(row, ['sex', 'gender']))
-        if (!['M', 'F'].includes(sex)) throw new Error(`Mstari wa data ${index + 1}: jinsia ya ${name} haijatambulika (M/F).`)
-        const division = upper(find(row, ['division'])) || '0'
-        const points = find(row, ['points']) || '0'
-        const subjects: Record<string, string> = {}
-        if (smartFormat) {
-          const columns = [
-            ['h tanzania', 'h tanzania__2', 'HISTORY OF TANZANIA'],
-            ['bussines st', 'bussiness', 'BUSINESS STUDIES'],
-            ['history', 'history__2', 'HISTORY'],
-            ['geography', 'geography__2', 'GEOGRAPHY'],
-            ['kiswahili', 'kiswahili__2', 'KISWAHILI'],
-            ['english', 'english__2', 'ENGLISH'],
-            ['edk', 'edk__2', 'EDK'],
-            ['physics', 'physics__2', 'PHYSICS'],
-            ['chemistry', 'chemistry__2', 'CHEMISTRY'],
-            ['biology', 'biology__2', 'BIOLOGY'],
-            ['basic mathematics', 'basic math', 'BASIC MATHEMATICS']
-          ]
-          columns.forEach(([marksHeader, gradeHeader, dbSubject]) => {
-            const marks = find(row, [marksHeader])
-            const grade = find(row, [gradeHeader])
-            if (marks !== '' && Number.isFinite(Number(marks))) {
-              const actualGrade = /^[A-F]$/.test(grade.toUpperCase()) ? grade.toUpperCase() : '—'
-              subjects[dbSubject] = `${actualGrade} | ${marks}`
-            }
-          })
-        } else {
-          const subject = find(row, ['subject'])
-          const grade = find(row, ['grade'])
-          const marks = find(row, ['marks'])
-          if (subject && grade) subjects[subject.toUpperCase()] = marks ? `${grade.toUpperCase()} | ${marks}` : grade.toUpperCase()
-        }
-        if (!Object.keys(subjects).length) return
-        const key = number ? number.toUpperCase() : `NAME-${name.toUpperCase()}-${index}`
-        grouped.set(key, { key, student_number: number, student_name: name, sex, points, division, subjects })
-      })
-      const parsed = Array.from(grouped.values())
-      
+      const parsed = parseResultsWorkbook(rows)
+
       if (!parsed.length) throw new Error('Hakuna matokeo yaliyopatikana kwenye Excel.')
+
       setFile(selected)
-      setStudents(parsed)
-      setNotice(`Excel imesomwa vizuri: ${rows.length} mistari, wanafunzi ${parsed.length}.`)
+      setStudents(parsed.map(p => ({
+        key: p.key,
+        student_number: p.student_number,
+        student_name: p.student_name,
+        sex: p.sex,
+        points: p.points,
+        division: p.division,
+        subjects: p.subjects,
+      })))
+      setNotice(`Excel imesomwa vizuri: wanafunzi ${parsed.length}.`)
       setStep(4)
     } catch (e) {
       setFile(null); setStudents([])
@@ -142,11 +94,13 @@ export default function UploadResults() {
     setIsSaving(true); setError('')
     try {
       const table = category === 'NECTA' ? 'results_necta' : 'results_school'
-      const storedExamType = titleExam
+      const storedExamType = examType || 'Mock'
+      
       const { count, error: countError } = await supabase.from(table).select('id', { count: 'exact', head: true })
         .eq('exam_type', storedExamType).eq('year', year)
         .match(category === 'NECTA' ? { school_number: schoolNumber } : { form })
       if (countError) throw countError
+      
       if ((count || 0) > 0) {
         const confirmed = window.confirm(`Tayari kuna rekodi ${count} za ${storedExamType}, mwaka ${year}` +
           (category === 'NECTA' ? `, kituo ${schoolNumber}` : `, ${form}`) +
@@ -158,15 +112,24 @@ export default function UploadResults() {
         if (deleteError) throw deleteError
       }
 
-      const rows = students.map(student => category === 'NECTA' ? ({
+      const allRows = students.map((student, index) => category === 'NECTA' ? ({
         exam_number: student.student_number, exam_type: storedExamType, year, school_number: schoolNumber,
         sex: student.sex, points: student.points, division: student.division, subjects: student.subjects
       }) : ({
-        student_number: student.student_number || null, student_name: student.student_name, exam_type: storedExamType,
+        student_number: student.student_number || `NO-${year}-${form.replace(/\s/g, '')}-${index}`,
+        student_name: student.student_name, exam_type: storedExamType,
         form, year, sex: student.sex, points: student.points, division: student.division, subjects: student.subjects
       }))
-      const { error: insertError } = await supabase.from(table).insert(rows)
-      if (insertError) throw insertError
+
+      // Tuma kwa makundi ya 50 kuzuia error ya "Payload too large"
+      const chunkSize = 50;
+      for (let i = 0; i < allRows.length; i += chunkSize) {
+        const chunk = allRows.slice(i, i + chunkSize);
+        const { error: insertError } = await supabase.from(table).insert(chunk)
+        if (insertError) {
+          throw new Error(`Kosa la Supabase (Wanafunzi ${i+1} hadi ${i+chunk.length}): ${insertError.message} - ${insertError.details}`)
+        }
+      }
 
       const divisionCounts = { I: 0, II: 0, III: 0, IV: 0, '0': 0, REFERRED: 0 }
       let totalPoints = 0, passed = 0
@@ -178,16 +141,20 @@ export default function UploadResults() {
       })
       const centre = {
         school_number: schoolNumber || 'S3375', exam_type: storedExamType, year,
-        total_passed: passed, centre_gpa: (totalPoints / students.length).toFixed(4),
+        total_passed: passed,
+        centre_gpa: students.length ? Number((totalPoints / students.length / 7).toFixed(4)) : 0,
         div_1: divisionCounts.I, div_2: divisionCounts.II, div_3: divisionCounts.III,
         div_4: divisionCounts.IV, div_0: divisionCounts['0'] + divisionCounts.REFERRED
       }
       const { error: centreError } = await supabase.from('exam_centres').upsert(centre, { onConflict: 'school_number,exam_type,year' })
-      if (centreError) throw centreError
+      if (centreError) throw new Error(`Kosa la exam_centres: ${centreError.message}`)
+      
       setNotice(`Imefanikiwa kuhifadhi wanafunzi ${students.length}.`)
       window.setTimeout(() => navigate('/dashboard/results'), 1200)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Imeshindikana kuhifadhi matokeo.')
+      const msg = e instanceof Error ? e.message : (typeof e === 'object' ? JSON.stringify(e) : 'Imeshindikana kuhifadhi matokeo.')
+      setError(msg)
+      alert(`KOSA: ${msg}`)
     } finally {
       setIsSaving(false)
     }

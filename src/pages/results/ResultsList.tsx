@@ -27,7 +27,7 @@ export default function ResultsList() {
     if (category === 'NECTA') {
       return ['CSEE', 'FTNA'].includes(g.exam_type) && (!selectedExam || g.exam_type === selectedExam)
     } else if (category === 'SHULE') {
-      return !['CSEE', 'FTNA', 'PSLE'].includes(g.exam_type) && (!selectedForm || g.exam_type === selectedForm)
+      return !['CSEE', 'FTNA'].includes(g.exam_type) && (!selectedForm || g.form === selectedForm)
     }
     return false
   })
