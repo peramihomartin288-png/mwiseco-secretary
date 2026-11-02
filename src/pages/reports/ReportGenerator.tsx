@@ -1,6 +1,7 @@
 /* eslint-disable no-irregular-whitespace */
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import SignatureCanvas from 'react-signature-canvas'
 import AppLayout from '../../components/layout/AppLayout'
 import { supabase } from '../../lib/supabase'
 
@@ -14,13 +15,13 @@ type Student = {
 type ReportInfo = {
   school_name: string; council_name: string; phone: string; email: string
   postal_address: string; report_date: string; school_closed_date: string; school_open_date: string; return_items: string; class_teacher_name: string
-  class_teacher_comment: string; headteacher_name: string; headteacher_comment: string
+  class_teacher_comment: string; class_teacher_signature: string; headteacher_name: string; headteacher_comment: string; headteacher_signature: string
 }
 
 const emptyInfo: ReportInfo = {
   school_name: 'MWISHO WA SHAMBA SECONDARY SCHOOL', council_name: 'KOROGWE DISTRICT COUNCIL',
   phone: '', email: '', postal_address: '', report_date: '',
-  class_teacher_comment: "", headteacher_name: "", headteacher_comment: "",
+  class_teacher_comment: "", class_teacher_signature: "", headteacher_name: "", headteacher_comment: "", headteacher_signature: "",
   school_closed_date: "", school_open_date: "", return_items: "", class_teacher_name: ""
 }
 const clean = (v: unknown) => String(v ?? '').trim()
@@ -44,6 +45,8 @@ export default function ReportGenerator() {
   
   // Hizi ni aina za ripoti zinazopatikana (Midterm, Terminal, n.k.)
   const [availableExams, setAvailableExams] = useState<string[]>([])
+  const classSigRef = useRef<SignatureCanvas>(null)
+  const headSigRef = useRef<SignatureCanvas>(null)
   const [availableForms, setAvailableForms] = useState<string[]>([])
 
   useEffect(() => {
@@ -346,6 +349,20 @@ export default function ReportGenerator() {
                 {field('Jina la shule','school_name')}{field('Halmashauri / Wilaya','council_name')}{field('Tarehe ya ripoti','report_date','Mfano: Jumapili, Mei 31, 2026')}
                 {field('Jina la mwalimu wa darasa','class_teacher_name')}{field('Maoni ya mwalimu wa darasa','class_teacher_comment')}
                 {field('Jina la mkuu wa shule','headteacher_name')}{field('Maoni ya mkuu wa shule','headteacher_comment')}
+                <div className="sm:col-span-2 lg:col-span-3 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="border rounded-lg p-2">
+                    <p className="text-xs font-semibold mb-1">Sahihi ya Mwalimu wa Darasa</p>
+                    <SignatureCanvas ref={classSigRef} penColor="black" canvasProps={{className: "w-full h-24 border rounded"}} />
+                    <button type="button" onClick={() => { if (classSigRef.current) { const data = classSigRef.current.getTrimmedCanvas().toDataURL('image/png'); setInfo(prev => ({ ...prev, class_teacher_signature: data })) } }} className="mt-1 text-xs bg-slate-200 px-2 py-1 rounded">Hifadhi Sahihi</button>
+                    <button type="button" onClick={() => { if (classSigRef.current) classSigRef.current.clear(); setInfo(prev => ({ ...prev, class_teacher_signature: "" })) }} className="mt-1 ml-2 text-xs bg-red-200 px-2 py-1 rounded">Futa</button>
+                  </div>
+                  <div className="border rounded-lg p-2">
+                    <p className="text-xs font-semibold mb-1">Sahihi ya Mkuu wa Shule</p>
+                    <SignatureCanvas ref={headSigRef} penColor="black" canvasProps={{className: "w-full h-24 border rounded"}} />
+                    <button type="button" onClick={() => { if (headSigRef.current) { const data = headSigRef.current.getTrimmedCanvas().toDataURL('image/png'); setInfo(prev => ({ ...prev, headteacher_signature: data })) } }} className="mt-1 text-xs bg-slate-200 px-2 py-1 rounded">Hifadhi Sahihi</button>
+                    <button type="button" onClick={() => { if (headSigRef.current) headSigRef.current.clear(); setInfo(prev => ({ ...prev, headteacher_signature: "" })) }} className="mt-1 ml-2 text-xs bg-red-200 px-2 py-1 rounded">Futa</button>
+                  </div>
+                </div>
                 {field('Shule imefungwa tarehe','school_closed_date','Mfano: Jumanne, Juni 30, 2026')}{field('Shule itafunguliwa tarehe','school_open_date','Mfano: Jumatatu, Julai 15, 2026')}
                 <label className="block text-xs font-semibold text-slate-700">Atakaporudi aje na
                   <textarea value={info.return_items} onChange={e => setInfo(prev => ({ ...prev, return_items: e.target.value }))} placeholder="Mfano: I - Vitabu, II - Sare" className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2.5 text-sm font-normal min-h-[80px]" />
@@ -433,7 +450,7 @@ export default function ReportGenerator() {
             </div>
 
             <div className="mt-4 text-[10px] sm:text-xs font-bold space-y-1">
-              <p>Jina la mwalimu wa Darasa: <span className={`font-extrabold text-blue-950 ${info.class_teacher_name ? 'underline underline-offset-2' : ''}`}>{info.class_teacher_name || ''}</span> &nbsp;&nbsp;&nbsp; Sahihi: <span className="inline-block w-32 border-b border-blue-950"></span></p>
+              <p>Jina la mwalimu wa Darasa: <span className={`font-extrabold text-blue-950 ${info.class_teacher_name ? 'underline underline-offset-2' : ''}`}>{info.class_teacher_name || ''}</span> &nbsp;&nbsp;&nbsp; Sahihi: {info.class_teacher_signature ? <img src={info.class_teacher_signature} alt="Sahihi" className="inline-block h-12" /> : <span className="inline-block w-32 border-b border-blue-950"></span>}</p>
               <p>Mwalimu mkuu ya mwalimu wa Darasa: <span className={`font-extrabold text-blue-950 ${info.class_teacher_comment ? 'underline underline-offset-2' : ''}`}>{info.class_teacher_comment || ''}</span></p>
             </div>
 
@@ -480,7 +497,7 @@ export default function ReportGenerator() {
                    <p>Maoni ya Mkuu wa Shule: <span className={`${info.headteacher_comment ? 'font-extrabold text-blue-950 underline underline-offset-2' : 'font-normal'}`}>{info.headteacher_comment || '........................................................................'}</span></p>
                  </div>
                  <div className="ml-4 whitespace-nowrap">
-                    <p>Sahihi: <span className="inline-block w-24 border-b border-slate-400"></span></p>
+                    <p>Sahihi: {info.headteacher_signature ? <img src={info.headteacher_signature} alt="Sahihi" className="inline-block h-12" /> : <span className="inline-block w-24 border-b border-slate-400"></span>}</p>
                  </div>
               </div>
               
