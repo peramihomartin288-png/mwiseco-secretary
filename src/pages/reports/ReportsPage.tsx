@@ -10,13 +10,14 @@ type Student = {
 }
 type ReportInfo = {
   school_name: string; council_name: string; phone: string; email: string
-  postal_address: string; report_date: string; class_teacher_name: string
+  postal_address: string; report_date: string; school_closed_date: string; school_open_date: string; return_items: string; class_teacher_name: string
   class_teacher_comment: string; headteacher_name: string; headteacher_comment: string
 }
 const emptyInfo: ReportInfo = {
   school_name: 'MWISHO WA SHAMBA SECONDARY SCHOOL', council_name: 'KOROGWE DISTRICT COUNCIL',
   phone: '', email: '', postal_address: '', report_date: '',
-  class_teacher_name: '', class_teacher_comment: '', headteacher_name: '', headteacher_comment: ''
+  class_teacher_comment: "", headteacher_name: "", headteacher_comment: "",
+  school_closed_date: "", school_open_date: "", return_items: "", class_teacher_name: ""
 }
 const FORMS = ['Form 1', 'Form 2', 'Form 3', 'Form 4']
 const EXAMS = ['Midterm', 'Terminal', 'Midannual', 'Annual', 'Other']
@@ -144,6 +145,7 @@ export default function ReportsPage() {
           <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="font-bold text-slate-800">Taarifa za ripoti</h2><p className="text-xs text-slate-500">Taarifa hizi zitahifadhiwa kwa {form} · {exam} · {year} na zitatumika kwa wanafunzi wote wa kundi hili.</p></div>{infoSaved && <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-800">Zimehifadhiwa</span>}</div>
           {editingInfo ? <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {field('Jina la shule','school_name')}{field('Halmashauri / Wilaya','council_name')}{field('Simu','phone')}{field('Barua pepe','email')}{field('S.L.P','postal_address')}{field('Tarehe ya ripoti','report_date','Mfano: Jumapili, Mei 31, 2026')}{field('Jina la mwalimu wa darasa','class_teacher_name')}{field('Maoni ya mwalimu wa darasa','class_teacher_comment')}{field('Jina la mkuu wa shule','headteacher_name')}{field('Maoni ya mkuu wa shule','headteacher_comment')}
+            {field("Shule imefungwa tarehe","school_closed_date","Mfano: Jumanne, Juni 30, 2026")}{field("Shule itafunguliwa tarehe","school_open_date","Mfano: Jumatatu, Julai 15, 2026")}{field("Atakaporudi aje na","return_items","Mfano: I - Vitabu, II - Sare")}
             <div className="flex flex-wrap items-end gap-2 sm:col-span-2 lg:col-span-3"><button onClick={() => void saveInfo()} disabled={loading} className="rounded-lg bg-emerald-700 px-5 py-2.5 text-sm font-bold text-white disabled:opacity-50">{loading ? 'Inahifadhi...' : 'Hifadhi taarifa za ripoti'}</button>{infoSaved && <button onClick={() => setEditingInfo(false)} className="rounded-lg border px-4 py-2.5 text-sm font-semibold">Ghairi mabadiliko</button>}</div>
           </div> : <div className="mt-3 flex flex-wrap items-center justify-between gap-3"><p className="text-sm text-slate-600">Taarifa zimehifadhiwa. Hutahitaji kuzijaza tena kwa ripoti nyingine za kundi hili.</p><button onClick={() => setEditingInfo(true)} className="rounded-lg border border-indigo-200 px-4 py-2 text-sm font-bold text-indigo-700">Badilisha taarifa</button></div>}
           {error && <p className="mt-3 text-sm text-red-700">{error}</p>}
@@ -164,6 +166,9 @@ export default function ReportsPage() {
           </table>
           <div className="mt-3 grid grid-cols-2 gap-2 text-[10px] sm:text-xs"><p><b>Jumla ya Alama:</b> {selected.points || '................'}</p><p><b>Division:</b> {selected.division || '................'}</p><p><b>Nafasi ya mwanafunzi:</b> ................</p><p><b>Points:</b> {selected.points || '................'}</p></div>
           <div className="mt-3 space-y-2 text-[10px] sm:text-xs"><p>Jina la mwalimu wa Darasa: {info.class_teacher_name || '................................................'}  Sahihi: ........................</p><p>Maoni ya mwalimu wa Darasa: {info.class_teacher_comment || '........................................................................'}</p><p>Jina la Mkuu wa Shule: {info.headteacher_name || '................................................'}  Sahihi: ........................</p><p>Maoni ya Mkuu wa Shule: {info.headteacher_comment || '........................................................................'}</p></div>
+          <p><b>Shule imefungwa tarehe:</b> {info.school_closed_date || ""}</p>
+          <p><b>Shule itafunguliwa tarehe:</b> {info.school_open_date || ""}</p>
+          <p><b>Atakaporudi shule aje na:</b> {info.return_items || ""}</p>
           <footer className="mt-4 border-t-4 border-double border-blue-900 pt-2 text-center"><p className="text-xs font-bold sm:text-sm">mwiseso.us.ci | www.mwiseco.us.ci</p><p className="text-sm font-extrabold sm:text-base">{info.school_name || 'MWISHO WA SHAMBA SECONDARY SCHOOL'}</p></footer>
         </article>
       </section>}
