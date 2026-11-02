@@ -20,8 +20,8 @@ const emptyInfo: ReportInfo = {
   school_closed_date: "", school_open_date: "", return_items: "", class_teacher_name: ""
 }
 const FORMS = ['Form 1', 'Form 2', 'Form 3', 'Form 4']
-const EXAMS = ['March', 'June', 'October', 'December']
-const examLabel = (e: string) => ({  'March': 'Midterm (Manojeo)',  'June': 'Terminal (Minjua)',  'October': 'Midannual (Manojeo)',  'December': 'Annual (Minjua)'}[e] || e);
+const EXAMS = ['Midterm', 'Terminal', 'Midannual', 'Annual']
+const examLabel = (e: string) => e;
 const clean = (v: unknown) => String(v ?? '').trim()
 const gradeInfo = (grade: string) => ({ A: 'Vizuri sana', B: 'Vizuri', C: 'Wastani', D: 'Dhaifu', F: 'Mbaya' }[grade.toUpperCase()] || '')
 const markGrade = (value: unknown) => {
@@ -68,15 +68,34 @@ export default function ReportsPage() {
 
   const report = async (student: Student) => {
     setLoading(true); setError('')
+    
+    // 1. Tambua aina ya mtihani na table sahihi
+    const isFull = exam === 'Terminal' || exam === 'Annual'
+    const dbExamType = exam === 'Midterm' ? 'March' : exam === 'Midannual' ? 'October' : exam
+    const table = isFull ? (exam === 'Terminal' ? 'terminal_results' : 'annual_results') : 'results_school'
+    
     const [result, savedInfo, fallback] = await Promise.all([
-      supabase.from('results_school').select('*').eq('form', form).eq('exam_type', targetExam).eq('year', year).eq('student_number', student.student_number).maybeSingle(),
-      supabase.from('report_info').select('*').eq('form', form).eq('exam_type', targetExam).eq('year', year).maybeSingle(),
+      supabase.from(table).select('*').eq('form', form).eq('year', year).eq('student_number', student.student_number).maybeSingle(),
+      supabase.from('report_info').select('*').eq('form', form).eq('exam_type', exam).eq('year', year).maybeSingle(),
       supabase.from('results_school').select('*').eq('form', form).eq('year', year).eq('student_number', student.student_number).order('created_at', { ascending: false }).limit(1).maybeSingle()
     ])
+    
     if (result.error) setError(result.error.message)
     else {
-      const base = (result.data || fallback.data || student) as Student
-      setSelected({ ...base, exam_type: targetExam, year, points: result.data ? base.points : '', division: result.data ? base.division : '', subjects: base.subjects || null })
+      let baseData: any = result.data || fallback.data || student
+      
+      // Kama ni Midterm au Midannual (ambayo iko kwenye results_school), 
+      // tunahitaji kuunda muundo wa { subject: { march: alama } }
+      if (!isFull && result.data) {
+        const rawSubjects = result.data.subjects || {}
+        const formattedSubjects: Record<string, any> = {}
+        for (const key in rawSubjects) {
+          formattedSubjects[key] = { [dbExamType.toLowerCase()]: rawSubjects[key] }
+        }
+        baseData = { ...result.data, subjects: formattedSubjects }
+      }
+      
+      setSelected({ ...baseData, exam_type: exam, year, points: result.data ? baseData.points : '', division: result.data ? baseData.division : '', subjects: baseData.subjects || null })
       const saved = savedInfo.data as Partial<ReportInfo> | null
       setInfo({ ...emptyInfo, ...(saved || {}) })
       setInfoSaved(!!saved)
