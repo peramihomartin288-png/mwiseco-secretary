@@ -24,7 +24,7 @@ const emptyInfo: ReportInfo = {
   school_closed_date: "", school_open_date: "", return_items: "", class_teacher_name: ""
 }
 const FORMS = ['Form 1', 'Form 2', 'Form 3', 'Form 4']
-const EXAMS = ['Midterm', 'Terminal', 'Midannual', 'Annual']
+const EXAMS = ['Midterm', 'Terminal']
 const clean = (v: unknown) => String(v ?? '').trim()
 const gradeInfo = (grade: string) => ({ A: 'Vizuri sana', B: 'Vizuri', C: 'Wastani', D: 'Dhaifu', F: 'Mbaya' }[grade.toUpperCase()] || '')
 
@@ -33,6 +33,7 @@ export default function ReportGenerator() {
   const [hasResults, setHasResults] = useState(false)
   const [form, setForm] = useState('')
   const [exam, setExam] = useState('')
+  const [availableExams, setAvailableExams] = useState<string[]>([])
   const [year, setYear] = useState(String(new Date().getFullYear()))
   const [students, setStudents] = useState<Student[]>([])
   const [selected, setSelected] = useState<Student | null>(null)
@@ -93,7 +94,7 @@ export default function ReportGenerator() {
     
     const [result, savedInfo, fallback, rankings, overallRankData] = await Promise.all([
       supabase.from(table).select('*').eq('form', form).eq('year', year).eq('student_number', student.student_number).maybeSingle(),
-      supabase.from('report_info').select('*').eq('form', form).eq('exam_type', exam).eq('year', year).maybeSingle(),
+      supabase.from('report_info').select('*').eq('form', form).eq('exam_type', exam).eq('year', year).limit(1).maybeSingle(),
       supabase.from('results_school').select('*').eq('form', form).eq('year', year).eq('student_number', student.student_number).order('created_at', { ascending: false }).limit(1).maybeSingle(),
       supabase.rpc('get_subject_rankings', { p_form: form, p_year: year, p_exam_type: dbExamType, p_table_name: table }),
       supabase.rpc('get_student_overall_rank', { p_form: form, p_year: year, p_exam_type: dbExamType, p_table_name: table })
@@ -239,7 +240,7 @@ export default function ReportGenerator() {
             <label className="text-sm font-semibold text-slate-700">Aina ya ripoti
               <select value={exam} onChange={e => { setExam(e.target.value); setStudents([]); setForm('') }} className="mt-1 w-full rounded-xl border border-slate-200 bg-white p-3">
                 <option value="">Chagua aina ya ripoti</option>
-                {EXAMS.map(x => <option key={x} value={x}>{x}</option>)}
+                {(availableExams.length > 0 ? availableExams : EXAMS).map(x => <option key={x} value={x}>{x}</option>)}
               </select>
             </label>
             <label className="text-sm font-semibold text-slate-700">Kidato
@@ -296,7 +297,7 @@ export default function ReportGenerator() {
                 {field('Jina la shule','school_name')}{field('Halmashauri / Wilaya','council_name')}{field('Tarehe ya ripoti','report_date','Mfano: Jumapili, Mei 31, 2026')}
                 {field('Jina la mwalimu wa darasa','class_teacher_name')}{field('Maoni ya mwalimu wa darasa','class_teacher_comment')}
                 {field('Jina la mkuu wa shule','headteacher_name')}{field('Maoni ya mkuu wa shule','headteacher_comment')}
-                {field('Shule imefungwa tarehe','school_closed_date','Mfano: Jumanne, Juni 30, 2026')}{field('Shule itafunguliwa tarehe','school_open_date','Mfano: Jumatatu, Julai 15, 2026')}{field('Atakaporudi aje na','return_items','Mfano: I - Vitabu, II - Sare')}
+                {field('Shule imefungwa tarehe','school_closed_date','Mfano: Jumanne, Juni 30, 2026')}{field('Shule itafunguliwa tarehe','school_open_date','Mfano: Jumatatu, Julai 15, 2026')}{field('Atakaporudi aje na','return_items','Mfano: I - Vitabu, II - Sare', true)}
                 <div className="flex flex-wrap items-end gap-2 sm:col-span-2 lg:col-span-3">
                   <button onClick={() => void saveInfo()} disabled={loading} className="rounded-lg bg-emerald-700 px-5 py-2.5 text-sm font-bold text-white disabled:opacity-50">{loading ? 'Inahifadhi...' : 'Hifadhi taarifa za ripoti'}</button>
                   {infoSaved && <button onClick={() => setEditingInfo(false)} className="rounded-lg border px-4 py-2.5 text-sm font-semibold">Ghairi mabadiliko</button>}
