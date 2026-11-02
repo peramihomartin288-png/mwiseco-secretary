@@ -165,20 +165,25 @@ export default function ReportGenerator() {
     const isFull = selected.exam_type === "Terminal" || selected.exam_type === "Annual";
     
     return Object.entries(selected.subjects).map(([name, value]: [string, any]) => {
-      let march: number | null = null;
-      let june: number | null = null;
-
-      if (isFull) {
-        if (selected.exam_type === "Terminal") {
-          march = value.march !== undefined && value.march !== null ? Number(value.march) : null;
-          june = value.june !== undefined && value.june !== null ? Number(value.june) : null;
-        } else {
-          march = value.october !== undefined && value.october !== null ? Number(value.october) : null;
-          june = value.december !== undefined && value.december !== null ? Number(value.december) : null;
-        }
-      } else {
-        march = Number(value);
-      }
+      const isTerminal = selected.exam_type === "Terminal";
+      const isAnnual = selected.exam_type === "Annual";
+      
+      // Tunatumia ternary moja kwa moja ili kuepuka 'let' na 'reassign'
+      const march = isFull 
+        ? (isTerminal 
+            ? (value.march !== undefined && value.march !== null ? Number(value.march) : null)
+            : (isAnnual 
+                ? (value.october !== undefined && value.october !== null ? Number(value.october) : null)
+                : null))
+        : Number(value);
+        
+      const june = isFull 
+        ? (isTerminal 
+            ? (value.june !== undefined && value.june !== null ? Number(value.june) : null)
+            : (isAnnual 
+                ? (value.december !== undefined && value.december !== null ? Number(value.december) : null)
+                : null))
+        : null;
       
       let wastani = null;
       if (march !== null && june !== null) {
