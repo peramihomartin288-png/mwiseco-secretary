@@ -136,11 +136,26 @@ export async function readExcelRows(file: File): Promise<Record<string, string>[
       if (type === 's') value = shared[Number(v)] || ''
       else if (type === 'inlineStr') value = Array.from(cell.getElementsByTagName('t')).map(t => t.textContent || '').join('')
       else if (type === 'b') value = v === '1' ? 'TRUE' : 'FALSE'
+      else if (type === 'e') value = ''
       values[col] = value
     })
     return values
   }).filter(row => row.some(value => String(value || '').trim()))
-  if (rows.length < 2) throw new Error('Excel haina mistari ya matokeo. Hakikisha umejaza template.')
-  const headers = rows[0].map(x => String(x || '').trim().toLowerCase())
-  return rows.slice(1).map(row => Object.fromEntries(headers.map((header, index) => [header, String(row[index] ?? '').trim()])))
+  if (rows.length < 2) throw new Error('Excel haina mistari ya matokeo.')
+  // Tafuta mstari wa vichwa hata kama kuna kichwa cha shule/mtihani juu yake.
+  const normalize = (value: unknown) => String(value ?? '').trim().toLowerCase().replace(/[._]/g, '').replace(/\\s+/g, ' ')
+  const headerIndex = rows.findIndex(row => {
+    const cells = row.map(normalize)
+    return cells.includes('student name') && (cells.includes('student no') || cells.includes('student number'))
+  })
+  const start = headerIndex >= 0 ? headerIndex : 0
+  const headers = rows[start].map(x => normalize(x))
+  const counts: Record<string, number> = {}
+  const keys = headers.map((header, index) => {
+    if (!header) return `column_${index + 1}`
+    counts[header] = (counts[header] || 0) + 1
+    return counts[header] === 1 ? header : `${header}__${counts[header]}`
+  })
+  return rows.slice(start + 1).map(row => Object.fromEntries(keys.map((key, index) => [key, String(row[index] ?? '').trim()])))
+    .filter(row => Object.values(row).some(value => value !== ''))
 }
