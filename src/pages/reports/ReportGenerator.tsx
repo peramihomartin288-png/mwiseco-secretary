@@ -24,7 +24,6 @@ const emptyInfo: ReportInfo = {
   school_closed_date: "", school_open_date: "", return_items: "", class_teacher_name: ""
 }
 const FORMS = ['Form 1', 'Form 2', 'Form 3', 'Form 4']
-const EXAMS = ['Midterm', 'Terminal']
 const clean = (v: unknown) => String(v ?? '').trim()
 const gradeInfo = (grade: string) => ({ A: 'Vizuri sana', B: 'Vizuri', C: 'Wastani', D: 'Dhaifu', F: 'Mbaya' }[grade.toUpperCase()] || '')
 
@@ -33,7 +32,6 @@ export default function ReportGenerator() {
   const [hasResults, setHasResults] = useState(false)
   const [form, setForm] = useState('')
   const [exam, setExam] = useState('')
-  const [availableExams] = useState<string[]>([])
   const [year, setYear] = useState(String(new Date().getFullYear()))
   const [students, setStudents] = useState<Student[]>([])
   const [selected, setSelected] = useState<Student | null>(null)
@@ -44,6 +42,10 @@ export default function ReportGenerator() {
   const [infoSaved, setInfoSaved] = useState(false)
   const [editingInfo, setEditingInfo] = useState(true)
   const [schoolInfo, setSchoolInfo] = useState({ phone: '', email: '', school_name: '', postal_address: '' })
+  
+  // Hizi ni aina za ripoti zinazopatikana (Midterm, Terminal, n.k.)
+  const [availableExams, setAvailableExams] = useState<string[]>([])
+  const [availableForms, setAvailableForms] = useState<string[]>([])
 
   useEffect(() => {
     const checkResults = async () => {
@@ -51,7 +53,9 @@ export default function ReportGenerator() {
         supabase.from('results_school').select('*', { count: 'exact', head: true }),
         supabase.from('settings').select('contact_phone, contact_email, school_name, contact_address').limit(1).maybeSingle()
       ])
+      
       setHasResults(!!resData.count && resData.count > 0)
+      
       if (settData.data) {
         setSchoolInfo({
           phone: settData.data.contact_phone || '',
@@ -65,12 +69,43 @@ export default function ReportGenerator() {
     checkResults()
   }, [])
 
+  // Angalia aina za mitihani na vidato vilivyopo
+  useEffect(() => {
+    const loadAvailableData = async () => {
+      const { data: allData } = await supabase.from('results_school').select('exam_type, form')
+      
+      if (allData) {
+        // 1. Tafuta aina za mitihani
+        const uniqueExamTypes = Array.from(new Set(allData.map((d: any) => d.exam_type).filter(Boolean)))
+        
+        // Badilisha majina ya database (March, June, n.k.) kuwa majina ya UI (Midterm, Terminal, n.k.)
+        const mappedExams = uniqueExamTypes.map((e: string) => {
+          if (e === 'March') return 'Midterm'
+          if (e === 'June') return 'Terminal'
+          if (e === 'October') return 'Midannual'
+          if (e === 'December') return 'Annual'
+          return e
+        })
+        // Chuja tu zile zinazojulikana
+        const validExams = ['Midterm', 'Terminal', 'Midannual', 'Annual'].filter(ex => mappedExams.includes(ex))
+        setAvailableExams(validExams)
+
+        // 2. Tafuta vidato
+        const uniqueForms = Array.from(new Set(allData.map((d: any) => d.form).filter(Boolean))).sort()
+        setAvailableForms(uniqueForms)
+      }
+    }
+    loadAvailableData()
+  }, [])
+
   const loadStudents = async () => {
     if (!form) return
     setLoading(true); setError(''); setSelected(null)
+    
     const { data, error } = await supabase.from('results_school')
       .select('id,student_number,student_name,form,year,sex,points,division,subjects')
       .eq('form', form).limit(10000)
+      
     if (error) { setError(error.message); setStudents([]); setLoading(false); return }
     
     const all = (data || []) as any[]
@@ -79,6 +114,7 @@ export default function ReportGenerator() {
       const key = clean(s.student_number).toUpperCase()
       if (key && !unique.has(key)) unique.set(key, s)
     })
+    
     setStudents(Array.from(unique.values()).sort((a,b) => a.student_name.localeCompare(b.student_name)))
     const ys = Array.from(new Set(all.map(s => clean(s.year)).filter(Boolean))).sort((a,b) => b.localeCompare(a))
     setYears(ys)
@@ -88,30 +124,38 @@ export default function ReportGenerator() {
 
   const report = async (student: Student) => {
     setLoading(true); setError('')
+    
+    // Tambua table na aina ya mtihani kwenye database
     const isFull = exam === 'Terminal' || exam === 'Annual'
     const table = isFull ? (exam === 'Terminal' ? 'terminal_results' : 'annual_results') : 'results_school'
-    const dbExamType = exam === 'Midterm' ? 'March' : exam === 'Midannual' ? 'October' : exam
+    const dbExamType = exam === 'Midterm' ? 'March' : exam === 'Terminal' ? 'June' : exam === 'Midannual' ? 'October' : 'December'
     
-    const [result, savedInfo, fallback, rankings, overallRankData] = await Promise.all([
-      supabase.from(table).select('*').eq('form', form).eq('year', year).eq('student_number', student.student_number).maybeSingle(),
-      supabase.from('report_info').select('*').eq('form', form).eq('exam_type', exam).eq('year', year).limit(1).maybeSingle(),
-      supabase.from('results_school').select('*').eq('form', form).eq('year', year).eq('student_number', student.student_number).order('created_at', { ascending: false }).limit(1).maybeSingle(),
+    const [result, savedInfo, rankings, overallRankData] = await Promise.all([
+      // Chukua matokeo ya mwanafunzi kwenye table husika
+      supabase.from(table).select('*').eq('form', form).eq('year', year).eq('student_number', student.student_number).limit(1),
+      // Chukua report_info (limit 1 ili kuepuka kosa la multiple rows)
+      supabase.from('report_info').select('*').eq('form', form).eq('exam_type', dbExamType).eq('year', year).limit(1),
+      // Chukua nafasi za masomo
       supabase.rpc('get_subject_rankings', { p_form: form, p_year: year, p_exam_type: dbExamType, p_table_name: table }),
+      // Chukua nafasi ya jumla
       supabase.rpc('get_student_overall_rank', { p_form: form, p_year: year, p_exam_type: dbExamType, p_table_name: table })
     ])
     
     if (result.error) setError(result.error.message)
     else {
-      let baseData: any = result.data || fallback.data || student
-      if (!isFull && result.data) {
-        const rawSubjects = result.data.subjects || {}
+      let baseData: any = result.data && result.data.length > 0 ? result.data[0] : student
+      
+      // Rekebisha muundo wa subjects kwa Midterm/Midannual (ambayo iko kwenye results_school)
+      if (!isFull && result.data && result.data.length > 0) {
+        const rawSubjects = result.data[0].subjects || {}
         const formattedSubjects: Record<string, any> = {}
         for (const key in rawSubjects) {
           formattedSubjects[key] = { [dbExamType.toLowerCase()]: rawSubjects[key] }
         }
-        baseData = { ...result.data, subjects: formattedSubjects }
+        baseData = { ...result.data[0], subjects: formattedSubjects }
       }
       
+      // Tengeneza data ya nafasi za masomo
       const rankData: Record<string, any> = {}
       if (rankings.data) {
         (rankings.data as any[]).forEach((r) => {
@@ -121,10 +165,10 @@ export default function ReportGenerator() {
         })
       }
       
+      // Chukua nafasi ya jumla
       let overallRank = "";
       let totalStudents = "";
-      
-      if (overallRankData && overallRankData.data) {
+      if (overallRankData.data) {
         const myRank = (overallRankData.data as any[]).find((r: any) => r.student_number === student.student_number);
         if (myRank) {
           overallRank = myRank.overall_rank;
@@ -136,15 +180,16 @@ export default function ReportGenerator() {
         ...baseData, 
         exam_type: exam, 
         year, 
-        points: result.data ? baseData.points : '', 
-        division: result.data ? baseData.division : '', 
+        points: result.data && result.data.length > 0 ? baseData.points : '', 
+        division: result.data && result.data.length > 0 ? baseData.division : '', 
         gpa: baseData.gpa || '', 
         subjects: baseData.subjects || null, 
         rankings: rankData, 
         overallRank, 
         totalStudents 
       } as any)
-      const saved = savedInfo.data as Partial<ReportInfo> | null
+      
+      const saved = (savedInfo.data && savedInfo.data.length > 0) ? savedInfo.data[0] as Partial<ReportInfo> : null
       setInfo({ ...emptyInfo, ...(saved || {}) })
       setInfoSaved(!!saved)
       setEditingInfo(!saved)
@@ -154,8 +199,13 @@ export default function ReportGenerator() {
 
   const saveInfo = async () => {
     setLoading(true); setError('')
-    const payload = { form, exam_type: exam, year, ...info, updated_at: new Date().toISOString() }
-    const { error } = await supabase.from('report_info').upsert(payload, { onConflict: 'form,exam_type,year' })
+    const dbExamType = exam === 'Midterm' ? 'March' : exam === 'Terminal' ? 'June' : exam === 'Midannual' ? 'October' : 'December'
+    const payload = { form, exam_type: dbExamType, year, ...info, updated_at: new Date().toISOString() }
+    
+    // Futa za zamani kwanza ili kuepuka multiple rows, kisha ingiza mpya
+    await supabase.from('report_info').delete().eq('form', form).eq('exam_type', dbExamType).eq('year', year)
+    const { error } = await supabase.from('report_info').insert([payload])
+    
     if (error) setError(error.message)
     else { setInfoSaved(true); setEditingInfo(false) }
     setLoading(false)
@@ -166,26 +216,23 @@ export default function ReportGenerator() {
     const isFull = selected.exam_type === "Terminal" || selected.exam_type === "Annual";
     
     return Object.entries(selected.subjects).map(([name, value]: [string, any]) => {
-      const isTerminal = selected.exam_type === "Terminal";
-      const isAnnual = selected.exam_type === "Annual";
+      let march: number | null = null;
+      let june: number | null = null;
       
-      // Tunatumia ternary moja kwa moja ili kuepuka 'let' na 'reassign'
-      const march = isFull 
-        ? (isTerminal 
-            ? (value.march !== undefined && value.march !== null ? Number(value.march) : 0)
-            : (isAnnual 
-                ? (value.october !== undefined && value.october !== null ? Number(value.october) : 0)
-                : 0))
-        : Number(value);
-        
-      const june = isFull 
-        ? (isTerminal 
-            ? (value.june !== undefined && value.june !== null ? Number(value.june) : 0)
-            : (isAnnual 
-                ? (value.december !== undefined && value.december !== null ? Number(value.december) : 0)
-                : 0))
-        : 0;
+      if (isFull) {
+        if (selected.exam_type === "Terminal") {
+          march = value.march !== undefined && value.march !== null ? Number(value.march) : 0;
+          june = value.june !== undefined && value.june !== null ? Number(value.june) : 0;
+        } else {
+          march = value.october !== undefined && value.october !== null ? Number(value.october) : 0;
+          june = value.december !== undefined && value.december !== null ? Number(value.december) : 0;
+        }
+      } else {
+        march = Number(value);
+        june = 0;
+      }
       
+      // Wastani: (Manojeo + Minjua) / 2 (kama mmoja haupo, unachukuliwa kama 0)
       const wastani = isFull ? (march + june) / 2 : march;
       
       const finalMark = wastani !== null ? wastani : 0;
@@ -240,13 +287,13 @@ export default function ReportGenerator() {
             <label className="text-sm font-semibold text-slate-700">Aina ya ripoti
               <select value={exam} onChange={e => { setExam(e.target.value); setStudents([]); setForm('') }} className="mt-1 w-full rounded-xl border border-slate-200 bg-white p-3">
                 <option value="">Chagua aina ya ripoti</option>
-                {(availableExams.length > 0 ? availableExams : EXAMS).map(x => <option key={x} value={x}>{x}</option>)}
+                {availableExams.map(x => <option key={x} value={x}>{x}</option>)}
               </select>
             </label>
             <label className="text-sm font-semibold text-slate-700">Kidato
               <select value={form} onChange={e => { setForm(e.target.value); setStudents([]) }} disabled={!exam} className="mt-1 w-full rounded-xl border border-slate-200 bg-white p-3 disabled:opacity-50">
                 <option value="">Chagua kidato</option>
-                {FORMS.map(x => <option key={x} value={x}>{x}</option>)}
+                {availableForms.map(x => <option key={x} value={x}>{x}</option>)}
               </select>
             </label>
             <label className="text-sm font-semibold text-slate-700">Mwaka
@@ -297,7 +344,10 @@ export default function ReportGenerator() {
                 {field('Jina la shule','school_name')}{field('Halmashauri / Wilaya','council_name')}{field('Tarehe ya ripoti','report_date','Mfano: Jumapili, Mei 31, 2026')}
                 {field('Jina la mwalimu wa darasa','class_teacher_name')}{field('Maoni ya mwalimu wa darasa','class_teacher_comment')}
                 {field('Jina la mkuu wa shule','headteacher_name')}{field('Maoni ya mkuu wa shule','headteacher_comment')}
-                {field('Shule imefungwa tarehe','school_closed_date','Mfano: Jumanne, Juni 30, 2026')}{field('Shule itafunguliwa tarehe','school_open_date','Mfano: Jumatatu, Julai 15, 2026')}{field('Atakaporudi aje na','return_items','Mfano: I - Vitabu, II - Sare')}
+                {field('Shule imefungwa tarehe','school_closed_date','Mfano: Jumanne, Juni 30, 2026')}{field('Shule itafunguliwa tarehe','school_open_date','Mfano: Jumatatu, Julai 15, 2026')}
+                <label className="block text-xs font-semibold text-slate-700">Atakaporudi aje na
+                  <textarea value={info.return_items} onChange={e => setInfo(prev => ({ ...prev, return_items: e.target.value }))} placeholder="Mfano: I - Vitabu, II - Sare" className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2.5 text-sm font-normal min-h-[80px]" />
+                </label>
                 <div className="flex flex-wrap items-end gap-2 sm:col-span-2 lg:col-span-3">
                   <button onClick={() => void saveInfo()} disabled={loading} className="rounded-lg bg-emerald-700 px-5 py-2.5 text-sm font-bold text-white disabled:opacity-50">{loading ? 'Inahifadhi...' : 'Hifadhi taarifa za ripoti'}</button>
                   {infoSaved && <button onClick={() => setEditingInfo(false)} className="rounded-lg border px-4 py-2.5 text-sm font-semibold">Ghairi mabadiliko</button>}
@@ -358,9 +408,9 @@ export default function ReportGenerator() {
                   <tr key={s.name}>
                     <td className="border border-blue-950 px-1 py-1 text-center font-bold">{i + 1}</td>
                     <td className="border border-blue-950 px-1 py-1 font-bold uppercase">{s.name}</td>
-                    <td className="border border-blue-950 px-1 py-1 text-center">{s.march !== null ? s.march : ''}</td>
-                    <td className="border border-blue-950 px-1 py-1 text-center">{s.june !== null ? s.june : ''}</td>
-                    <td className="border border-blue-950 px-1 py-1 text-center font-bold">{s.wastani !== "-" ? s.wastani : ''}</td>
+                    <td className="border border-blue-950 px-1 py-1 text-center">{s.march}</td>
+                    <td className="border border-blue-950 px-1 py-1 text-center">{s.june}</td>
+                    <td className="border border-blue-950 px-1 py-1 text-center font-bold">{s.wastani}</td>
                     <td className="border border-blue-950 px-1 py-1 text-center">{s.katika}</td>
                     <td className="border border-blue-950 px-1 py-1 text-center">{s.katiYa}</td>
                     <td className="border border-blue-950 px-1 py-1 text-center font-bold">{s.grade}</td>
