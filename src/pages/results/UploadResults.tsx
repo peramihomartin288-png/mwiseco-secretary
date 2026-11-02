@@ -67,60 +67,63 @@ export default function UploadResults() {
     setIsReading(true)
     try {
       const rows = await readExcelRows(selected)
-      
-      // Safu wima za masomo kwenye Excel yako
-      const SUBJECTS_MAP: Record<string, string> = {
-        'BUSSINES ST': 'BUSSINESS',
-        'HISTORY': 'HISTORY',
-        'GEOGRAPHY': 'GEOGRAPHY',
-        'KISWAHILI': 'KISWAHILI',
-        'ENGLISH': 'ENGLISH',
-        'EDK': 'EDK',
-        'PHYSICS': 'PHYSICS',
-        'CHEMISTRY': 'CHEMISTRY',
-        'BIOLOGY': 'BIOLOGY',
-        'BASIC MATHEMATICS': 'BASIC MATH'
-      }
-
       const grouped = new Map<string, StudentRow>()
-
+      const normalize = (value: string) => value.trim().toLowerCase().replace(/[._]/g, '').replace(/\\s+/g, ' ')
+      const subjectAliases: Record<string, string> = {
+        'h tanzania': 'HISTORY OF TANZANIA',
+        'bussines st': 'BUSINESS STUDIES',
+        'bussiness': 'BUSINESS STUDIES',
+        'history': 'HISTORY',
+        'geography': 'GEOGRAPHY',
+        'kiswahili': 'KISWAHILI',
+        'english': 'ENGLISH',
+        'edk': 'EDK',
+        'physics': 'PHYSICS',
+        'chemistry': 'CHEMISTRY',
+        'biology': 'BIOLOGY',
+        'basic mathematics': 'BASIC MATHEMATICS',
+        'basic math': 'BASIC MATHEMATICS'
+      }
+      const first = rows[0] || {}
+      const smartFormat = Object.keys(first).some(key => key.startsWith('student name')) &&
+        Object.keys(first).some(key => key.startsWith('student no'))
+      const find = (row: Record<string, string>, names: string[]) => {
+        for (const name of names) {
+          const key = Object.keys(row).find(k => k === name || k.startsWith(name + '__'))
+          if (key && clean(row[key])) return clean(row[key])
+        }
+        return ''
+      }
       rows.forEach((row, index) => {
-        const number = clean(row['STUDENT NO.'])
-        const name = clean(row['STUDENT NAME'])
-        const sex = upper(row['SEX'])
-        const division = upper(row['DIVISION'] || '0') 
-        const points = clean(row['POINTS'] || '0')
-        
-        if (!number) throw new Error(`Mstari ${index + 2}: namba ya mwanafunzi haipo.`)
-        if (!['M', 'F'].includes(sex)) throw new Error(`Mstari ${index + 2}: jinsia iwe M au F.`)
-
+        const name = find(row, ['student name'])
+        if (!name) return // ruka mistari ya vichwa, muhtasari na miguu ya ripoti
+        const rawNumber = find(row, ['student no', 'student number', 'exam number'])
+        // Namba za mfululizo 1,2,3... si namba rasmi za usajili.
+        const number = rawNumber && !/^\\d+$/.test(rawNumber) ? rawNumber : ''
+        const sex = upper(find(row, ['sex', 'gender']))
+        if (!['M', 'F'].includes(sex)) throw new Error(`Mstari wa data ${index + 1}: jinsia ya ${name} haijatambulika (M/F).`)
+        const division = upper(find(row, ['division'])) || '0'
+        const points = find(row, ['points']) || '0'
         const subjects: Record<string, string> = {}
-        
-        Object.entries(SUBJECTS_MAP).forEach(([excelCol, dbSubject]) => {
-          const marks = clean(row[excelCol])
-          if (marks !== '') {
-            let grade = 'F'
-            const m = Number(marks)
-            if (m >= 75) grade = 'A'
-            else if (m >= 65) grade = 'B'
-            else if (m >= 45) grade = 'C'
-            else if (m >= 30) grade = 'D'
-            
-            subjects[dbSubject] = `${grade} | ${marks}`
-          }
-        })
-
-        grouped.set(number.toUpperCase(), {
-          key: number.toUpperCase(),
-          student_number: number,
-          student_name: name,
-          sex,
-          points,
-          division,
-          subjects
-        })
+        if (smartFormat) {
+          Object.entries(subjectAliases).forEach(([header, dbSubject]) => {
+            const marks = find(row, [header])
+            const grade = find(row, [header + '__2'])
+            if (marks !== '' && Number.isFinite(Number(marks))) {
+              const actualGrade = /^[A-F]$/.test(grade.toUpperCase()) ? grade.toUpperCase() : 'F'
+              subjects[dbSubject] = `${actualGrade} | ${marks}`
+            }
+          })
+        } else {
+          const subject = find(row, ['subject'])
+          const grade = find(row, ['grade'])
+          const marks = find(row, ['marks'])
+          if (subject && grade) subjects[subject.toUpperCase()] = marks ? `${grade.toUpperCase()} | ${marks}` : grade.toUpperCase()
+        }
+        if (!Object.keys(subjects).length) return
+        const key = number ? number.toUpperCase() : `NAME-${name.toUpperCase()}-${index}`
+        grouped.set(key, { key, student_number: number, student_name: name, sex, points, division, subjects })
       })
-
       const parsed = Array.from(grouped.values())
       
       if (!parsed.length) throw new Error('Hakuna matokeo yaliyopatikana kwenye Excel.')
@@ -162,7 +165,7 @@ export default function UploadResults() {
         exam_number: student.student_number, exam_type: storedExamType, year, school_number: schoolNumber,
         sex: student.sex, points: student.points, division: student.division, subjects: student.subjects
       }) : ({
-        student_number: student.student_number, student_name: student.student_name, exam_type: storedExamType,
+        student_number: student.student_number || null, student_name: student.student_name, exam_type: storedExamType,
         form, year, sex: student.sex, points: student.points, division: student.division, subjects: student.subjects
       }))
       const { error: insertError } = await supabase.from(table).insert(rows)
@@ -277,7 +280,7 @@ export default function UploadResults() {
           {step === 4 && <>
             <h2 className="text-lg font-bold text-slate-800">Hatua 4: Kagua matokeo kabla ya kuhifadhi</h2>
             <div className="mt-3 rounded-xl bg-slate-50 p-4 text-sm text-slate-700">
-              <p><b>Aina:</b> {category}</p><p><b>Mtihani:</b> {titleExam}</p>{category === 'SHULE' ? <p><b>Kidato:</b> {form}</p> : <p><b>Kituo:</b> {schoolNumber}</p>}<p><b>Mwaka:</b> {year}</p><p><b>Faili:</b> {file?.name}</p><p><b>Wanafunzi:</b> {students.length}</p><p><b>Masomo yote:</b> {students.reduce((n, s) => n + Object.keys(s.subjects).length, 0)}</p>
+              <p><b>Aina:</b> {category}</p><p><b>Mtihani:</b> {titleExam}</p>{category === 'SHULE' ? <p><b>Kidato:</b> {form}</p> : <p><b>Kituo:</b> {schoolNumber}</p>}<p><b>Mwaka:</b> {year}</p><p><b>Faili:</b> {file?.name}</p><p><b>Wanafunzi:</b> {students.length}</p><p><b>Wasio na namba rasmi:</b> {students.filter(s => !s.student_number).length}</p><p><b>Masomo yote:</b> {students.reduce((n, s) => n + Object.keys(s.subjects).length, 0)}</p>
             </div>
             <div className="mt-4 max-h-72 overflow-auto rounded-xl border border-slate-200">
               <table className="w-full text-left text-xs"><thead className="sticky top-0 bg-slate-100"><tr><th className="p-3">#</th><th className="p-3">Namba / Jina</th><th className="p-3">Division</th><th className="p-3">Masomo</th></tr></thead><tbody>{students.slice(0, 100).map((student, i) => <tr key={student.key} className="border-t border-slate-100"><td className="p-3">{i + 1}</td><td className="p-3">{student.student_number}<br />{student.student_name}</td><td className="p-3">{student.division}</td><td className="p-3">{Object.keys(student.subjects).length}</td></tr>)}</tbody></table>
