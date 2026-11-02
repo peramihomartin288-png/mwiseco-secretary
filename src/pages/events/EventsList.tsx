@@ -3,7 +3,6 @@ import { useState, useEffect, useRef } from 'react'
 import { supabase } from '../../lib/supabase'
 import AppLayout from '../../components/layout/AppLayout'
 
-};
 
 export default function EventsList() {
   const [events, setEvents] = useState<any[]>([])
