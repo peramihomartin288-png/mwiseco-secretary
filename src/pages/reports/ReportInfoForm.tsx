@@ -62,8 +62,8 @@ function SignatureModal({
       }
       const originalCanvas = sigRef.current.getCanvas()
       const resized = document.createElement("canvas")
-      const scale = 400 / originalCanvas.width
-      resized.width = 400
+      const scale = 1200 / originalCanvas.width
+      resized.width = 1200
       resized.height = originalCanvas.height * scale
       
       const ctx = resized.getContext("2d")
@@ -72,7 +72,7 @@ function SignatureModal({
         ctx.fillRect(0, 0, resized.width, resized.height)
         ctx.drawImage(originalCanvas, 0, 0, resized.width, resized.height)
       }
-      const dataUrl = resized.toDataURL("image/jpeg", 0.7)
+      const dataUrl = resized.toDataURL("image/png")
       onSave(dataUrl)
     } catch (err: any) {
       alert("Kosa: " + (err.message || err.toString()))
@@ -120,7 +120,7 @@ export default function ReportInfoForm({ exam, form, year, onSaved }: { exam: st
       else if (data && data.length > 0) {
         const saved = data[0]
         setInfo({ ...defaultInfo, ...saved })
-        setHiddenFields(ALL_FIELDS.filter(f => !saved[f.key]).map(f => f.key))
+        setHiddenFields([])
       } else {
         setInfo(defaultInfo); setHiddenFields([])
       }
@@ -179,7 +179,7 @@ export default function ReportInfoForm({ exam, form, year, onSaved }: { exam: st
               <label className="block text-xs font-semibold text-slate-700 mb-1">{f.label}</label>
               <div className="flex gap-1">
                 <input value={info[f.key]} onChange={e => setInfo(prev => ({ ...prev, [f.key]: e.target.value }))} placeholder={f.placeholder} className="w-full rounded-lg border border-slate-300 bg-white p-2 text-sm focus:border-indigo-500 focus:outline-none" />
-                <button onClick={() => setHiddenFields(prev => [...prev, f.key])} className="shrink-0 flex items-center justify-center w-8 h-9 rounded-lg bg-red-50 text-red-500 hover:bg-red-100"><svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg></button>
+                <button onClick={() => { setHiddenFields(prev => [...prev, f.key]); setInfo(prev => ({ ...prev, [f.key]: '' })) }} className="shrink-0 flex items-center justify-center w-8 h-9 rounded-lg bg-red-50 text-red-500 hover:bg-red-100"><svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg></button>
               </div>
             </div>
           )
@@ -192,7 +192,7 @@ export default function ReportInfoForm({ exam, form, year, onSaved }: { exam: st
           <div className="border rounded-lg p-3 bg-slate-50">
             <div className="flex justify-between items-center mb-2">
               <p className="text-xs font-semibold text-slate-700">Sahihi ya Mwalimu wa Darasa</p>
-              <button onClick={() => setHiddenFields(prev => [...prev, 'class_teacher_signature'])} className="text-xs text-red-500 hover:underline">Ondoa</button>
+              <button onClick={() => { setHiddenFields(prev => [...prev, 'class_teacher_signature']); setInfo(prev => ({ ...prev, class_teacher_signature: '' })) }} className="text-xs text-red-500 hover:underline">Ondoa</button>
             </div>
             {!hiddenFields.includes('class_teacher_signature') && (
               info.class_teacher_signature ? (
@@ -215,7 +215,7 @@ export default function ReportInfoForm({ exam, form, year, onSaved }: { exam: st
           <div className="border rounded-lg p-3 bg-slate-50">
             <div className="flex justify-between items-center mb-2">
               <p className="text-xs font-semibold text-slate-700">Sahihi ya Mkuu wa Shule</p>
-              <button onClick={() => setHiddenFields(prev => [...prev, 'headteacher_signature'])} className="text-xs text-red-500 hover:underline">Ondoa</button>
+              <button onClick={() => { setHiddenFields(prev => [...prev, 'headteacher_signature']); setInfo(prev => ({ ...prev, headteacher_signature: '' })) }} className="text-xs text-red-500 hover:underline">Ondoa</button>
             </div>
             {!hiddenFields.includes('headteacher_signature') && (
               info.headteacher_signature ? (
