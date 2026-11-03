@@ -166,28 +166,41 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
   if (loading) return <div className="p-8 text-center print:hidden">Inatafuta taarifa za ripoti...</div>
 
   return (
-    <div className="bg-slate-100 min-h-screen text-black p-2 sm:p-4 print:p-0 print:m-0 print:bg-white font-serif flex justify-center">
+    <div className="report-print-root bg-slate-100 min-h-screen text-black p-2 sm:p-4 print:p-0 print:m-0 print:bg-white font-serif flex justify-center">
       
       <style>{`
         @media print {
-          @page { size: A4 portrait; margin: 5mm; }
-          body { background: white !important; margin: 0 !important; padding: 0 !important; }
+          @page { size: A4 portrait; margin: 0; }
+          html, body, #root { width: 210mm !important; min-width: 0 !important; height: auto !important; margin: 0 !important; padding: 0 !important; background: #fff !important; }
+          body { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
           nav, header, aside, footer, button, .print\\:hidden { display: none !important; }
-          html, body { width: 100% !important; height: auto !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-          .report-container { box-sizing: border-box !important; width: 200mm !important; max-width: 200mm !important; padding: 2mm !important; font-size: 8px !important; overflow: visible !important; }
-          .report-container table { font-size: 7.5px !important; }
-          .report-container td, .report-container th { padding: 1px 2px !important; line-height: 1.1 !important; }
-          .report-container p { line-height: 1.12 !important; margin-top: 1px !important; margin-bottom: 1px !important; }
+          .report-print-root { display: block !important; width: 210mm !important; min-height: 0 !important; height: auto !important; margin: 0 !important; padding: 0 !important; background: #fff !important; }
+          .report-container {
+            box-sizing: border-box !important;
+            width: 168mm !important;
+            max-width: none !important;
+            min-height: 297mm !important;
+            height: 297mm !important;
+            margin: 0 !important;
+            padding: 7mm 8mm !important;
+            border: 0 !important;
+            box-shadow: none !important;
+            overflow: hidden !important;
+            zoom: 1.25;
+            page-break-before: avoid !important;
+            page-break-after: avoid !important;
+            page-break-inside: avoid !important;
+            break-before: avoid-page !important;
+            break-after: avoid-page !important;
+            break-inside: avoid-page !important;
+          }
+          .report-container table { font-size: 8.5px !important; }
+          .report-container td, .report-container th { padding: 1.2px 2px !important; line-height: 1.12 !important; }
+          .report-container p { line-height: 1.14 !important; margin-top: 1px !important; margin-bottom: 1px !important; }
           .report-container .mt-3 { margin-top: 5px !important; }
           .report-container .mb-3 { margin-bottom: 4px !important; }
-          .report-container img { max-height: 24px !important; width: auto !important; }
-          .report-container table, .report-container tr, .report-container .text-center { break-inside: avoid !important; page-break-inside: avoid !important; }
-          .report-container {
-            margin: 0 !important; padding: 0 !important;
-            border: none !important; box-shadow: none !important;
-            max-width: 100% !important; width: 100% !important;
-            page-break-after: avoid; page-break-inside: avoid;
-          }
+          .report-container img { max-height: 27px !important; width: auto !important; }
+          .report-container table, .report-container tr { break-inside: avoid !important; page-break-inside: avoid !important; }
         }
         .report-container h2, .report-container h3, .report-container h4 { color: black !important; }
       `}</style>
