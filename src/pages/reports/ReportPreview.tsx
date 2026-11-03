@@ -230,13 +230,16 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
         .report-container .signature-image {
           display: block !important;
           box-sizing: border-box !important;
-          width: 34mm !important;
-          min-width: 34mm !important;
-          max-width: 34mm !important;
-          height: 10mm !important;
-          min-height: 10mm !important;
-          max-height: 10mm !important;
-          object-fit: contain !important;
+          width: 38mm !important;
+          min-width: 38mm !important;
+          max-width: 38mm !important;
+          height: 14mm !important;
+          min-height: 14mm !important;
+          max-height: 14mm !important;
+          /* Legacy signatures were saved from a full-screen pad. Crop the
+             empty canvas instead of shrinking the ink to a tiny mark. */
+          object-fit: cover !important;
+          object-position: center center !important;
           margin: 1mm auto 0 !important;
         }
         .report-container h2, .report-container h3, .report-container h4 { color: black !important; }
