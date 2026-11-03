@@ -75,7 +75,11 @@ export default function ReportListPage() {
           }
         })
 
-        setStudents(combinedStudents.sort((a, b) => String(a.student_number || '').localeCompare(String(b.student_number || ''), undefined, { numeric: true, sensitivity: 'base' })))
+        setStudents(combinedStudents.sort((a, b) => {
+          const numberA = Number(String(a.student_number || '').match(/(\d+)\s*$/)?.[1] || Number.MAX_SAFE_INTEGER)
+          const numberB = Number(String(b.student_number || '').match(/(\d+)\s*$/)?.[1] || Number.MAX_SAFE_INTEGER)
+          return numberA - numberB || String(a.student_number || '').localeCompare(String(b.student_number || ''))
+        }))
       }
       setLoading(false)
     }
