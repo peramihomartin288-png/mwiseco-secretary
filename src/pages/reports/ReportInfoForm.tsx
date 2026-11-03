@@ -61,9 +61,48 @@ function SignatureModal({
         return
       }
 
-      // Crop away the unused canvas area so the saved signature contains
-      // only the actual ink, not the full-screen drawing surface.
-      const trimmed = sigRef.current.getTrimmedCanvas()
+      // Use the underlying canvas API only (getCanvas is supported by
+      // react-signature-canvas). Find the ink bounds from pixel alpha so this
+      // works across package versions without getTrimmedCanvas().
+      const source = sigRef.current.getCanvas()
+      const sourceCtx = source.getContext("2d", { willReadFrequently: true })
+      if (!sourceCtx) throw new Error("Imeshindikana kusoma sahihi")
+
+      const image = sourceCtx.getImageData(0, 0, source.width, source.height)
+      const pixels = image.data
+      let minX = source.width
+      let minY = source.height
+      let maxX = -1
+      let maxY = -1
+
+      for (let y = 0; y < source.height; y++) {
+        for (let x = 0; x < source.width; x++) {
+          const index = (y * source.width + x) * 4
+          // Count visible, non-white strokes; ignore transparent/background pixels.
+          const alpha = pixels[index + 3]
+          const isInk = alpha > 24 && (pixels[index] < 245 || pixels[index + 1] < 245 || pixels[index + 2] < 245)
+          if (isInk) {
+            if (x < minX) minX = x
+            if (y < minY) minY = y
+            if (x > maxX) maxX = x
+            if (y > maxY) maxY = y
+          }
+        }
+      }
+
+      if (maxX < minX || maxY < minY) {
+        alert("Sahihi haijaonekana. Tafadhali chora tena.")
+        return
+      }
+
+      const padding = 24
+      minX = Math.max(0, minX - padding)
+      minY = Math.max(0, minY - padding)
+      maxX = Math.min(source.width - 1, maxX + padding)
+      maxY = Math.min(source.height - 1, maxY + padding)
+      const cropWidth = maxX - minX + 1
+      const cropHeight = maxY - minY + 1
+
       const output = document.createElement("canvas")
       output.width = 900
       output.height = 280
@@ -72,13 +111,12 @@ function SignatureModal({
 
       ctx.fillStyle = "#ffffff"
       ctx.fillRect(0, 0, output.width, output.height)
-      const padding = 28
-      const maxWidth = output.width - padding * 2
-      const maxHeight = output.height - padding * 2
-      const scale = Math.min(maxWidth / trimmed.width, maxHeight / trimmed.height)
-      const drawWidth = trimmed.width * scale
-      const drawHeight = trimmed.height * scale
-      ctx.drawImage(trimmed, (output.width - drawWidth) / 2, (output.height - drawHeight) / 2, drawWidth, drawHeight)
+      const inset = 24
+      const scale = Math.min((output.width - inset * 2) / cropWidth, (output.height - inset * 2) / cropHeight)
+      const drawWidth = cropWidth * scale
+      const drawHeight = cropHeight * scale
+      ctx.drawImage(source, minX, minY, cropWidth, cropHeight,
+        (output.width - drawWidth) / 2, (output.height - drawHeight) / 2, drawWidth, drawHeight)
 
       onSave(output.toDataURL("image/png"))
     } catch (err: any) {
