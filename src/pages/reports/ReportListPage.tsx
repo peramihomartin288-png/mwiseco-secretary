@@ -50,38 +50,28 @@ export default function ReportListPage() {
           if (examTypes.length === 1) {
             combinedStudents.push({ ...first })
           } else {
-            const combinedSubjects: Record<string, any> = {}
-            records.forEach(rec => {
-              if (rec.subjects) {
-                Object.entries(rec.subjects).forEach(([subj, val]: [string, any]) => {
-                  const strVal = String(val)
-                  let mark = strVal.includes('|') ? Number(strVal.split('|')[1].trim()) : Number(strVal) || 0
-                  if (!combinedSubjects[subj]) combinedSubjects[subj] = []
-                  combinedSubjects[subj].push(mark)
-                })
-              }
+            const combinedSubjects: Record<string, { m1: number; m2: number; hasM1: boolean; hasM2: boolean; wastani: number; grade: string }> = {}
+            records.forEach((rec: any) => {
+              Object.entries(rec.subjects || {}).forEach(([subj, val]: [string, any]) => {
+                const raw = String(val ?? '')
+                const mark = typeof val === 'number' ? val : (Number(raw.includes('|') ? raw.split('|').pop()?.trim() : raw) || 0)
+                if (!combinedSubjects[subj]) combinedSubjects[subj] = { m1: 0, m2: 0, hasM1: false, hasM2: false, wastani: 0, grade: 'F' }
+                if (rec.exam_type === examTypes[0]) { combinedSubjects[subj].m1 = mark; combinedSubjects[subj].hasM1 = true }
+                if (rec.exam_type === examTypes[1]) { combinedSubjects[subj].m2 = mark; combinedSubjects[subj].hasM2 = true }
+              })
             })
-
-            const finalSubjects: Record<string, string> = {}
-            let totalMarks = 0; let subjCount = 0;
-            Object.entries(combinedSubjects).forEach(([subj, marks]: [string, number[]]) => {
-              const avg = marks.reduce((a,b) => a + b, 0) / marks.length
-              let grade = "F"
-              if (avg >= 75) grade = "A"; else if (avg >= 65) grade = "B"; else if (avg >= 45) grade = "C"; else if (avg >= 30) grade = "D";
-              finalSubjects[subj] = `${grade} | ${avg.toFixed(0)}`
-              totalMarks += avg; subjCount++
+            const finalSubjects: Record<string, any> = {}
+            Object.entries(combinedSubjects).forEach(([subj, item]) => {
+              const available = [item.hasM1 ? item.m1 : null, item.hasM2 ? item.m2 : null].filter((v): v is number => v !== null)
+              const avg = available.length ? available.reduce((sum, mark) => sum + mark, 0) / available.length : 0
+              const grade = avg >= 75 ? 'A' : avg >= 65 ? 'B' : avg >= 45 ? 'C' : avg >= 30 ? 'D' : 'F'
+              finalSubjects[subj] = { ...item, wastani: avg, grade }
             })
-
-            const pointsArr = Object.values(finalSubjects).map(v => {
-              const g = v.split('|')[0].trim();
-              return { A:1, B:2, C:3, D:4, F:5 }[g] || 5;
-            }).sort((a,b) => a-b)
-            
-            const best7 = pointsArr.slice(0,7)
-            const points = best7.reduce((a,b)=>a+b,0)
+            const gradePoints = Object.values(finalSubjects).map((item: any) => ({ A: 1, B: 2, C: 3, D: 4, F: 5 }[item.grade] || 5)).sort((a, b) => a - b)
+            const best7 = gradePoints.slice(0, 7)
+            const points = best7.reduce((sum, value) => sum + value, 0)
             const division = points <= 17 ? 'I' : points <= 21 ? 'II' : points <= 25 ? 'III' : points <= 33 ? 'IV' : '0'
-
-            combinedStudents.push({ ...first, subjects: finalSubjects, points: String(points), division, gpa: subjCount ? totalMarks / subjCount : 0 })
+            combinedStudents.push({ ...first, subjects: finalSubjects, points: String(points), division, gpa: best7.length ? points / best7.length : 0 })
           }
         })
 
