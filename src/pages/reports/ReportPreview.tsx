@@ -212,9 +212,32 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
           .report-container .mt-3 { margin-top: 8px !important; }
           .report-container .mb-3 { margin-bottom: 7px !important; }
           .report-container img { max-height: 32px !important; width: auto !important; }
-          .report-container .signature-block { width: 38mm !important; min-height: 0 !important; height: auto !important; }
-          .report-container .signature-image { display: block !important; width: 36mm !important; height: 11mm !important; max-width: 36mm !important; max-height: 11mm !important; object-fit: contain !important; margin: 1mm auto 0 !important; }
           .report-container table, .report-container tr { break-inside: avoid !important; page-break-inside: avoid !important; }
+        }
+        /* Fixed signature column and image size on screen AND in print.
+           Prevents the image's original dimensions from squeezing the teacher-name text. */
+        .report-container .signature-block {
+          box-sizing: border-box !important;
+          flex: 0 0 38mm !important;
+          width: 38mm !important;
+          min-width: 38mm !important;
+          max-width: 38mm !important;
+          min-height: 0 !important;
+          height: auto !important;
+          overflow: hidden !important;
+          text-align: center !important;
+        }
+        .report-container .signature-image {
+          display: block !important;
+          box-sizing: border-box !important;
+          width: 34mm !important;
+          min-width: 34mm !important;
+          max-width: 34mm !important;
+          height: 10mm !important;
+          min-height: 10mm !important;
+          max-height: 10mm !important;
+          object-fit: contain !important;
+          margin: 1mm auto 0 !important;
         }
         .report-container h2, .report-container h3, .report-container h4 { color: black !important; }
       `}</style>
