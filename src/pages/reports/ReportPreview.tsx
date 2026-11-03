@@ -180,12 +180,15 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
             width: 210mm !important;
             max-width: 210mm !important;
             min-height: 297mm !important;
-            height: auto !important;
+            height: 297mm !important;
             margin: 0 !important;
-            padding: 7mm 8mm !important;
+            padding: 9mm 10mm !important;
             border: 0 !important;
             box-shadow: none !important;
             overflow: hidden !important;
+            display: flex !important;
+            flex-direction: column !important;
+            justify-content: flex-start !important;
             page-break-before: avoid !important;
             page-break-after: avoid !important;
             page-break-inside: avoid !important;
@@ -193,12 +196,14 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
             break-after: avoid-page !important;
             break-inside: avoid-page !important;
           }
-          .report-container table { font-size: 8.5px !important; }
-          .report-container td, .report-container th { padding: 1.2px 2px !important; line-height: 1.12 !important; }
-          .report-container p { line-height: 1.14 !important; margin-top: 1px !important; margin-bottom: 1px !important; }
-          .report-container .mt-3 { margin-top: 5px !important; }
-          .report-container .mb-3 { margin-bottom: 4px !important; }
-          .report-container img { max-height: 27px !important; width: auto !important; }
+          .report-container > * { flex-shrink: 0 !important; }
+          .report-container { font-size: 11px !important; }
+          .report-container table { width: 100% !important; font-size: 10.5px !important; }
+          .report-container td, .report-container th { padding: 2px 3px !important; line-height: 1.22 !important; }
+          .report-container p { font-size: 10.5px !important; line-height: 1.28 !important; margin-top: 2px !important; margin-bottom: 2px !important; }
+          .report-container .mt-3 { margin-top: 8px !important; }
+          .report-container .mb-3 { margin-bottom: 7px !important; }
+          .report-container img { max-height: 32px !important; width: auto !important; }
           .report-container table, .report-container tr { break-inside: avoid !important; page-break-inside: avoid !important; }
         }
         .report-container h2, .report-container h3, .report-container h4 { color: black !important; }
