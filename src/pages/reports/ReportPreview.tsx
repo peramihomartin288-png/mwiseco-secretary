@@ -360,7 +360,7 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
           <div className="flex justify-between items-end gap-3">
             <p className="flex-1 min-w-0">Jina la mwalimu wa Darasa: <span className="border-b border-black inline-block min-w-[42mm] font-normal">{info?.class_teacher_name || ' '}</span></p>
             <div className="signature-block shrink-0 text-center flex flex-col items-center">
-              <span className="font-bold text-[9px] leading-tight">SAHIHI YA: <span className="font-normal">{info?.class_teacher_name || 'MWALIMU WA DARASA'}</span></span>
+              <span className="font-bold text-[9px] leading-tight">SAHIHI YA MWALIMU WA DARASA</span>
               {info?.class_teacher_signature ? (
                 <img src={info.class_teacher_signature} alt="Sahihi ya mwalimu wa darasa" className="signature-image object-contain" />
               ) : (
@@ -414,7 +414,7 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
           <div className="flex justify-between items-end gap-3">
             <p className="flex-1 min-w-0">Jina la Mkuu wa Shule <span className="border-b border-black inline-block min-w-[42mm] font-normal">{info?.headteacher_name || ' '}</span></p>
             <div className="signature-block w-[48mm] shrink-0 text-center flex flex-col items-center justify-end">
-              <span className="font-bold text-[9px] leading-tight">SAHIHI YA: <span className="font-normal">{info?.headteacher_name || 'MKUU WA SHULE'}</span></span>
+              <span className="font-bold text-[9px] leading-tight">SAHIHI YA MKUU WA SHULE</span>
               {info?.headteacher_signature ? (
                 <img src={info.headteacher_signature} alt="Sahihi ya mkuu wa shule" className="signature-image object-contain" />
               ) : (
