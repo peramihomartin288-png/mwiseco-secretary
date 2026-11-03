@@ -8,6 +8,8 @@ type SubjectRow = {
   wastani: number
   grade: 'A' | 'B' | 'C' | 'D' | 'F'
   points: number
+  hasMark1?: boolean
+  hasMark2?: boolean
 }
 
 const GRADE_POINTS: Record<string, number> = { A: 1, B: 2, C: 3, D: 4, F: 5 }
@@ -144,7 +146,7 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
       }
 
       const grade = getGrade(wastani)
-      rows.push({ name, mark1, mark2, wastani, grade, points: GRADE_POINTS[grade] })
+      rows.push({ name, mark1, mark2, wastani, grade, points: GRADE_POINTS[grade], hasMark1: typeof val?.hasM1 === 'boolean' ? val.hasM1 : true, hasMark2: typeof val?.hasM2 === 'boolean' ? val.hasM2 : true })
     })
 
     return rows.sort((a, b) => a.name.localeCompare(b.name))
@@ -244,7 +246,7 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
                 {isTwoColumns ? (
                   <>
                     <th className="border border-black p-0.5 text-center w-[10%]">MANOJEEO</th>
-                    <th className="border border-black p-0.5 text-center w-[10%]">TERMINAL</th>
+                    <th className="border border-black p-0.5 text-center w-[10%]">{exam === 'Annual' ? 'ANNUAL' : 'TERMINAL'}</th>
                     <th className="border border-black p-0.5 text-center w-[10%]">WASTANI</th>
                   </>
                 ) : (
@@ -262,8 +264,8 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
                   <td className="border border-black p-0.5 font-bold uppercase pl-1 break-words">{s.name}</td>
                   {isTwoColumns ? (
                     <>
-                      <td className="border border-black p-0.5 text-center">{s.mark1 || '-'}</td>
-                      <td className="border border-black p-0.5 text-center">{s.mark2 || '-'}</td>
+                      <td className="border border-black p-0.5 text-center">{s.hasMark1 === false ? '—' : s.mark1}</td>
+                      <td className="border border-black p-0.5 text-center">{s.hasMark2 === false ? '—' : s.mark2}</td>
                       <td className="border border-black p-0.5 text-center font-bold">{s.wastani.toFixed(0)}</td>
                     </>
                   ) : (
