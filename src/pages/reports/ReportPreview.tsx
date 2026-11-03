@@ -32,6 +32,7 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
   const [info, setInfo] = useState<any>(null)
   const [loading, setLoading] = useState(true)
   const [rank, setRank] = useState<{ position: number; total: number } | null>(null)
+  const [subjectRanks, setSubjectRanks] = useState<Record<string, { position: number; total: number }>>({})
 
   const isTwoColumns = exam === 'Terminal' || exam === 'Annual'
 
@@ -51,62 +52,71 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
   }, [form, exam, year])
 
   useEffect(() => {
+    let cancelled = false
     const computeRank = async () => {
       const examTypes = exam === 'Terminal' ? ['March', 'June']
         : exam === 'Annual' ? ['October', 'December']
         : [exam]
-
-      const { data } = await supabase
-        .from('results_school')
+      const { data, error } = await supabase.from('results_school')
         .select('student_number, student_name, subjects, exam_type')
-        .eq('form', form)
-        .eq('year', year)
-        .in('exam_type', examTypes)
-        .limit(10000)
+        .eq('form', form).eq('year', year).in('exam_type', examTypes).limit(10000)
+      if (error || !data || cancelled) return
 
-      if (!data) return
-
+      const parseMark = (value: any): number => {
+        if (typeof value === 'number') return value
+        if (value && typeof value === 'object') return Number(value.wastani ?? value.mark ?? 0) || 0
+        const raw = String(value ?? '')
+        return Number(raw.includes('|') ? raw.split('|').pop()?.trim() : raw) || 0
+      }
       const byStudent = new Map<string, any[]>()
-      data.forEach((r: any) => {
-        if (!byStudent.has(r.student_number)) byStudent.set(r.student_number, [])
-        byStudent.get(r.student_number)!.push(r)
+      data.forEach((record: any) => {
+        if (!byStudent.has(record.student_number)) byStudent.set(record.student_number, [])
+        byStudent.get(record.student_number)!.push(record)
       })
-
-      const scores: { student_number: string; total: number }[] = []
-      byStudent.forEach((records, sn) => {
-        let total = 0
-        if (examTypes.length === 1) {
-          const subj = records[0].subjects || {}
-          Object.values(subj).forEach((v: any) => {
-            let num = 0
-            if (typeof v === 'number') num = v
-            else if (String(v).includes('|')) num = Number(String(v).split('|')[1].trim()) || 0
-            else num = Number(v) || 0
-            total += num
-          })
-        } else {
-          const combined: Record<string, { m1: number; m2: number }> = {}
-          records.forEach((rec: any) => {
-            Object.entries(rec.subjects || {}).forEach(([subj, val]: [string, any]) => {
-              let num = 0
-              if (typeof val === 'number') num = val
-              else if (String(val).includes('|')) num = Number(String(val).split('|')[1].trim()) || 0
-              else num = Number(val) || 0
-              if (!combined[subj]) combined[subj] = { m1: 0, m2: 0 }
-              if (rec.exam_type === 'March' || rec.exam_type === 'October') combined[subj].m1 = num
-              if (rec.exam_type === 'June' || rec.exam_type === 'December') combined[subj].m2 = num
-            })
-          })
-          Object.values(combined).forEach(d => { total += (d.m1 + d.m2) / 2 })
+      const totals: { student_number: string; points: number }[] = []
+      const subjectMarks: Record<string, { student_number: string; mark: number }[]> = {}
+      byStudent.forEach((records, studentNumber) => {
+        const perSubject: Record<string, { first?: number; second?: number; single?: number }> = {}
+        records.forEach((record: any) => Object.entries(record.subjects || {}).forEach(([subject, value]: [string, any]) => {
+          if (!perSubject[subject]) perSubject[subject] = {}
+          const mark = parseMark(value)
+          if (examTypes.length === 1) perSubject[subject].single = mark
+          else if (record.exam_type === examTypes[0]) perSubject[subject].first = mark
+          else if (record.exam_type === examTypes[1]) perSubject[subject].second = mark
+        }))
+        const gradePoints: number[] = []
+        Object.entries(perSubject).forEach(([subject, marks]) => {
+          const available = examTypes.length === 1
+            ? [marks.single].filter((v): v is number => v !== undefined)
+            : [marks.first, marks.second].filter((v): v is number => v !== undefined)
+          if (!available.length) return
+          const mark = available.reduce((sum, value) => sum + value, 0) / available.length
+          gradePoints.push(GRADE_POINTS[getGrade(mark)])
+          if (!subjectMarks[subject]) subjectMarks[subject] = []
+          subjectMarks[subject].push({ student_number: studentNumber, mark })
+        })
+        gradePoints.sort((a, b) => a - b)
+        totals.push({ student_number: studentNumber, points: gradePoints.slice(0, 7).reduce((sum, value) => sum + value, 0) })
+      })
+      totals.sort((a, b) => a.points - b.points)
+      const own = totals.find(item => item.student_number === student.student_number)
+      if (own) {
+        const position = totals.findIndex(item => item.points === own.points) + 1
+        if (!cancelled) setRank({ position, total: totals.length })
+      }
+      const nextRanks: Record<string, { position: number; total: number }> = {}
+      Object.entries(subjectMarks).forEach(([subject, entries]) => {
+        entries.sort((a, b) => b.mark - a.mark)
+        const ownMark = entries.find(entry => entry.student_number === student.student_number)
+        if (ownMark) nextRanks[subject] = {
+          position: entries.findIndex(entry => entry.mark === ownMark.mark) + 1,
+          total: entries.length,
         }
-        scores.push({ student_number: sn, total })
       })
-
-      scores.sort((a, b) => b.total - a.total)
-      const idx = scores.findIndex(s => s.student_number === student.student_number)
-      if (idx >= 0) setRank({ position: idx + 1, total: scores.length })
+      if (!cancelled) setSubjectRanks(nextRanks)
     }
     computeRank()
+    return () => { cancelled = true }
   }, [exam, form, year, student.student_number])
 
   const subjectRows = useMemo<SubjectRow[]>(() => {
@@ -147,6 +157,7 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
     ? subjectRows.reduce((sum, r) => sum + r.wastani, 0) / subjectRows.length
     : 0
   const totalMarks = subjectRows.reduce((sum, r) => sum + r.wastani, 0)
+  const gpa = best7Points.length ? totalPoints / best7Points.length : 0
 
   const returnItems = info?.return_items ? info.return_items.split('\n') : []
 
@@ -160,13 +171,21 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
           @page { size: A4 portrait; margin: 5mm; }
           body { background: white !important; margin: 0 !important; padding: 0 !important; }
           nav, header, aside, footer, button, .print\\:hidden { display: none !important; }
+          html, body { width: 100% !important; height: auto !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+          .report-container { box-sizing: border-box !important; width: 200mm !important; max-width: 200mm !important; padding: 2mm !important; font-size: 8px !important; overflow: visible !important; }
+          .report-container table { font-size: 7.5px !important; }
+          .report-container td, .report-container th { padding: 1px 2px !important; line-height: 1.1 !important; }
+          .report-container p { line-height: 1.12 !important; margin-top: 1px !important; margin-bottom: 1px !important; }
+          .report-container .mt-3 { margin-top: 5px !important; }
+          .report-container .mb-3 { margin-bottom: 4px !important; }
+          .report-container img { max-height: 24px !important; width: auto !important; }
+          .report-container table, .report-container tr, .report-container .text-center { break-inside: avoid !important; page-break-inside: avoid !important; }
           .report-container {
             margin: 0 !important; padding: 0 !important;
             border: none !important; box-shadow: none !important;
             max-width: 100% !important; width: 100% !important;
             page-break-after: avoid; page-break-inside: avoid;
           }
-          .report-container table { font-size: 8.5px !important; }
         }
         .report-container h2, .report-container h3, .report-container h4 { color: black !important; }
       `}</style>
@@ -205,7 +224,13 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
           <span className="underline decoration-dotted flex-1">{student.student_name}</span>
         </div>
 
-        <div className="w-full overflow-x-auto">
+        <div className="text-[10px] sm:text-[11px] font-bold flex flex-wrap justify-between gap-x-5 gap-y-1 mb-2 border-b border-black pb-1">
+          <span>NAME: <span className="font-normal">{student.student_name}</span></span>
+          <span>FORM: <span className="font-normal">{student.form || form}</span></span>
+          <span>TERM: <span className="font-normal">{exam.toUpperCase()}</span></span>
+        </div>
+
+        <div className="w-full">
           <table className="w-full border-collapse border border-black text-[9px] sm:text-[10px] table-fixed">
             <thead>
               <tr className="bg-[#e6f0fa] text-black">
@@ -219,7 +244,7 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
                 {isTwoColumns ? (
                   <>
                     <th className="border border-black p-0.5 text-center w-[10%]">MANOJEEO</th>
-                    <th className="border border-black p-0.5 text-center w-[10%]">MINJUA</th>
+                    <th className="border border-black p-0.5 text-center w-[10%]">TERMINAL</th>
                     <th className="border border-black p-0.5 text-center w-[10%]">WASTANI</th>
                   </>
                 ) : (
@@ -244,10 +269,10 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
                   ) : (
                     <td className="border border-black p-0.5 text-center font-bold">{s.wastani.toFixed(0)}</td>
                   )}
-                  <td className="border border-black p-0.5 text-center">-</td>
-                  <td className="border border-black p-0.5 text-center">-</td>
+                  <td className="border border-black p-0.5 text-center">{subjectRanks[s.name]?.position ?? '—'}</td>
+                  <td className="border border-black p-0.5 text-center">{subjectRanks[s.name]?.total ?? '—'}</td>
                   <td className="border border-black p-0.5 text-center font-bold">{s.grade}</td>
-                  <td className="border border-black p-0.5 text-center"></td>
+                  <td className="border border-black p-0.5 text-center">{({ A: 'Vizuri sana', B: 'Vizuri', C: 'Wastani', D: 'Dhaifu', F: 'Mbaya' } as Record<string, string>)[s.grade]}</td>
                 </tr>
               ))}
             </tbody>
@@ -262,7 +287,8 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
             <p>Wastani wa Alama zake <span className="underline decoration-dotted px-4">{overallAverage.toFixed(2)}</span></p>
           </div>
           <div className="mt-1">
-            <p>Amekuwa wa <span className="underline decoration-dotted px-2">{rank?.position ?? '...'}</span> Kati ya wanafunzi <span className="underline decoration-dotted px-2">{rank?.total ?? '...'}</span></p>
+            <p>GPA (Masomo 7 bora): <span className="underline decoration-dotted px-2">{gpa.toFixed(2)}</span></p>
+            <p>Amekuwa wa <span className="underline decoration-dotted px-2">{rank?.position ?? '...'}</span> kati ya wanafunzi <span className="underline decoration-dotted px-2">{rank?.total ?? '...'}</span></p>
           </div>
           <div className="flex flex-col mt-1">
             <p>DIVISION: <span className="underline decoration-dotted px-2">{division}</span></p>
@@ -298,9 +324,9 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
             </tr>
           </thead>
           <tbody>
-            <tr><td className="border border-black font-bold">i</td><td className="border border-black font-bold">75_100</td><td className="border border-black font-bold">A</td><td className="border border-black text-left pl-2">Vizuri sana</td><td className="border border-black font-bold">i</td><td className="border border-black font-bold">1_27</td><td className="border border-black font-bold">I</td></tr>
-            <tr><td className="border border-black font-bold">ii</td><td className="border border-black font-bold">66_74</td><td className="border border-black font-bold">B</td><td className="border border-black text-left pl-2">Vizuri</td><td className="border border-black font-bold">ii</td><td className="border border-black font-bold">18_22</td><td className="border border-black font-bold">II</td></tr>
-            <tr><td className="border border-black font-bold">iii</td><td className="border border-black font-bold">45_64</td><td className="border border-black font-bold">C</td><td className="border border-black text-left pl-2">Wastani</td><td className="border border-black font-bold">iii</td><td className="border border-black font-bold">23_25</td><td className="border border-black font-bold">III</td></tr>
+            <tr><td className="border border-black font-bold">i</td><td className="border border-black font-bold">75_100</td><td className="border border-black font-bold">A</td><td className="border border-black text-left pl-2">Vizuri sana</td><td className="border border-black font-bold">i</td><td className="border border-black font-bold">7_17</td><td className="border border-black font-bold">I</td></tr>
+            <tr><td className="border border-black font-bold">ii</td><td className="border border-black font-bold">65_74</td><td className="border border-black font-bold">B</td><td className="border border-black text-left pl-2">Vizuri</td><td className="border border-black font-bold">ii</td><td className="border border-black font-bold">18_21</td><td className="border border-black font-bold">II</td></tr>
+            <tr><td className="border border-black font-bold">iii</td><td className="border border-black font-bold">45_64</td><td className="border border-black font-bold">C</td><td className="border border-black text-left pl-2">Wastani</td><td className="border border-black font-bold">iii</td><td className="border border-black font-bold">22_25</td><td className="border border-black font-bold">III</td></tr>
             <tr><td className="border border-black font-bold">iv</td><td className="border border-black font-bold">30_44</td><td className="border border-black font-bold">D</td><td className="border border-black text-left pl-2">Dhaifu</td><td className="border border-black font-bold">iv</td><td className="border border-black font-bold">26_33</td><td className="border border-black font-bold">IV</td></tr>
             <tr><td className="border border-black font-bold">v</td><td className="border border-black font-bold">0_29</td><td className="border border-black font-bold">F</td><td className="border border-black text-left pl-2">Mbaya</td><td className="border border-black font-bold">v</td><td className="border border-black font-bold">34_35</td><td className="border border-black font-bold">FAIL</td></tr>
           </tbody>
