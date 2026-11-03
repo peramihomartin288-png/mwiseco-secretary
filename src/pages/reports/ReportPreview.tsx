@@ -177,16 +177,15 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
           .report-print-root { display: block !important; width: 210mm !important; min-height: 0 !important; height: auto !important; margin: 0 !important; padding: 0 !important; background: #fff !important; }
           .report-container {
             box-sizing: border-box !important;
-            width: 168mm !important;
-            max-width: none !important;
+            width: 210mm !important;
+            max-width: 210mm !important;
             min-height: 297mm !important;
-            height: 297mm !important;
+            height: auto !important;
             margin: 0 !important;
             padding: 7mm 8mm !important;
             border: 0 !important;
             box-shadow: none !important;
             overflow: hidden !important;
-            zoom: 1.25;
             page-break-before: avoid !important;
             page-break-after: avoid !important;
             page-break-inside: avoid !important;
