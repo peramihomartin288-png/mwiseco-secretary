@@ -75,7 +75,7 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
         if (!byStudent.has(record.student_number)) byStudent.set(record.student_number, [])
         byStudent.get(record.student_number)!.push(record)
       })
-      const totals: { student_number: string; average: number; division: string; points: number }[] = []
+      const totals: { student_number: string; average: number; division: string; points: number; hasResults: boolean }[] = []
       const subjectMarks: Record<string, { student_number: string; mark: number }[]> = {}
       byStudent.forEach((records, studentNumber) => {
         const perSubject: Record<string, { first?: number; second?: number; single?: number }> = {}
@@ -103,18 +103,24 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
           ? studentAverages.reduce((sum, value) => sum + value, 0) / studentAverages.length
           : 0
         const best7Points = studentGradePoints.sort((a, b) => a - b).slice(0, 7).reduce((sum, value) => sum + value, 0)
-        totals.push({ student_number: studentNumber, average, division: getDivision(best7Points), points: best7Points })
+        totals.push({ student_number: studentNumber, average, division: getDivision(best7Points), points: best7Points, hasResults: studentAverages.length > 0 })
       })
-      // Overall school rank follows the official points order:
-      // lower points rank first; students with the exact same points are
-      // ordered by higher average. The displayed total is the whole cohort,
-      // not just the student's points group. Equal averages share a rank.
+      // Overall rank for the whole cohort:
+      // Division I, II, III, IV, then FAIL; within each Division,
+      // fewer points rank first; equal points are ordered by higher average.
+      // Students with no entered marks remain in the cohort total but must
+      // never be counted ahead of students who have actual results.
       const own = totals.find(item => item.student_number === student.student_number)
-      if (own) {
-        const studentsAhead = totals.filter(item =>
-          item.points < own.points ||
-          (item.points === own.points && item.average > own.average)
-        ).length
+      const divisionOrder: Record<string, number> = { I: 1, II: 2, III: 3, IV: 4, '0': 5 }
+      if (own?.hasResults) {
+        const ownDivisionOrder = divisionOrder[own.division] ?? 5
+        const studentsAhead = totals.filter(item => {
+          if (!item.hasResults) return false
+          const itemDivisionOrder = divisionOrder[item.division] ?? 5
+          if (itemDivisionOrder !== ownDivisionOrder) return itemDivisionOrder < ownDivisionOrder
+          return item.points < own.points ||
+            (item.points === own.points && item.average > own.average)
+        }).length
         const position = studentsAhead + 1
         if (!cancelled) setRank({ position, total: totals.length })
       }
