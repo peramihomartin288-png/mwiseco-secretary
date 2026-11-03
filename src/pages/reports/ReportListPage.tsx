@@ -75,7 +75,7 @@ export default function ReportListPage() {
           }
         })
 
-        setStudents(combinedStudents.sort((a,b) => a.student_name.localeCompare(b.student_name)))
+        setStudents(combinedStudents.sort((a, b) => String(a.student_number || '').localeCompare(String(b.student_number || ''), undefined, { numeric: true, sensitivity: 'base' })))
       }
       setLoading(false)
     }
