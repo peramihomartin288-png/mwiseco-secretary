@@ -32,9 +32,9 @@ const ALL_FIELDS: { key: keyof ReportInfo; label: string; placeholder?: string }
 ]
 
 function SignatureModal({
-  title, initialImage, onClose, onSave,
+  title,  onClose, onSave,
 }: {
-  title: string; initialImage?: string; onClose: () => void; onSave: (dataUrl: string) => void
+  title: string;  onClose: () => void; onSave: (dataUrl: string) => void
 }) {
   const sigRef = useRef<SignatureCanvas>(null)
   const containerRef = useRef<HTMLDivElement>(null)
@@ -240,7 +240,7 @@ export default function ReportInfoForm({ exam, form, year, onSaved }: { exam: st
       {sigModal && (
         <SignatureModal
           title={sigModal === 'class' ? 'Sahihi ya Mwalimu wa Darasa' : 'Sahihi ya Mkuu wa Shule'}
-          initialImage={sigModal === 'class' ? info.class_teacher_signature : info.headteacher_signature}
+          
           onClose={() => setSigModal(null)}
           onSave={(dataUrl) => {
             setInfo(prev => ({
