@@ -73,7 +73,7 @@ export default function ReportResults() {
       })
 
       const combinedStudents: Student[] = []
-      grouped.forEach((records, studentNumber) => {
+      grouped.forEach((records, _studentNumber) => {
         const first = records[0]
         
         // Kama ni mtihani mmoja tu
