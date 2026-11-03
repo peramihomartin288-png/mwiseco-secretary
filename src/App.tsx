@@ -12,7 +12,8 @@ import ViewResultDetails from './pages/results/ViewResultDetails'
 import UploadResults from './pages/results/UploadResults'
 import ProfilesList from './pages/profiles/ProfilesList'
 import ExamCentresList from './pages/exam_centres/ExamCentresList'
-import ReportGenerator from './pages/reports/ReportGenerator'
+import ReportsPage from './pages/reports/ReportsPage'
+import ReportListPage from './pages/reports/ReportListPage'
 import BackupPage from './pages/BackupPage'
 
 export default function App() {
@@ -35,7 +36,8 @@ export default function App() {
         <Route path="/dashboard/exam-centres" element={isLoggedIn ? <ExamCentresList /> : <Navigate to="/login" />} />
         
         <Route path="/dashboard/results" element={isLoggedIn ? <ResultsList /> : <Navigate to="/login" />} />
-        <Route path="/dashboard/reports" element={isLoggedIn ? <ReportGenerator /> : <Navigate to="/login" />} />
+        <Route path="/dashboard/reports" element={isLoggedIn ? <ReportsPage /> : <Navigate to="/login" />} />
+        <Route path="/dashboard/reports/list" element={isLoggedIn ? <ReportListPage /> : <Navigate to="/login" />} />
         <Route path="/dashboard/results/upload" element={isLoggedIn ? <UploadResults /> : <Navigate to="/login" />} />
         <Route path="/dashboard/results/view/:schoolNumber/:examType/:year" element={isLoggedIn ? <ViewResultDetails /> : <Navigate to="/login" />} />
         
