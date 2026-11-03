@@ -212,6 +212,8 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
           .report-container .mt-3 { margin-top: 8px !important; }
           .report-container .mb-3 { margin-bottom: 7px !important; }
           .report-container img { max-height: 32px !important; width: auto !important; }
+          .report-container .signature-block { width: 48mm !important; min-height: 19mm !important; }
+          .report-container .signature-image { display: block !important; width: 44mm !important; height: 15mm !important; max-width: 44mm !important; max-height: 15mm !important; object-fit: contain !important; margin: 0 auto !important; }
           .report-container table, .report-container tr { break-inside: avoid !important; page-break-inside: avoid !important; }
         }
         .report-container h2, .report-container h3, .report-container h4 { color: black !important; }
@@ -325,15 +327,16 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
 
         {/* SAHIHI ZA WALIMU */}
         <div className="mt-3 text-[10px] sm:text-[11px] font-bold space-y-1">
-          <div className="flex justify-between items-end">
-            <p className="flex-1">Jina la mwalimu wa Darasa: <span className="border-b border-black inline-block w-48 font-normal">{info?.class_teacher_name || ' '}</span></p>
-            <p className="w-1/3 text-right">Sahihi:
+          <div className="flex justify-between items-end gap-3">
+            <p className="flex-1 min-w-0">Jina la mwalimu wa Darasa: <span className="border-b border-black inline-block min-w-[42mm] font-normal">{info?.class_teacher_name || ' '}</span></p>
+            <div className="signature-block w-[48mm] shrink-0 text-center flex flex-col items-center justify-end">
+              <span className="font-bold">SAHIHI</span>
               {info?.class_teacher_signature ? (
-                <img src={info.class_teacher_signature} alt="Sahihi" className="h-8 inline-block ml-1 object-contain" />
+                <img src={info.class_teacher_signature} alt="Sahihi ya mwalimu wa darasa" className="signature-image object-contain" />
               ) : (
-                <span className="underline decoration-dotted inline-block w-20"></span>
+                <span className="signature-image border-b border-dotted border-black"></span>
               )}
-            </p>
+            </div>
           </div>
           <p>Maoni ya mwalimu wa Darasa: <span className="border-b border-black inline-block w-full font-normal">{info?.class_teacher_comment || ' '}</span></p>
         </div>
@@ -378,15 +381,16 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
 
         {/* SAHIHI ZA MKUU WA SHULE */}
         <div className="mt-3 text-[10px] sm:text-[11px] font-bold space-y-1">
-          <div className="flex justify-between items-end">
-            <p className="flex-1">Jina la Mkuu wa Shule <span className="border-b border-black inline-block w-48 font-normal">{info?.headteacher_name || ' '}</span></p>
-            <p className="w-1/3 text-right">Sahihi:
+          <div className="flex justify-between items-end gap-3">
+            <p className="flex-1 min-w-0">Jina la Mkuu wa Shule <span className="border-b border-black inline-block min-w-[42mm] font-normal">{info?.headteacher_name || ' '}</span></p>
+            <div className="signature-block w-[48mm] shrink-0 text-center flex flex-col items-center justify-end">
+              <span className="font-bold">SAHIHI</span>
               {info?.headteacher_signature ? (
-                <img src={info.headteacher_signature} alt="Sahihi" className="h-8 inline-block ml-1 object-contain" />
+                <img src={info.headteacher_signature} alt="Sahihi ya mkuu wa shule" className="signature-image object-contain" />
               ) : (
-                <span className="underline decoration-dotted inline-block w-20"></span>
+                <span className="signature-image border-b border-dotted border-black"></span>
               )}
-            </p>
+            </div>
           </div>
           <p>Maoni ya Mkuu wa Shule <span className="border-b border-black inline-block w-full font-normal">{info?.headteacher_comment || ' '}</span></p>
         </div>
