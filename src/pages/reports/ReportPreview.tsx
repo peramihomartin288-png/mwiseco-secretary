@@ -75,7 +75,7 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
         if (!byStudent.has(record.student_number)) byStudent.set(record.student_number, [])
         byStudent.get(record.student_number)!.push(record)
       })
-      const totals: { student_number: string; average: number; division: string }[] = []
+      const totals: { student_number: string; average: number; division: string; points: number }[] = []
       const subjectMarks: Record<string, { student_number: string; mark: number }[]> = {}
       byStudent.forEach((records, studentNumber) => {
         const perSubject: Record<string, { first?: number; second?: number; single?: number }> = {}
@@ -103,20 +103,16 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
           ? studentAverages.reduce((sum, value) => sum + value, 0) / studentAverages.length
           : 0
         const best7Points = studentGradePoints.sort((a, b) => a - b).slice(0, 7).reduce((sum, value) => sum + value, 0)
-        totals.push({ student_number: studentNumber, average, division: getDivision(best7Points) })
+        totals.push({ student_number: studentNumber, average, division: getDivision(best7Points), points: best7Points })
       })
-      // Class position is ordered by Division first (I, II, III, IV, 0),
-      // then by overall average descending within the same Division.
-      // Competition ranking: students tied on both criteria share a position.
-      const divisionOrder: Record<string, number> = { I: 1, II: 2, III: 3, IV: 4, '0': 5 }
+      // Rank only students in the exact same Division + Points group.
+      // Within that group, highest overall average ranks first.
+      // Equal averages share a competition rank.
       const own = totals.find(item => item.student_number === student.student_number)
       if (own) {
-        const ownDivisionOrder = divisionOrder[own.division] ?? 99
-        const position = totals.filter(item => {
-          const order = divisionOrder[item.division] ?? 99
-          return order < ownDivisionOrder || (order === ownDivisionOrder && item.average > own.average)
-        }).length + 1
-        if (!cancelled) setRank({ position, total: totals.length })
+        const samePointsGroup = totals.filter(item => item.division === own.division && item.points === own.points)
+        const position = samePointsGroup.filter(item => item.average > own.average).length + 1
+        if (!cancelled) setRank({ position, total: samePointsGroup.length })
       }
       const nextRanks: Record<string, { position: number; total: number }> = {}
       Object.entries(subjectMarks).forEach(([subject, entries]) => {
