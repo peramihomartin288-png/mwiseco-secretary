@@ -163,7 +163,7 @@ export function parseResultsWorkbook(rows: any[][]): ParsedStudent[] {
 
     const sexRaw = String(row[sexColIndex] || '').trim().toUpperCase()
     const sex = sexRaw.startsWith('M') ? 'M' : sexRaw.startsWith('F') ? 'F' : ''
-    if (!sex) continue
+    if (!sex) { const missingName = String(row[nameColIndex] || '').trim(); if (!missingName) continue; }
 
     const subjects: Record<string, string> = {}
     const missing_subjects: string[] = []
