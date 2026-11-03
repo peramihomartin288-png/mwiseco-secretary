@@ -60,20 +60,27 @@ function SignatureModal({
         alert("Tafadhali chora sahihi kwanza!")
         return
       }
-      const originalCanvas = sigRef.current.getCanvas()
-      const resized = document.createElement("canvas")
-      const scale = 1200 / originalCanvas.width
-      resized.width = 1200
-      resized.height = originalCanvas.height * scale
-      
-      const ctx = resized.getContext("2d")
-      if (ctx) {
-        ctx.fillStyle = "white"
-        ctx.fillRect(0, 0, resized.width, resized.height)
-        ctx.drawImage(originalCanvas, 0, 0, resized.width, resized.height)
-      }
-      const dataUrl = resized.toDataURL("image/png")
-      onSave(dataUrl)
+
+      // Crop away the unused canvas area so the saved signature contains
+      // only the actual ink, not the full-screen drawing surface.
+      const trimmed = sigRef.current.getTrimmedCanvas()
+      const output = document.createElement("canvas")
+      output.width = 900
+      output.height = 280
+      const ctx = output.getContext("2d")
+      if (!ctx) throw new Error("Imeshindikana kuandaa picha ya sahihi")
+
+      ctx.fillStyle = "#ffffff"
+      ctx.fillRect(0, 0, output.width, output.height)
+      const padding = 28
+      const maxWidth = output.width - padding * 2
+      const maxHeight = output.height - padding * 2
+      const scale = Math.min(maxWidth / trimmed.width, maxHeight / trimmed.height)
+      const drawWidth = trimmed.width * scale
+      const drawHeight = trimmed.height * scale
+      ctx.drawImage(trimmed, (output.width - drawWidth) / 2, (output.height - drawHeight) / 2, drawWidth, drawHeight)
+
+      onSave(output.toDataURL("image/png"))
     } catch (err: any) {
       alert("Kosa: " + (err.message || err.toString()))
     }
@@ -85,17 +92,22 @@ function SignatureModal({
         <h3 className="font-bold text-slate-800 text-sm">{title}</h3>
         <button onClick={onClose} className="px-3 py-1.5 text-sm font-bold text-slate-600 bg-slate-200 rounded-lg hover:bg-slate-300">✕ Funga</button>
       </div>
-      <div ref={containerRef} className="flex-1 relative bg-white overflow-hidden">
-        <SignatureCanvas
-          ref={sigRef}
-          penColor="black"
-          canvasProps={{
-            width: canvasSize.width,
-            height: canvasSize.height,
-            className: "absolute inset-0 touch-none",
-            style: { touchAction: 'none', cursor: 'crosshair' },
-          }}
-        />
+      <div className="flex-1 flex items-center justify-center bg-slate-100 px-4 py-6">
+        <div className="w-full max-w-[520px]">
+          <p className="text-xs text-slate-600 mb-2 text-center">Andika sahihi ndani ya kisanduku hapa chini</p>
+          <div ref={containerRef} className="relative w-full h-[190px] sm:h-[210px] bg-white border-2 border-dashed border-slate-400 rounded-xl overflow-hidden shadow-inner">
+            <SignatureCanvas
+              ref={sigRef}
+              penColor="black"
+              canvasProps={{
+                width: canvasSize.width,
+                height: canvasSize.height,
+                className: "absolute inset-0 touch-none",
+                style: { touchAction: 'none', cursor: 'crosshair' },
+              }}
+            />
+          </div>
+        </div>
       </div>
       <div className="flex gap-2 px-4 py-3 border-t bg-slate-50 shrink-0">
         <button onClick={() => sigRef.current?.clear()} className="flex-1 py-3 rounded-xl bg-slate-200 text-slate-700 font-bold text-sm hover:bg-slate-300">Futa</button>
