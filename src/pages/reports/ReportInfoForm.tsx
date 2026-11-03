@@ -31,73 +31,120 @@ const ALL_FIELDS: { key: keyof ReportInfo; label: string; placeholder?: string }
   { key: 'return_items', label: 'Atakaporudi aje na' },
 ]
 
-export default function ReportInfoForm({ 
-  exam, form, year, onSaved 
-}: { 
-  exam: string; form: string; year: string; onSaved: () => void 
+function SignatureModal({
+  title, initialImage, onClose, onSave,
+}: {
+  title: string; initialImage?: string; onClose: () => void; onSave: (dataUrl: string) => void
 }) {
+  const sigRef = useRef<SignatureCanvas>(null)
+  const containerRef = useRef<HTMLDivElement>(null)
+  const [canvasSize, setCanvasSize] = useState({ width: 300, height: 400 })
+
+  useEffect(() => {
+    const updateSize = () => {
+      if (containerRef.current) {
+        setCanvasSize({
+          width: containerRef.current.offsetWidth,
+          height: containerRef.current.offsetHeight,
+        })
+      }
+    }
+    setTimeout(updateSize, 100)
+    window.addEventListener('resize', updateSize)
+    return () => window.removeEventListener('resize', updateSize)
+  }, [])
+
+  const handleSave = () => {
+    try {
+      if (!sigRef.current || sigRef.current.isEmpty()) {
+        alert("Tafadhali chora sahihi kwanza!")
+        return
+      }
+      const originalCanvas = sigRef.current.getCanvas()
+      const resized = document.createElement("canvas")
+      const scale = 400 / originalCanvas.width
+      resized.width = 400
+      resized.height = originalCanvas.height * scale
+      
+      const ctx = resized.getContext("2d")
+      if (ctx) {
+        ctx.fillStyle = "white"
+        ctx.fillRect(0, 0, resized.width, resized.height)
+        ctx.drawImage(originalCanvas, 0, 0, resized.width, resized.height)
+      }
+      const dataUrl = resized.toDataURL("image/jpeg", 0.7)
+      onSave(dataUrl)
+    } catch (err: any) {
+      alert("Kosa: " + (err.message || err.toString()))
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-[100] bg-white flex flex-col print:hidden">
+      <div className="flex items-center justify-between px-4 py-3 border-b bg-slate-50 shrink-0">
+        <h3 className="font-bold text-slate-800 text-sm">{title}</h3>
+        <button onClick={onClose} className="px-3 py-1.5 text-sm font-bold text-slate-600 bg-slate-200 rounded-lg hover:bg-slate-300">✕ Funga</button>
+      </div>
+      <div ref={containerRef} className="flex-1 relative bg-white overflow-hidden">
+        <SignatureCanvas
+          ref={sigRef}
+          penColor="black"
+          canvasProps={{
+            width: canvasSize.width,
+            height: canvasSize.height,
+            className: "absolute inset-0 touch-none",
+            style: { touchAction: 'none', cursor: 'crosshair' },
+          }}
+        />
+      </div>
+      <div className="flex gap-2 px-4 py-3 border-t bg-slate-50 shrink-0">
+        <button onClick={() => sigRef.current?.clear()} className="flex-1 py-3 rounded-xl bg-slate-200 text-slate-700 font-bold text-sm hover:bg-slate-300">Futa</button>
+        <button onClick={handleSave} className="flex-[2] py-3 rounded-xl bg-emerald-700 text-white font-bold text-sm hover:bg-emerald-800">Hifadhi Sahihi</button>
+      </div>
+    </div>
+  )
+}
+
+export default function ReportInfoForm({ exam, form, year, onSaved }: { exam: string; form: string; year: string; onSaved: () => void }) {
   const [info, setInfo] = useState<ReportInfo>(defaultInfo)
   const [hiddenFields, setHiddenFields] = useState<(keyof ReportInfo)[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  
-  // Refs za kuchorea sahihi
-  const classSigRef = useRef<SignatureCanvas>(null)
-  const headSigRef = useRef<SignatureCanvas>(null)
+  const [sigModal, setSigModal] = useState<'class' | 'head' | null>(null)
 
   useEffect(() => {
     const fetchInfo = async () => {
       setLoading(true); setError('')
-      const { data, error } = await supabase.from('report_info')
-        .select('*').eq('form', form).eq('exam_type', exam).eq('year', year).limit(1)
-      
+      const { data, error } = await supabase.from('report_info').select('*').eq('form', form).eq('exam_type', exam).eq('year', year).limit(1)
       if (error) setError(error.message)
       else if (data && data.length > 0) {
         const saved = data[0]
         setInfo({ ...defaultInfo, ...saved })
-        const emptyFields = ALL_FIELDS.filter(f => !saved[f.key]).map(f => f.key)
-        setHiddenFields(emptyFields)
+        setHiddenFields(ALL_FIELDS.filter(f => !saved[f.key]).map(f => f.key))
       } else {
-        setInfo(defaultInfo)
-        setHiddenFields([])
+        setInfo(defaultInfo); setHiddenFields([])
       }
       setLoading(false)
     }
     fetchInfo()
   }, [exam, form, year])
 
-  const removeField = (key: keyof ReportInfo) => setHiddenFields(prev => [...prev, key])
-  const restoreField = (key: keyof ReportInfo) => setHiddenFields(prev => prev.filter(k => k !== key))
-
   const handleSave = async () => {
     setLoading(true); setError('')
+    const payload = { form, exam_type: exam, year, ...info, updated_at: new Date().toISOString() }
     
-    // Chukua sahihi kutoka kwenye Canvas kama zipo
-    let finalClassSig = info.class_teacher_signature
-    let finalHeadSig = info.headteacher_signature
-
-    if (classSigRef.current && !classSigRef.current.isEmpty()) {
-      finalClassSig = classSigRef.current.getTrimmedCanvas().toDataURL('image/png')
+    // Tumia upsert ili kuzuia duplicate key error
+    const { error } = await supabase
+      .from('report_info')
+      .upsert([payload], { onConflict: 'form,exam_type,year' })
+      
+    if (error) { 
+      setError(error.message)
+      setLoading(false) 
     }
-    if (headSigRef.current && !headSigRef.current.isEmpty()) {
-      finalHeadSig = headSigRef.current.getTrimmedCanvas().toDataURL('image/png')
-    }
-
-    const payload = { 
-      form, exam_type: exam, year, ...info, 
-      class_teacher_signature: finalClassSig,
-      headteacher_signature: finalHeadSig,
-      updated_at: new Date().toISOString() 
-    }
-
-    await supabase.from('report_info').delete().eq('form', form).eq('exam_type', exam).eq('year', year)
-    const { error } = await supabase.from('report_info').insert([payload])
-    
-    if (error) setError(error.message)
     else { 
-      setInfo(prev => ({...prev, class_teacher_signature: finalClassSig, headteacher_signature: finalHeadSig}))
       onSaved(); 
-      setLoading(false); 
+      setLoading(false) 
     }
   }
 
@@ -119,92 +166,91 @@ export default function ReportInfoForm({
 
       <div className="grid gap-4 sm:grid-cols-2">
         {ALL_FIELDS.map(f => {
-          const isHidden = hiddenFields.includes(f.key)
-          if (isHidden) {
+          if (hiddenFields.includes(f.key)) {
             return (
               <div key={f.key} className="flex items-center justify-between border border-dashed border-slate-300 rounded-lg p-2 bg-slate-50 text-slate-400">
                 <span className="text-xs italic">"{f.label}" imeondolewa</span>
-                <button onClick={() => restoreField(f.key)} className="text-xs font-bold text-indigo-600 hover:underline">Rudisha</button>
+                <button onClick={() => setHiddenFields(prev => prev.filter(k => k !== f.key))} className="text-xs font-bold text-indigo-600 hover:underline">Rudisha</button>
               </div>
             )
           }
-          
           return (
-            <div key={f.key} className="relative group">
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                {f.label}
-              </label>
+            <div key={f.key}>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">{f.label}</label>
               <div className="flex gap-1">
-                <input 
-                  value={info[f.key]} 
-                  onChange={e => setInfo(prev => ({ ...prev, [f.key]: e.target.value }))} 
-                  placeholder={f.placeholder}
-                  className="w-full rounded-lg border border-slate-300 bg-white p-2 text-sm focus:border-indigo-500 focus:outline-none" 
-                />
-                <button 
-                  onClick={() => removeField(f.key)} 
-                  title="Ondoa sehemu hii"
-                  className="shrink-0 flex items-center justify-center w-8 h-9 rounded-lg bg-red-50 text-red-500 hover:bg-red-100 transition-colors"
-                >
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
-                </button>
+                <input value={info[f.key]} onChange={e => setInfo(prev => ({ ...prev, [f.key]: e.target.value }))} placeholder={f.placeholder} className="w-full rounded-lg border border-slate-300 bg-white p-2 text-sm focus:border-indigo-500 focus:outline-none" />
+                <button onClick={() => setHiddenFields(prev => [...prev, f.key])} className="shrink-0 flex items-center justify-center w-8 h-9 rounded-lg bg-red-50 text-red-500 hover:bg-red-100"><svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg></button>
               </div>
             </div>
           )
         })}
       </div>
 
-      {/* SEHEMU YA SAHIHI */}
       <div className="border-t pt-4 mt-2">
         <h3 className="text-sm font-bold text-slate-800 mb-3">Sahihi</h3>
         <div className="grid sm:grid-cols-2 gap-4">
-          
-          {/* Sahihi ya Mwalimu */}
           <div className="border rounded-lg p-3 bg-slate-50">
             <div className="flex justify-between items-center mb-2">
               <p className="text-xs font-semibold text-slate-700">Sahihi ya Mwalimu wa Darasa</p>
-              <button onClick={() => removeField('class_teacher_signature')} className="text-xs text-red-500 hover:underline">Ondoa</button>
+              <button onClick={() => setHiddenFields(prev => [...prev, 'class_teacher_signature'])} className="text-xs text-red-500 hover:underline">Ondoa</button>
             </div>
             {!hiddenFields.includes('class_teacher_signature') && (
               info.class_teacher_signature ? (
                 <div className="flex items-center justify-between">
-                  <img src={info.class_teacher_signature} alt="Sahihi" className="h-16 w-auto border rounded bg-white object-contain" />
-                  <button onClick={() => { setInfo(prev => ({ ...prev, class_teacher_signature: "" })); if(classSigRef.current) classSigRef.current.clear(); }} className="text-xs bg-red-100 text-red-700 px-2 py-1 rounded">Futa</button>
+                  <img src={info.class_teacher_signature} alt="Sahihi" className="h-20 w-auto border rounded bg-white object-contain" />
+                  <div className="flex flex-col gap-1">
+                    <button onClick={() => setSigModal('class')} className="text-xs bg-indigo-100 text-indigo-700 px-2 py-1 rounded">Badilisha</button>
+                    <button onClick={() => setInfo(prev => ({ ...prev, class_teacher_signature: "" }))} className="text-xs bg-red-100 text-red-700 px-2 py-1 rounded">Futa</button>
+                  </div>
                 </div>
               ) : (
-                <SignatureCanvas 
-                  ref={classSigRef}
-                  penColor="black"
-                  canvasProps={{ className: "w-full h-16 bg-white border border-slate-300 rounded" }}
-                />
+                <button onClick={() => setSigModal('class')} className="w-full h-20 flex flex-col items-center justify-center border-2 border-dashed border-slate-300 rounded-lg text-slate-500 hover:border-indigo-400 hover:text-indigo-600 transition-colors">
+                  <svg className="w-6 h-6 mb-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
+                  <span className="text-xs font-bold">Bonyeza Kuweka Sahihi</span>
+                </button>
               )
             )}
           </div>
 
-          {/* Sahihi ya Mkuu */}
           <div className="border rounded-lg p-3 bg-slate-50">
             <div className="flex justify-between items-center mb-2">
               <p className="text-xs font-semibold text-slate-700">Sahihi ya Mkuu wa Shule</p>
-              <button onClick={() => removeField('headteacher_signature')} className="text-xs text-red-500 hover:underline">Ondoa</button>
+              <button onClick={() => setHiddenFields(prev => [...prev, 'headteacher_signature'])} className="text-xs text-red-500 hover:underline">Ondoa</button>
             </div>
             {!hiddenFields.includes('headteacher_signature') && (
               info.headteacher_signature ? (
                 <div className="flex items-center justify-between">
-                  <img src={info.headteacher_signature} alt="Sahihi" className="h-16 w-auto border rounded bg-white object-contain" />
-                  <button onClick={() => { setInfo(prev => ({ ...prev, headteacher_signature: "" })); if(headSigRef.current) headSigRef.current.clear(); }} className="text-xs bg-red-100 text-red-700 px-2 py-1 rounded">Futa</button>
+                  <img src={info.headteacher_signature} alt="Sahihi" className="h-20 w-auto border rounded bg-white object-contain" />
+                  <div className="flex flex-col gap-1">
+                    <button onClick={() => setSigModal('head')} className="text-xs bg-indigo-100 text-indigo-700 px-2 py-1 rounded">Badilisha</button>
+                    <button onClick={() => setInfo(prev => ({ ...prev, headteacher_signature: "" }))} className="text-xs bg-red-100 text-red-700 px-2 py-1 rounded">Futa</button>
+                  </div>
                 </div>
               ) : (
-                <SignatureCanvas 
-                  ref={headSigRef}
-                  penColor="black"
-                  canvasProps={{ className: "w-full h-16 bg-white border border-slate-300 rounded" }}
-                />
+                <button onClick={() => setSigModal('head')} className="w-full h-20 flex flex-col items-center justify-center border-2 border-dashed border-slate-300 rounded-lg text-slate-500 hover:border-indigo-400 hover:text-indigo-600 transition-colors">
+                  <svg className="w-6 h-6 mb-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
+                  <span className="text-xs font-bold">Bonyeza Kuweka Sahihi</span>
+                </button>
               )
             )}
           </div>
-
         </div>
       </div>
+
+      {sigModal && (
+        <SignatureModal
+          title={sigModal === 'class' ? 'Sahihi ya Mwalimu wa Darasa' : 'Sahihi ya Mkuu wa Shule'}
+          initialImage={sigModal === 'class' ? info.class_teacher_signature : info.headteacher_signature}
+          onClose={() => setSigModal(null)}
+          onSave={(dataUrl) => {
+            setInfo(prev => ({
+              ...prev,
+              [sigModal === 'class' ? 'class_teacher_signature' : 'headteacher_signature']: dataUrl,
+            }))
+            setSigModal(null)
+          }}
+        />
+      )}
     </div>
   )
 }
