@@ -352,7 +352,7 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
             <p>Wastani wa Alama zake <span className="underline decoration-dotted px-4">{overallAverage.toFixed(2)}</span></p>
           </div>
           <div className="mt-1">
-            <p>GPA (Masomo 7 bora): <span className="underline decoration-dotted px-2">{gpa.toFixed(2)}</span></p>
+            <p>GPA: <span className="underline decoration-dotted px-2">{gpa.toFixed(2)}</span></p>
             <p>Amekuwa wa <span className="underline decoration-dotted px-2">{rank?.position ?? '...'}</span> kati ya wanafunzi <span className="underline decoration-dotted px-2">{rank?.total ?? '...'}</span></p>
           </div>
           <div className="flex flex-col mt-1">
