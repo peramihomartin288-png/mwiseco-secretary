@@ -75,7 +75,7 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
         if (!byStudent.has(record.student_number)) byStudent.set(record.student_number, [])
         byStudent.get(record.student_number)!.push(record)
       })
-      const totals: { student_number: string; points: number }[] = []
+      const totals: { student_number: string; average: number }[] = []
       const subjectMarks: Record<string, { student_number: string; mark: number }[]> = {}
       byStudent.forEach((records, studentNumber) => {
         const perSubject: Record<string, { first?: number; second?: number; single?: number }> = {}
@@ -86,24 +86,27 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
           else if (record.exam_type === examTypes[0]) perSubject[subject].first = mark
           else if (record.exam_type === examTypes[1]) perSubject[subject].second = mark
         }))
-        const gradePoints: number[] = []
+        const studentAverages: number[] = []
         Object.entries(perSubject).forEach(([subject, marks]) => {
           const available = examTypes.length === 1
             ? [marks.single].filter((v): v is number => v !== undefined)
             : [marks.first, marks.second].filter((v): v is number => v !== undefined)
           if (!available.length) return
           const mark = available.reduce((sum, value) => sum + value, 0) / available.length
-          gradePoints.push(GRADE_POINTS[getGrade(mark)])
+          studentAverages.push(mark)
           if (!subjectMarks[subject]) subjectMarks[subject] = []
           subjectMarks[subject].push({ student_number: studentNumber, mark })
         })
-        gradePoints.sort((a, b) => a - b)
-        totals.push({ student_number: studentNumber, points: gradePoints.slice(0, 7).reduce((sum, value) => sum + value, 0) })
+        const average = studentAverages.length
+          ? studentAverages.reduce((sum, value) => sum + value, 0) / studentAverages.length
+          : 0
+        totals.push({ student_number: studentNumber, average })
       })
-      totals.sort((a, b) => a.points - b.points)
+      // Overall class position is based on the highest overall average, not GPA points.
+      // Competition ranking gives tied students the same position.
       const own = totals.find(item => item.student_number === student.student_number)
       if (own) {
-        const position = totals.findIndex(item => item.points === own.points) + 1
+        const position = totals.filter(item => item.average > own.average).length + 1
         if (!cancelled) setRank({ position, total: totals.length })
       }
       const nextRanks: Record<string, { position: number; total: number }> = {}
