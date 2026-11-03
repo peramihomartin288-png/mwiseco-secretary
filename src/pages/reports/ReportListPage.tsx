@@ -34,7 +34,7 @@ export default function ReportListPage() {
 
       const { data, error } = await supabase.from('results_school')
         .select('student_number, student_name, form, year, sex, exam_type, subjects, points, division, gpa')
-        .eq('form', form).eq('year', year).in('exam_type', examTypes).limit(10000)
+        .eq('form', form).eq('year', year).in('exam_type', examTypes).order('student_number', { ascending: true }).limit(10000)
 
       if (error) setError(error.message)
       else if (data) {
@@ -75,11 +75,20 @@ export default function ReportListPage() {
           }
         })
 
-        setStudents(combinedStudents.sort((a, b) => {
-          const numberA = Number(String(a.student_number || '').match(/(\d+)\s*$/)?.[1] || Number.MAX_SAFE_INTEGER)
-          const numberB = Number(String(b.student_number || '').match(/(\d+)\s*$/)?.[1] || Number.MAX_SAFE_INTEGER)
-          return numberA - numberB || String(a.student_number || '').localeCompare(String(b.student_number || ''))
-        }))
+        const getAdmissionSequence = (value: string) => {
+          const normalized = String(value || '').normalize('NFKC').replace(/\s+/g, '').toUpperCase()
+          const suffix = normalized.split('/').pop() || ''
+          const digits = suffix.match(/\d+/)?.[0]
+          return digits ? Number(digits) : Number.MAX_SAFE_INTEGER
+        }
+
+        // Sort by the numeric admission sequence (e.g. /0001, /0002 ... /0142),
+        // never by the student's name or by the text representation of the number.
+        const orderedStudents = [...combinedStudents].sort((a, b) => {
+          const difference = getAdmissionSequence(a.student_number) - getAdmissionSequence(b.student_number)
+          return difference || String(a.student_number || '').localeCompare(String(b.student_number || ''), undefined, { numeric: true, sensitivity: 'base' })
+        })
+        setStudents(orderedStudents)
       }
       setLoading(false)
     }
