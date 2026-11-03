@@ -105,14 +105,18 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
         const best7Points = studentGradePoints.sort((a, b) => a - b).slice(0, 7).reduce((sum, value) => sum + value, 0)
         totals.push({ student_number: studentNumber, average, division: getDivision(best7Points), points: best7Points })
       })
-      // Rank only students in the exact same Division + Points group.
-      // Within that group, highest overall average ranks first.
-      // Equal averages share a competition rank.
+      // Overall school rank follows the official points order:
+      // lower points rank first; students with the exact same points are
+      // ordered by higher average. The displayed total is the whole cohort,
+      // not just the student's points group. Equal averages share a rank.
       const own = totals.find(item => item.student_number === student.student_number)
       if (own) {
-        const samePointsGroup = totals.filter(item => item.division === own.division && item.points === own.points)
-        const position = samePointsGroup.filter(item => item.average > own.average).length + 1
-        if (!cancelled) setRank({ position, total: samePointsGroup.length })
+        const studentsAhead = totals.filter(item =>
+          item.points < own.points ||
+          (item.points === own.points && item.average > own.average)
+        ).length
+        const position = studentsAhead + 1
+        if (!cancelled) setRank({ position, total: totals.length })
       }
       const nextRanks: Record<string, { position: number; total: number }> = {}
       Object.entries(subjectMarks).forEach(([subject, entries]) => {
