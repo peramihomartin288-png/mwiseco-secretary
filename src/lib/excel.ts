@@ -169,16 +169,12 @@ export function parseResultsWorkbook(rows: any[][]): ParsedStudent[] {
     const subjects: Record<string, string> = {}
     const missing_subjects: string[] = []
     let subjectCount = 0
-    let hasAbs = false
-    let hasInc = false
 
     for (const { index, subject } of uniqueSubjectCols) {
       const raw = String(row[index] ?? '').trim()
       const missingType = isMissingCell(raw)
 
       if (missingType) {
-        if (missingType === 'ABS') hasAbs = true
-        if (missingType === 'INC') hasInc = true
         missing_subjects.push(subject)
         continue
       }
