@@ -111,7 +111,7 @@ export default function ReportsPage() {
         } 
         // Kama ni Terminal/Annual (kuunganisha alama mbili)
         else {
-          const combinedSubjects: Record<string, { m1: number, m2: number, wastani: number, grade: string, string: string }> = {}
+          const combinedSubjects: Record<string, { m1: number, m2: number, hasM1: boolean, hasM2: boolean, wastani: number, grade: string, string: string }> = {}
           
           records.forEach((rec: any) => {
             if (rec.subjects) {
@@ -121,10 +121,10 @@ export default function ReportsPage() {
                 else if (String(val).includes('|')) num = Number(String(val).split('|')[1].trim()) || 0
                 else num = Number(val) || 0
 
-                if (!combinedSubjects[subj]) combinedSubjects[subj] = { m1: 0, m2: 0, wastani: 0, grade: '', string: '' }
+                if (!combinedSubjects[subj]) combinedSubjects[subj] = { m1: 0, m2: 0, hasM1: false, hasM2: false, wastani: 0, grade: '', string: '' }
                 
-                if (rec.exam_type === 'March' || rec.exam_type === 'October') combinedSubjects[subj].m1 = num
-                if (rec.exam_type === 'June' || rec.exam_type === 'December') combinedSubjects[subj].m2 = num
+                if (rec.exam_type === 'March' || rec.exam_type === 'October') { combinedSubjects[subj].m1 = num; combinedSubjects[subj].hasM1 = true }
+                if (rec.exam_type === 'June' || rec.exam_type === 'December') { combinedSubjects[subj].m2 = num; combinedSubjects[subj].hasM2 = true }
               })
             }
           })
@@ -133,8 +133,9 @@ export default function ReportsPage() {
           let subjCount = 0
 
           Object.entries(combinedSubjects).forEach(([subj, data]: [string, any]) => {
-            // Wastani ni (M1 + M2) / 2
-            const avg = (data.m1 + data.m2) / 2
+            // Wastani huhesabiwa kwa mitihani iliyofanyika tu; kipindi kisichokuwepo si sifuri.
+            const availableMarks = [data.hasM1 ? data.m1 : null, data.hasM2 ? data.m2 : null].filter((v: number | null) => v !== null) as number[]
+            const avg = availableMarks.length ? availableMarks.reduce((sum, mark) => sum + mark, 0) / availableMarks.length : 0
             let grade = "F"
             if (avg >= 75) grade = "A"; else if (avg >= 65) grade = "B"; else if (avg >= 45) grade = "C"; else if (avg >= 30) grade = "D";
             
