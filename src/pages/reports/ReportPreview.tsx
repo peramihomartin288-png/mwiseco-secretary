@@ -212,8 +212,8 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
           .report-container .mt-3 { margin-top: 8px !important; }
           .report-container .mb-3 { margin-bottom: 7px !important; }
           .report-container img { max-height: 32px !important; width: auto !important; }
-          .report-container .signature-block { width: 48mm !important; min-height: 19mm !important; }
-          .report-container .signature-image { display: block !important; width: 44mm !important; height: 15mm !important; max-width: 44mm !important; max-height: 15mm !important; object-fit: contain !important; margin: 0 auto !important; }
+          .report-container .signature-block { width: 38mm !important; min-height: 0 !important; height: auto !important; }
+          .report-container .signature-image { display: block !important; width: 36mm !important; height: 11mm !important; max-width: 36mm !important; max-height: 11mm !important; object-fit: contain !important; margin: 1mm auto 0 !important; }
           .report-container table, .report-container tr { break-inside: avoid !important; page-break-inside: avoid !important; }
         }
         .report-container h2, .report-container h3, .report-container h4 { color: black !important; }
@@ -329,7 +329,7 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
         <div className="mt-3 text-[10px] sm:text-[11px] font-bold space-y-1">
           <div className="flex justify-between items-end gap-3">
             <p className="flex-1 min-w-0">Jina la mwalimu wa Darasa: <span className="border-b border-black inline-block min-w-[42mm] font-normal">{info?.class_teacher_name || ' '}</span></p>
-            <div className="signature-block w-[48mm] shrink-0 text-center flex flex-col items-center justify-end">
+            <div className="signature-block shrink-0 text-center flex flex-col items-center">
               <span className="font-bold">SAHIHI</span>
               {info?.class_teacher_signature ? (
                 <img src={info.class_teacher_signature} alt="Sahihi ya mwalimu wa darasa" className="signature-image object-contain" />
