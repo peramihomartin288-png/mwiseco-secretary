@@ -8,6 +8,9 @@ export type ParsedStudent = {
   subjects: Record<string, string>
   points: string
   division: string
+  missing_subjects?: string[]
+  missing_subjects_count?: number
+  status?: 'OK' | 'ABS' | 'INC'
 }
 
 export function downloadExcelTemplate(headers: string[], sample: string[], filename: string) {
@@ -39,10 +42,16 @@ export function generateStudentNumber(index: number, schoolNumber: string = 'S33
 
 const SUBJECT_ALIASES: Record<string, string> = {
   'h tanzania': 'HISTORY OF TANZANIA',
+  'h. tanzania': 'HISTORY OF TANZANIA',
+  'historia ya tanzania': 'HISTORY OF TANZANIA',
+  'history of tanzania': 'HISTORY OF TANZANIA',
   'historia': 'HISTORY OF TANZANIA',
-  'history': 'HISTORY',
+  'history': 'HISTORY (YA KAWAIDA)',
+  'bussines st': 'BUSINESS STUDIES',
+  'business st': 'BUSINESS STUDIES',
   'bussines': 'BUSINESS STUDIES',
   'business': 'BUSINESS STUDIES',
+  'biashara': 'BUSINESS STUDIES',
   'geography': 'GEOGRAPHY',
   'jiografia': 'GEOGRAPHY',
   'kiswahili': 'KISWAHILI',
@@ -51,17 +60,23 @@ const SUBJECT_ALIASES: Record<string, string> = {
   'physics': 'PHYSICS',
   'chemistry': 'CHEMISTRY',
   'biology': 'BIOLOGY',
-  'basic math': 'BASIC MATHEMATICS',
   'basic mathematics': 'BASIC MATHEMATICS',
+  'basic math': 'BASIC MATHEMATICS',
   'hisabati': 'BASIC MATHEMATICS',
+  'mathematics': 'BASIC MATHEMATICS',
+  'math': 'BASIC MATHEMATICS',
   'civics': 'CIVICS',
   'uraia': 'CIVICS',
 }
 
 function normalizeSubject(header: string): string | null {
-  const h = header.toLowerCase().trim().replace(/[^a-z ]/g, '')
+  const h = header.toLowerCase().trim().replace(/[^a-z ]/g, '').replace(/\s+/g, ' ')
   if (!h) return null
-  for (const key of Object.keys(SUBJECT_ALIASES)) {
+
+  if (SUBJECT_ALIASES[h]) return SUBJECT_ALIASES[h]
+
+  const keys = Object.keys(SUBJECT_ALIASES).sort((a, b) => b.length - a.length)
+  for (const key of keys) {
     if (h.includes(key)) return SUBJECT_ALIASES[key]
   }
   return null
@@ -77,6 +92,14 @@ function calculateDivision(pointsArr: number[]): string {
   return '0'
 }
 
+function isMissingCell(raw: string): 'ABS' | 'INC' | 'EMPTY' | null {
+  const v = raw.trim().toUpperCase()
+  if (v === 'ABS' || v === 'ABSENT') return 'ABS'
+  if (v === 'INC' || v === 'INCOMPLETE') return 'INC'
+  if (v === '' || v === '-' || v === '--') return 'EMPTY'
+  return null
+}
+
 export function parseResultsWorkbook(rows: any[][]): ParsedStudent[] {
   if (!rows.length) return []
 
@@ -84,10 +107,8 @@ export function parseResultsWorkbook(rows: any[][]): ParsedStudent[] {
   let nameColIndex = -1
   let sexColIndex = -1
   let numberColIndex = -1
-  let subjectsFound = false
   const subjectCols: { index: number; subject: string }[] = []
 
-  // Tafuta vichwa kwenye mistari 100 ya kwanza
   for (let i = 0; i < Math.min(rows.length, 100); i++) {
     const row = rows[i] || []
     let tempName = -1, tempSex = -1
@@ -95,14 +116,9 @@ export function parseResultsWorkbook(rows: any[][]): ParsedStudent[] {
 
     for (let j = 0; j < row.length; j++) {
       const val = String(row[j] || '').trim().toLowerCase()
-      
-      // Kubali "student name", "name", "jina", au "mwanafunzi"
+
       if (val.includes('name') || val.includes('jina') || val.includes('mwanafunzi')) tempName = j
-      
-      // Kubali "sex", "gender", "jinsia"
       if (val.includes('sex') || val.includes('gender') || val.includes('jinsia')) tempSex = j
-      
-      // Kubali "student no", "namba", "exam number"
       if (val.includes('student no') || val.includes('student number') || val.includes('exam number') || val.includes('namba')) numberColIndex = j
 
       const subj = normalizeSubject(val)
@@ -114,14 +130,26 @@ export function parseResultsWorkbook(rows: any[][]): ParsedStudent[] {
       nameColIndex = tempName
       sexColIndex = tempSex
       subjectCols.push(...tempSubjects)
-      subjectsFound = true
       break
     }
   }
 
-  if (headerIndex === -1 || !subjectsFound) {
+  if (headerIndex === -1 || !subjectCols.length) {
     throw new Error('Haikuweza kutambua vichwa vya Excel. Hakikisha kuna column ya Jina, Jinsia na angalau masomo 2.')
   }
+
+  const hasHTanzania = subjectCols.some(c => c.subject === 'HISTORY OF TANZANIA')
+  if (!hasHTanzania) {
+    const firstSubjectCol = subjectCols.length > 0 ? subjectCols[0].index : 5
+    subjectCols.unshift({ index: firstSubjectCol - 1, subject: 'HISTORY OF TANZANIA' })
+  }
+
+  const seenSubjects = new Set<string>()
+  const uniqueSubjectCols = subjectCols.filter(({ subject }) => {
+    if (seenSubjects.has(subject)) return false
+    seenSubjects.add(subject)
+    return true
+  })
 
   const students = new Map<string, ParsedStudent>()
   let counter = 0
@@ -129,7 +157,7 @@ export function parseResultsWorkbook(rows: any[][]): ParsedStudent[] {
   for (let i = headerIndex + 1; i < rows.length; i++) {
     const row = rows[i] || []
     const name = String(row[nameColIndex] || '').trim()
-    
+
     if (!name) continue
     if (/^(jumla|total|average|wastani|division|kidato|form|mwaka|year|school|shule|rahimu)/i.test(name)) continue
 
@@ -138,39 +166,70 @@ export function parseResultsWorkbook(rows: any[][]): ParsedStudent[] {
     if (!sex) continue
 
     const subjects: Record<string, string> = {}
+    const missing_subjects: string[] = []
     let subjectCount = 0
+    let hasAbs = false
+    let hasInc = false
 
-    for (const { index, subject } of subjectCols) {
-      const raw = String(row[index] || '').trim()
-      if (!raw) continue
-      
-      const num = Number(raw.replace(/[^0-9.]/g, ''))
-      if (!Number.isFinite(num) || num < 0 || num > 100) continue
+    for (const { index, subject } of uniqueSubjectCols) {
+      const raw = String(row[index] ?? '').trim()
+      const missingType = isMissingCell(raw)
+
+      if (missingType) {
+        if (missingType === 'ABS') hasAbs = true
+        if (missingType === 'INC') hasInc = true
+        missing_subjects.push(subject)
+        continue
+      }
+
+      const cleaned = raw.replace(/[^0-9.]/g, '')
+      if (!cleaned) {
+        missing_subjects.push(subject)
+        continue
+      }
+
+      const num = Number(cleaned)
+      if (!Number.isFinite(num) || num < 0 || num > 100) {
+        missing_subjects.push(subject)
+        continue
+      }
 
       const grade = gradeFromMarks(num)
-      if (!subjects[subject!]) {
-        subjects[subject!] = `${grade} | ${num}`
-        subjectCount++
-      }
+      subjects[subject] = `${grade} | ${num}`
+      subjectCount++
     }
 
-    if (!subjectCount) continue
-
     const existingNumber = numberColIndex !== -1 ? String(row[numberColIndex] || '').trim() : ''
-    const finalNumber = existingNumber && !/^\d+$/.test(existingNumber) 
-      ? existingNumber 
+    const finalNumber = existingNumber && !/^\d+$/.test(existingNumber)
+      ? existingNumber
       : generateStudentNumber(counter)
 
     const key = finalNumber.toUpperCase() + '-' + counter
 
-    const grades = Object.values(subjects).map(v => v.split(' | ')[0])
-    const pointsArr = grades.map(g => ({ A: 1, B: 2, C: 3, D: 4, F: 5 }[g] ?? 5))
-    pointsArr.sort((a, b) => a - b)
-    
-    const best7 = pointsArr.slice(0, 7)
-    const points = best7.length === 7 ? best7.reduce((a, b) => a + b, 0).toString() : '--'
-    
-    const division = pointsArr.length >= 7 ? calculateDivision(pointsArr) : '0'
+    let points = '--'
+    let division = '0'
+    let status: 'OK' | 'ABS' | 'INC' = 'OK'
+
+    if (subjectCount === 0) {
+      if (hasAbs) {
+        status = 'ABS'
+        division = 'ABS'
+      } else if (hasInc) {
+        status = 'INC'
+        division = 'INC'
+      } else {
+        status = 'ABS'
+        division = 'ABS'
+      }
+    } else {
+      const grades = Object.values(subjects).map(v => v.split(' | ')[0])
+      const pointsArr = grades.map(g => ({ A: 1, B: 2, C: 3, D: 4, F: 5 }[g] ?? 5))
+      pointsArr.sort((a, b) => a - b)
+
+      const best7 = pointsArr.slice(0, 7)
+      points = best7.length === 7 ? best7.reduce((a, b) => a + b, 0).toString() : '--'
+      division = pointsArr.length >= 7 ? calculateDivision(pointsArr) : '0'
+    }
 
     students.set(key, {
       key,
@@ -180,6 +239,9 @@ export function parseResultsWorkbook(rows: any[][]): ParsedStudent[] {
       subjects,
       points,
       division,
+      missing_subjects: missing_subjects.length ? missing_subjects : undefined,
+      missing_subjects_count: missing_subjects.length || undefined,
+      status,
     })
     counter++
   }
