@@ -83,6 +83,7 @@ function normalizeSubject(header: string): string | null {
 }
 
 function calculateDivision(pointsArr: number[]): string {
+  if (pointsArr.length === 0) return 'ABS'
   if (pointsArr.length < 7) return '0'
   const total = pointsArr.slice(0, 7).reduce((a, b) => a + b, 0)
   if (total <= 17) return 'I'
@@ -210,26 +211,18 @@ export function parseResultsWorkbook(rows: any[][]): ParsedStudent[] {
     let division = '0'
     let status: 'OK' | 'ABS' | 'INC' = 'OK'
 
-    if (subjectCount === 0) {
-      if (hasAbs) {
-        status = 'ABS'
-        division = 'ABS'
-      } else if (hasInc) {
-        status = 'INC'
-        division = 'INC'
-      } else {
-        status = 'ABS'
-        division = 'ABS'
-      }
-    } else {
-      const grades = Object.values(subjects).map(v => v.split(' | ')[0])
-      const pointsArr = grades.map(g => ({ A: 1, B: 2, C: 3, D: 4, F: 5 }[g] ?? 5))
-      pointsArr.sort((a, b) => a - b)
+    const grades = Object.values(subjects).map(v => v.split(' | ')[0])
+    const pointsArr = grades.map(g => ({ A: 1, B: 2, C: 3, D: 4, F: 5 }[g] ?? 5))
+    pointsArr.sort((a, b) => a - b)
 
-      const best7 = pointsArr.slice(0, 7)
-      points = best7.length === 7 ? best7.reduce((a, b) => a + b, 0).toString() : '--'
-      division = pointsArr.length >= 7 ? calculateDivision(pointsArr) : '0'
-    }
+    const best7 = pointsArr.slice(0, 7)
+    points = best7.length === 7 ? best7.reduce((a, b) => a + b, 0).toString() : '--'
+    
+    division = calculateDivision(pointsArr)
+    
+    if (division === 'ABS') status = 'ABS'
+    else if (division === 'INC') status = 'INC'
+    else status = 'OK' 
 
     students.set(key, {
       key,
