@@ -137,7 +137,19 @@ export default function ReportResults() {
         }
       })
 
-      setStudents(combinedStudents.sort((a,b) => a.student_name.localeCompare(b.student_name)))
+      const getAdmissionSequence = (value: string) => {
+        const normalized = String(value || '').normalize('NFKC').replace(/\\s+/g, '').toUpperCase()
+        const suffix = normalized.split('/').pop() || ''
+        const digits = suffix.match(/\\d+/)?.[0]
+        return digits ? Number(digits) : Number.MAX_SAFE_INTEGER
+      }
+      // Panga orodha kwa namba ya usajili (sehemu ya mwisho baada ya /),
+      // si kwa jina; tumia namba kama namba ili 2 itangulie 10.
+      const orderedStudents = [...combinedStudents].sort((a, b) => {
+        const difference = getAdmissionSequence(a.student_number) - getAdmissionSequence(b.student_number)
+        return difference || String(a.student_number || '').localeCompare(String(b.student_number || ''), undefined, { numeric: true, sensitivity: 'base' })
+      })
+      setStudents(orderedStudents)
     }
     setLoading(false)
   }
