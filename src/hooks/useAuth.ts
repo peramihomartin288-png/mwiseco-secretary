@@ -60,6 +60,7 @@ export function useAuth() {
 
       try {
         await authRequest({ action: 'verify', token })
+        localStorage.setItem('mwiseco_last_active', String(Date.now()))
         if (active) setIsLoggedIn(true)
       } catch {
         localStorage.removeItem(SESSION_KEY)
@@ -107,7 +108,7 @@ export function useAuth() {
       window.clearInterval(interval)
       events.forEach(event => window.removeEventListener(event, markActivity))
     }
-  }, [isLoggedIn])
+  }, [isLoggedIn, endSession])
 
   const signIn = async (email: string, password: string) => {
     const result = await authRequest({ action: 'login', email, password })
