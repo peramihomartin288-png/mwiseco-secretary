@@ -31,6 +31,8 @@ const secureFetch: typeof fetch = async (input, init) => {
         supabaseUrl,
       )
       proxyUrl.search = targetUrl.search
+      // Query parameter is a reliable fallback when custom headers are stripped by a proxy.
+      proxyUrl.searchParams.set('__mwiseco_method', request.method.toUpperCase())
       headers.set('x-mwiseco-admin-session', token)
       // Supabase Edge Function gateways reject GET/HEAD on function routes.
       // Tunnel the original REST verb in a header and POST to the function.
