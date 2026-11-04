@@ -1,103 +1,126 @@
-import { useState, useEffect } from 'react'
-import { supabase } from '../lib/supabase'
+import { useState, useEffect, useCallback } from 'react'
 
-const SESSION_TIMEOUT_MS = 5 * 60 * 1000 // Dakika 5 kwa milliseconds
+const SESSION_KEY = 'mwiseco_admin_session'
+const IDLE_TIMEOUT_MS = 5 * 60 * 1000
+const API_URL = import.meta.env.VITE_SUPABASE_URL
+const API_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY
+
+async function authRequest(body: Record<string, unknown>) {
+  const response = await fetch(`${API_URL}/functions/v1/mwiseco-admin-api`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      apikey: API_KEY,
+    },
+    body: JSON.stringify(body),
+    cache: 'no-store',
+  })
+
+  const result = await response.json().catch(() => ({}))
+  if (!response.ok) throw new Error(result?.error || 'Imeshindikana kuthibitisha akaunti')
+  return result
+}
+
+function clearLegacySession() {
+  localStorage.removeItem('mwiseco_secretary')
+  localStorage.removeItem('mwiseco_email')
+  localStorage.removeItem('mwiseco_last_active')
+}
 
 export function useAuth() {
-  const [isLoggedIn, setIsLoggedIn] = useState<boolean>(false)
+  const [isLoggedIn, setIsLoggedIn] = useState(false)
   const [loading, setLoading] = useState(true)
 
-  useEffect(() => {
-    const checkAuth = () => {
-      const loggedIn = localStorage.getItem('mwiseco_secretary') === 'true'
-      const lastActive = localStorage.getItem('mwiseco_last_active')
-      
-      if (loggedIn && lastActive) {
-        const now = new Date().getTime()
-        const timePassed = now - parseInt(lastActive, 10)
-        
-        // Kama muda umepita dakika 5, toa mtumiaji
-        if (timePassed > SESSION_TIMEOUT_MS) {
-          localStorage.removeItem('mwiseco_secretary')
-          localStorage.removeItem('mwiseco_email')
-          localStorage.removeItem('mwiseco_last_active')
-          setIsLoggedIn(false)
-        } else {
-          setIsLoggedIn(true)
-        }
-      } else {
-        setIsLoggedIn(false)
-      }
-      setLoading(false)
+  const endSession = useCallback(async () => {
+    const token = localStorage.getItem(SESSION_KEY)
+    try {
+      if (token) await authRequest({ action: 'logout', token })
+    } catch {
+      // Clear local state even if the network is unavailable.
+    } finally {
+      localStorage.removeItem(SESSION_KEY)
+      clearLegacySession()
+      setIsLoggedIn(false)
     }
-
-    checkAuth()
   }, [])
 
-  // Sasisha muda wa mwisho wa mtumiaji kuwa active
-  const updateActivity = () => {
-    if (localStorage.getItem('mwiseco_secretary') === 'true') {
-      localStorage.setItem('mwiseco_last_active', new Date().getTime().toString())
-    }
-  }
-
-  // Weka event listeners kwa ajili ya kufuatilia activity
   useEffect(() => {
-    if (isLoggedIn) {
-      // Sasisha muda kila mtumiaji anapofanya kitu
-      window.addEventListener('mousemove', updateActivity)
-      window.addEventListener('keydown', updateActivity)
-      window.addEventListener('click', updateActivity)
-      window.addEventListener('scroll', updateActivity)
-      
-      // Angalia kila sekunde kama muda umepita
-      const interval = setInterval(() => {
-        const lastActive = localStorage.getItem('mwiseco_last_active')
-        if (lastActive) {
-          const now = new Date().getTime()
-          const timePassed = now - parseInt(lastActive, 10)
-          if (timePassed > SESSION_TIMEOUT_MS) {
-            localStorage.removeItem('mwiseco_secretary')
-            localStorage.removeItem('mwiseco_email')
-            localStorage.removeItem('mwiseco_last_active')
-            setIsLoggedIn(false)
-          }
-        }
-      }, 1000)
+    let active = true
 
-      return () => {
-        window.removeEventListener('mousemove', updateActivity)
-        window.removeEventListener('keydown', updateActivity)
-        window.removeEventListener('click', updateActivity)
-        window.removeEventListener('scroll', updateActivity)
-        clearInterval(interval)
+    const checkAuth = async () => {
+      clearLegacySession()
+      const token = localStorage.getItem(SESSION_KEY)
+      if (!token) {
+        if (active) {
+          setIsLoggedIn(false)
+          setLoading(false)
+        }
+        return
+      }
+
+      try {
+        await authRequest({ action: 'verify', token })
+        localStorage.setItem('mwiseco_last_active', String(Date.now()))
+        if (active) setIsLoggedIn(true)
+      } catch {
+        localStorage.removeItem(SESSION_KEY)
+        if (active) setIsLoggedIn(false)
+      } finally {
+        if (active) setLoading(false)
       }
     }
-  }, [isLoggedIn])
 
-  const signIn = async (email: string, password: string) => {
-    const { data, error } = await supabase
-      .from('admin_settings')
-      .select('*')
-      .eq('email', email)
-      .eq('password', password)
-      .maybeSingle()
+    void checkAuth()
+    return () => { active = false }
+  }, [])
 
-    if (error || !data) {
-      throw new Error('Barua pepe au nenosiri si sahihi')
+  useEffect(() => {
+    if (!isLoggedIn) return
+
+    const verifySession = async () => {
+      const token = localStorage.getItem(SESSION_KEY)
+      if (!token) {
+        setIsLoggedIn(false)
+        return
+      }
+      try {
+        await authRequest({ action: 'verify', token })
+      } catch {
+        localStorage.removeItem(SESSION_KEY)
+        setIsLoggedIn(false)
+      }
     }
 
-    localStorage.setItem('mwiseco_secretary', 'true')
-    localStorage.setItem('mwiseco_email', email)
-    localStorage.setItem('mwiseco_last_active', new Date().getTime().toString())
+    const markActivity = () => localStorage.setItem('mwiseco_last_active', String(Date.now()))
+    const events: (keyof WindowEventMap)[] = ['pointerdown', 'keydown', 'touchstart', 'scroll']
+    events.forEach(event => window.addEventListener(event, markActivity, { passive: true }))
+
+    const interval = window.setInterval(() => {
+      const last = Number(localStorage.getItem('mwiseco_last_active') || 0)
+      if (!last || Date.now() - last > IDLE_TIMEOUT_MS) {
+        void endSession()
+        return
+      }
+      void verifySession()
+    }, 30_000)
+
+    return () => {
+      window.clearInterval(interval)
+      events.forEach(event => window.removeEventListener(event, markActivity))
+    }
+  }, [isLoggedIn, endSession])
+
+  const signIn = async (email: string, password: string) => {
+    const result = await authRequest({ action: 'login', email, password })
+    if (!result?.token) throw new Error('Seva haikuanzisha kikao salama')
+    localStorage.setItem(SESSION_KEY, result.token)
+    clearLegacySession()
+    localStorage.setItem('mwiseco_last_active', String(Date.now()))
     setIsLoggedIn(true)
   }
 
-  const signOut = () => {
-    localStorage.removeItem('mwiseco_secretary')
-    localStorage.removeItem('mwiseco_email')
-    localStorage.removeItem('mwiseco_last_active')
-    setIsLoggedIn(false)
+  const signOut = async () => {
+    await endSession()
   }
 
   return { isLoggedIn, loading, signIn, signOut }
