@@ -90,8 +90,23 @@ export function useAuth() {
       }
     }
 
-    const interval = window.setInterval(() => { void verifySession() }, 30_000)
-    return () => window.clearInterval(interval)
+    const markActivity = () => localStorage.setItem('mwiseco_last_active', String(Date.now()))
+    const events: (keyof WindowEventMap)[] = ['pointerdown', 'keydown', 'touchstart', 'scroll']
+    events.forEach(event => window.addEventListener(event, markActivity, { passive: true }))
+
+    const interval = window.setInterval(() => {
+      const last = Number(localStorage.getItem('mwiseco_last_active') || 0)
+      if (!last || Date.now() - last > IDLE_TIMEOUT_MS) {
+        void endSession()
+        return
+      }
+      void verifySession()
+    }, 30_000)
+
+    return () => {
+      window.clearInterval(interval)
+      events.forEach(event => window.removeEventListener(event, markActivity))
+    }
   }, [isLoggedIn])
 
   const signIn = async (email: string, password: string) => {
@@ -99,6 +114,7 @@ export function useAuth() {
     if (!result?.token) throw new Error('Seva haikuanzisha kikao salama')
     localStorage.setItem(SESSION_KEY, result.token)
     clearLegacySession()
+    localStorage.setItem('mwiseco_last_active', String(Date.now()))
     setIsLoggedIn(true)
   }
 
