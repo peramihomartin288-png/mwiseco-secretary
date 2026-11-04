@@ -32,9 +32,12 @@ const secureFetch: typeof fetch = async (input, init) => {
       )
       proxyUrl.search = targetUrl.search
       headers.set('x-mwiseco-admin-session', token)
-      const body = ['GET', 'HEAD'].includes(request.method) ? undefined : await request.arrayBuffer()
+      // Supabase Edge Function gateways reject GET/HEAD on function routes.
+      // Tunnel the original REST verb in a header and POST to the function.
+      headers.set('x-mwiseco-original-method', request.method.toUpperCase())
+      const body = ['GET', 'HEAD'].includes(request.method.toUpperCase()) ? undefined : await request.arrayBuffer()
       return fetch(new Request(proxyUrl.toString(), {
-        method: request.method,
+        method: 'POST',
         headers,
         body,
         signal: request.signal,
