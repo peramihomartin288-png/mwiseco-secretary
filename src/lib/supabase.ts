@@ -32,7 +32,15 @@ const secureFetch: typeof fetch = async (input, init) => {
       )
       proxyUrl.search = targetUrl.search
       headers.set('x-mwiseco-admin-session', token)
-      return fetch(new Request(proxyUrl.toString(), new Request(request, { headers })))
+      const body = ['GET', 'HEAD'].includes(request.method) ? undefined : await request.arrayBuffer()
+      return fetch(new Request(proxyUrl.toString(), {
+        method: request.method,
+        headers,
+        body,
+        signal: request.signal,
+        redirect: request.redirect,
+        cache: 'no-store',
+      }))
     }
 
     if (targetUrl.pathname.startsWith('/functions/v1/')) {
