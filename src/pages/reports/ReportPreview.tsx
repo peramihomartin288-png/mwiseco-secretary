@@ -57,7 +57,7 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
     let cancelled = false
     const computeRank = async () => {
       const examTypes = exam === 'Terminal' ? ['March', 'June']
-        : exam === 'Annual' ? ['October', 'December']
+        : exam === 'Annual' ? ['Midannual', 'Annual']
         : [exam]
       const { data, error } = await supabase.from('results_school')
         .select('student_number, student_name, subjects, exam_type')
