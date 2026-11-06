@@ -15,24 +15,31 @@ const genderRank = (student: StudentSortable): number => {
     .trim()
     .toLowerCase()
     .normalize('NFD')
-    .replace(/[\\u0300-\\u036f]/g, '')
-  // Accept database codes (F/M), English labels and Swahili labels,
-  // including values such as "KE (F)" and "ME (M)".
-  if (/^(f|female|ke|girl|girls|msichana|wasichana)(\\b|\\s|\\()/i.test(raw)) return 0
-  if (/^(m|male|me|boy|boys|mvulana|wavulana)(\\b|\\s|\\()/i.test(raw)) return 1
+    .replace(/[\u0300-\u036f]/g, '')
+
+  // Recognize F/M, KE/ME, English, and Swahili gender labels.
+  if (/^(f|female|ke|girl|girls|msichana|wasichana)(\b|\s|\()/i.test(raw)) return 0
+  if (/^(m|male|me|boy|boys|mvulana|wavulana)(\b|\s|\()/i.test(raw)) return 1
   return 2
 }
 
 const studentName = (student: StudentSortable): string =>
-  String(student.student_name ?? student.candidate_name ?? student.full_name ??
-    student.name ?? student.student_number ?? student.exam_number ?? '')
-    .trim()
+  String(
+    student.student_name ??
+    student.candidate_name ??
+    student.full_name ??
+    student.name ??
+    student.student_number ??
+    student.exam_number ??
+    ''
+  ).trim()
 
-/** Wasichana A-Z, kisha wavulana A-Z; records with unknown sex follow last. */
+/** Girls A-Z first, then boys A-Z; unknown gender values come last. */
 export const sortGirlsFirst = <T extends StudentSortable>(students: T[]): T[] =>
   [...students].sort((a, b) => {
     const byGender = genderRank(a) - genderRank(b)
     if (byGender !== 0) return byGender
+
     return studentName(a).localeCompare(studentName(b), 'en', {
       sensitivity: 'base',
       numeric: true,
