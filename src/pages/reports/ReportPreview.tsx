@@ -321,7 +321,7 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
               <tr className="bg-[#e6f0fa] text-black">
                 {isTwoColumns ? (
                   <>
-                    <th className="border border-black p-0.5 text-center w-[10%]">MANOJEEO</th>
+                    <th className="border border-black p-0.5 text-center w-[10%]">MAZOEZI</th>
                     <th className="border border-black p-0.5 text-center w-[10%]">{exam === 'Annual' ? 'ANNUAL' : 'TERMINAL'}</th>
                     <th className="border border-black p-0.5 text-center w-[10%]">WASTANI</th>
                   </>
