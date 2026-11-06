@@ -26,20 +26,20 @@ export default function ReportsPage() {
   useEffect(() => {
     const fetchExams = async () => {
       setLoadingGroups(true)
-      const { data } = await supabase.from('results_school').select('exam_type, form').eq('year', year)
+      const { data } = await supabase.from('results_school').select('exam_type, form, student_number').eq('year', year)
       
       if (data) {
-        const groups = new Map<string, { exam_type: string, form: string, count: number }>()
+        const groups = new Map<string, { exam_type: string, form: string, studentNumbers: Set<string> }>()
         data.forEach((d: any) => {
           let displayExam = d.exam_type
           if (d.exam_type === 'March' || d.exam_type === 'June') displayExam = 'Terminal'
           else if (d.exam_type === 'October' || d.exam_type === 'December' || d.exam_type === 'Midannual' || d.exam_type === 'Annual') displayExam = 'Annual'
           
           const key = `${displayExam}-${d.form}`
-          if (!groups.has(key)) groups.set(key, { exam_type: displayExam, form: d.form, count: 0 })
-          groups.get(key)!.count++
+          if (!groups.has(key)) groups.set(key, { exam_type: displayExam, form: d.form, studentNumbers: new Set<string>() })
+          if (d.student_number) groups.get(key)!.studentNumbers.add(String(d.student_number))
         })
-        setExamGroups(Array.from(groups.values()).sort((a, b) => a.exam_type.localeCompare(b.exam_type)))
+        setExamGroups(Array.from(groups.values()).map(({ studentNumbers, ...group }) => ({ ...group, count: studentNumbers.size })).sort((a, b) => a.exam_type.localeCompare(b.exam_type)))
       }
       setLoadingGroups(false)
     }
