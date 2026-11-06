@@ -33,7 +33,7 @@ export default function ReportsPage() {
         data.forEach((d: any) => {
           let displayExam = d.exam_type
           if (d.exam_type === 'March' || d.exam_type === 'June') displayExam = 'Terminal'
-          else if (d.exam_type === 'October' || d.exam_type === 'December') displayExam = 'Annual'
+          else if (d.exam_type === 'October' || d.exam_type === 'December' || d.exam_type === 'Midannual' || d.exam_type === 'Annual') displayExam = 'Annual'
           
           const key = `${displayExam}-${d.form}`
           if (!groups.has(key)) groups.set(key, { exam_type: displayExam, form: d.form, count: 0 })
@@ -60,7 +60,7 @@ export default function ReportsPage() {
 
     let examTypes: string[] = []
     if (group.exam_type === 'Terminal') examTypes = ['March', 'June']
-    else if (group.exam_type === 'Annual') examTypes = ['October', 'December']
+    else if (group.exam_type === 'Annual') examTypes = ['Midannual', 'Annual']
     else examTypes = [group.exam_type]
 
     const { data, error } = await supabase.from('results_school')
@@ -123,8 +123,8 @@ export default function ReportsPage() {
 
                 if (!combinedSubjects[subj]) combinedSubjects[subj] = { m1: 0, m2: 0, hasM1: false, hasM2: false, wastani: 0, grade: '', string: '' }
                 
-                if (rec.exam_type === 'March' || rec.exam_type === 'October') { combinedSubjects[subj].m1 = num; combinedSubjects[subj].hasM1 = true }
-                if (rec.exam_type === 'June' || rec.exam_type === 'December') { combinedSubjects[subj].m2 = num; combinedSubjects[subj].hasM2 = true }
+                if (rec.exam_type === 'March' || rec.exam_type === 'October' || rec.exam_type === 'Midannual') { combinedSubjects[subj].m1 = num; combinedSubjects[subj].hasM1 = true }
+                if (rec.exam_type === 'June' || rec.exam_type === 'December' || rec.exam_type === 'Annual') { combinedSubjects[subj].m2 = num; combinedSubjects[subj].hasM2 = true }
               })
             }
           })
