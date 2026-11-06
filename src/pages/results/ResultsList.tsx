@@ -3,6 +3,7 @@ import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import AppLayout from '../../components/layout/AppLayout'
+import * as XLSX from 'xlsx'
 
 export default function ResultsList() {
   const [groups, setGroups] = useState<any[]>([])
@@ -12,6 +13,101 @@ export default function ResultsList() {
   const [category, setCategory] = useState<'NECTA' | 'SHULE' | null>(null)
   const [selectedForm, setSelectedForm] = useState<string>('')
   const [selectedExam, setSelectedExam] = useState<string>('')
+
+  const escapeHtml = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, char => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[char] || char))
+
+  const downloadGroupResults = async (group: any, format: 'excel' | 'pdf') => {
+    const printWindow = format === 'pdf' ? window.open('', '_blank') : null
+    if (format === 'pdf' && !printWindow) {
+      alert('Ruhusu pop-up kwenye browser ili kufungua ukurasa wa kuchapisha.')
+      return
+    }
+    try {
+      const { data, error } = await supabase.from('results_school').select('*')
+        .eq('exam_type', group.exam_type).eq('form', group.form)
+        .eq('year', String(group.year)).order('student_name', { ascending: true })
+      if (error) throw error
+      const rows = data || []
+      if (!rows.length) throw new Error('Hakuna matokeo ya kundi hili yaliyopatikana.')
+
+      const divisions = ['I', 'II', 'III', 'IV', '0']
+      const genders = ['M', 'F']
+      const count = (sex: string, division: string) => rows.filter((r: any) =>
+        String(r.sex || '').toUpperCase() === sex && String(r.division || '').toUpperCase() === division).length
+      const total = (division: string) => rows.filter((r: any) =>
+        String(r.division || '').toUpperCase() === division).length
+      const pointsTotal = rows.reduce((sum: number, r: any) => sum + (Number(r.points) || 0), 0)
+      const gpa = group.centre_gpa != null ? Number(group.centre_gpa).toFixed(2) :
+        (rows.length ? (pointsTotal / rows.length / 7).toFixed(2) : '0.00')
+      const subjects: string[] = Array.from(new Set<string>(rows.flatMap((r: any): string[] =>
+        r.subjects && typeof r.subjects === 'object' && !Array.isArray(r.subjects) ? Object.keys(r.subjects) : []
+      ))).sort()
+      const summaryRows = [
+        ['MUHTASARI WA GPA NA DIVISION', '', '', '', '', '', '', ''],
+        [`GPA ya Jumla: ${gpa}`, '', '', '', '', '', '', ''],
+        ['JINSIA', 'DIV I', 'DIV II', 'DIV III', 'DIV IV', 'DIV 0', 'ABS', 'JUMLA'],
+        ...genders.map(sex => [
+          sex === 'M' ? 'ME (M)' : 'KE (F)', ...divisions.map(div => count(sex, div)),
+          rows.filter((r: any) => String(r.sex || '').toUpperCase() === sex &&
+            (!r.division || String(r.division).toUpperCase() === 'ABS')).length,
+          rows.filter((r: any) => String(r.sex || '').toUpperCase() === sex).length
+        ]),
+        ['JUMLA', ...divisions.map(total),
+          rows.filter((r: any) => !r.division || String(r.division).toUpperCase() === 'ABS').length, rows.length]
+      ]
+      const headers = ['JINA', 'NAMBA', 'JINSIA', 'DIVISION', ...subjects.map(s => s.toUpperCase())]
+      const studentRows = rows.map((r: any) => [
+        r.student_name || '—', r.student_number || '—', r.sex || '—', r.division || 'ABS',
+        ...subjects.map(s => r.subjects?.[s] == null ? '—' : String(r.subjects[s]))
+      ])
+      const fileBase = `Matokeo_${group.form}_${group.exam_type}_${group.year}`.replace(/[^a-zA-Z0-9_-]/g, '_')
+
+      if (format === 'excel') {
+        const sheet = XLSX.utils.aoa_to_sheet([
+          ['MWISHO WA SHAMBA SECONDARY SCHOOL'],
+          [`MATOKEO YA ${String(group.exam_type).toUpperCase()} — ${group.form} — ${group.year}`],
+          [], ...summaryRows, [], ['ORODHA YA MATOKEO (WANAFUNZI)'], headers, ...studentRows
+        ])
+        sheet['!cols'] = headers.map((h, i) => ({ wch: i === 0 ? 30 : i === 1 ? 16 : i < 4 ? 12 : 14 }))
+        const book = XLSX.utils.book_new()
+        XLSX.utils.book_append_sheet(book, sheet, 'Matokeo')
+        XLSX.writeFile(book, `${fileBase}.xlsx`)
+      } else if (printWindow) {
+        const summaryHtml = summaryRows.map((row, index) =>
+          `<tr>${row.map(cell => `<${index === 0 || index === 2 ? 'th' : 'td'}>${escapeHtml(cell)}</${index === 0 || index === 2 ? 'th' : 'td'}>`).join('')}</tr>`
+        ).join('')
+        const tableHtml = studentRows.map(row =>
+          `<tr>${row.map(cell => `<td>${escapeHtml(cell)}</td>`).join('')}</tr>`
+        ).join('')
+        printWindow.document.open()
+        printWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(fileBase)}</title>
+          <style>
+            @page{size:A4 landscape;margin:10mm}*{box-sizing:border-box}body{font-family:Arial,sans-serif;color:#172033;font-size:10px}
+            h1{text-align:center;font-size:18px;margin:0 0 4px;color:#082d59}h2{text-align:center;font-size:13px;margin:0 0 16px}
+            h3{font-size:12px;margin:14px 0 6px;color:#123b68}.summary{width:100%;border-collapse:collapse;margin-bottom:12px}
+            table{width:100%;border-collapse:collapse}th{background:#123e70;color:#fff;font-weight:bold}
+            th,td{border:1px solid #cbd5e1;padding:5px;text-align:center;vertical-align:top}
+            tbody tr:nth-child(even){background:#f1f5f9}td:first-child{text-align:left}
+            .meta{text-align:center;margin:0 0 12px;color:#475569}
+            @media screen{body{padding:18px}.print{margin:12px auto;display:block;padding:10px 18px;background:#123e70;color:white;border:0;border-radius:6px}}
+            @media print{.print{display:none}}
+          </style></head><body>
+          <h1>MWISHO WA SHAMBA SECONDARY SCHOOL</h1>
+          <h2>MATOKEO YA ${escapeHtml(String(group.exam_type).toUpperCase())} — ${escapeHtml(group.form)} — ${escapeHtml(group.year)}</h2>
+          <p class="meta">Jumla ya wanafunzi: <b>${rows.length}</b> | GPA ya jumla: <b>${gpa}</b></p>
+          <h3>MUHTASARI WA GPA NA DIVISION</h3><table class="summary"><tbody>${summaryHtml}</tbody></table>
+          <h3>ORODHA YA MATOKEO (WANAFUNZI)</h3><table><thead><tr>${headers.map(h => `<th>${escapeHtml(h)}</th>`).join('')}</tr></thead><tbody>${tableHtml}</tbody></table>
+          <button class="print" onclick="window.print()">CHAPISHA / HIFADHI KAMA PDF</button>
+          <script>window.onload=()=>setTimeout(()=>window.print(),500)</script></body></html>`)
+        printWindow.document.close()
+      }
+    } catch (error) {
+      if (printWindow && !printWindow.closed) printWindow.close()
+      alert(error instanceof Error ? error.message : 'Imeshindikana kuandaa faili la matokeo.')
+    }
+  }
 
   useEffect(() => {
     const fetchGroups = async () => {
@@ -473,6 +569,12 @@ export default function ResultsList() {
                                 </svg>
                               </span>
                             </div>
+                            {category === 'SHULE' && (
+                              <div className="mt-3 flex flex-wrap gap-2" onClick={event => event.stopPropagation()}>
+                                <button onClick={() => void downloadGroupResults(group, 'pdf')} className="rounded-lg border border-indigo-200 bg-white px-3 py-2 text-[11px] font-bold text-indigo-700 hover:bg-indigo-50">⬇ PDF / Chapisha</button>
+                                <button onClick={() => void downloadGroupResults(group, 'excel')} className="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-[11px] font-bold text-emerald-700 hover:bg-emerald-50">⬇ Excel</button>
+                              </div>
+                            )}
                           </div>
                         )
                       })}
