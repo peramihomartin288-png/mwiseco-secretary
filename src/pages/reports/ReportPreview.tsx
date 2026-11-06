@@ -192,6 +192,8 @@ export default function ReportPreview({ student, exam, form, year, onBack, bulkM
           body { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
           nav, header, aside, footer, button, .print\\:hidden { display: none !important; }
           .report-print-root { display: block !important; width: 210mm !important; min-height: 0 !important; height: auto !important; margin: 0 !important; padding: 0 !important; background: #fff !important; }
+          .bulk-report-item { page-break-after: always !important; break-after: page !important; }
+          .bulk-report-item:last-child { page-break-after: auto !important; break-after: auto !important; }
           .report-container {
             box-sizing: border-box !important;
             width: 210mm !important;
