@@ -105,8 +105,8 @@ export default function ResultsList() {
           <p class="meta">Jumla ya wanafunzi: <b>${rows.length}</b> | GPA ya jumla: <b>${gpa}</b></p>
           <h3>MUHTASARI WA GPA NA DIVISION</h3><table class="summary"><tbody>${summaryHtml}</tbody></table>
           <h3>ORODHA YA MATOKEO (WANAFUNZI)</h3><table><thead><tr>${headers.map(h => `<th>${escapeHtml(h)}</th>`).join('')}</tr></thead><tbody>${tableHtml}</tbody></table>
-          <button class="print" onclick="window.print()">CHAPISHA / HIFADHI KAMA PDF</button>
-          <script>window.onload=()=>setTimeout(()=>window.print(),500)</script></body></html>`)
+          <p class="meta">Kwenye simu: bonyeza kitufe hapa chini, kisha kwenye menyu ya printer chagua “Save as PDF / Hifadhi kama PDF”.</p>
+          <button class="print" onclick="window.focus();window.print()">CHAPISHA / HIFADHI KAMA PDF</button></body></html>`)
         printWindow.document.close()
       }
     } catch (error) {
