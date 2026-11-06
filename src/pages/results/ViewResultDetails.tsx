@@ -112,17 +112,9 @@ export default function ViewResultDetails() {
   }
 
   // Filter & sort
-  const filteredStudents = students
-    .filter(s => !searchTerm || 
-      (isNecta ? s.exam_number : s.student_name)?.toLowerCase().includes(searchTerm.toLowerCase())
-    )
-    .sort((a, b) => {
-      if (sortBy === 'points') return (parseInt(a.points) || 0) - (parseInt(b.points) || 0)
-      if (sortBy === 'division') return (a.division || 'Z').localeCompare(b.division || 'Z')
-      const aKey = isNecta ? a.exam_number : a.student_name
-      const bKey = isNecta ? b.exam_number : b.student_name
-      return (aKey || '').localeCompare(bKey || '')
-    })
+  const filteredStudents = sortGirlsFirst(students.filter(s => !searchTerm ||
+    (isNecta ? s.exam_number : s.student_name)?.toLowerCase().includes(searchTerm.toLowerCase())
+  ))
 
   const divisionCounts = {
     I: centreData?.div_1 || 0,
