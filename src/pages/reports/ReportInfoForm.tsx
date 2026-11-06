@@ -169,7 +169,15 @@ export default function ReportInfoForm({ exam, form, year, onSaved }: { exam: st
       if (error) setError(error.message)
       else if (data && data.length > 0) {
         const saved = data[0]
-        setInfo({ ...defaultInfo, ...saved })
+        // Only hydrate editable report fields. Never carry database-managed
+        // id/created_at values into a later upsert payload.
+        const savedInfo = Object.fromEntries(
+          (Object.keys(defaultInfo) as (keyof ReportInfo)[]).map(key => [
+            key,
+            saved[key] ?? defaultInfo[key],
+          ]),
+        ) as ReportInfo
+        setInfo(savedInfo)
         setHiddenFields([])
       } else {
         setInfo(defaultInfo); setHiddenFields([])
@@ -180,21 +188,31 @@ export default function ReportInfoForm({ exam, form, year, onSaved }: { exam: st
   }, [exam, form, year])
 
   const handleSave = async () => {
-    setLoading(true); setError('')
-    const payload = { form, exam_type: exam, year, ...info, updated_at: new Date().toISOString() }
-    
-    // Tumia upsert ili kuzuia duplicate key error
-    const { error } = await supabase
-      .from('report_info')
-      .upsert([payload], { onConflict: 'form,exam_type,year' })
-      
-    if (error) { 
-      setError(error.message)
-      setLoading(false) 
-    }
-    else { 
-      onSaved(); 
-      setLoading(false) 
+    setLoading(true)
+    setError('')
+    try {
+      // Send only editable fields. The database owns id and created_at;
+      // including stale values from a previous row can break an upsert.
+      const payload = {
+        form,
+        exam_type: exam,
+        year,
+        ...info,
+        updated_at: new Date().toISOString(),
+      }
+      const { error: saveError } = await supabase
+        .from('report_info')
+        .upsert(payload, { onConflict: 'form,exam_type,year' })
+
+      if (saveError) {
+        setError(`Imeshindikana kuhifadhi taarifa: ${saveError.message}`)
+        return
+      }
+      onSaved()
+    } catch (err: any) {
+      setError(`Hitilafu wakati wa kuhifadhi: ${err?.message || String(err)}`)
+    } finally {
+      setLoading(false)
     }
   }
 
