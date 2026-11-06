@@ -10,11 +10,13 @@
   "background_color": "#f8fafc",
   "theme_color": "#0b2a5b",
   "lang": "sw-TZ",
-  "categories": ["education", "productivity"],
+  "categories": [
+    "education",
+    "productivity"
+  ],
   "icons": [
     {
       "src": "/logo.png",
-      "sizes": "any",
       "type": "image/png",
       "purpose": "any"
     }
