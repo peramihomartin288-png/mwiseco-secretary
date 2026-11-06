@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import AppLayout from '../../components/layout/AppLayout'
+import { sortGirlsFirst } from '../../lib/studentSort'
 import { downloadExcelTemplate, readExcelRows, parseResultsWorkbook } from '../../lib/excel'
 
 type Category = 'NECTA' | 'SHULE'
@@ -69,7 +70,7 @@ export default function UploadResults() {
       if (!parsed.length) throw new Error('Hakuna matokeo yaliyopatikana kwenye Excel.')
 
       setFile(selected)
-      setStudents(parsed.map(p => ({
+      setStudents(sortGirlsFirst(parsed.map(p => ({
         key: p.key,
         student_number: p.student_number,
         student_name: p.student_name,
@@ -77,7 +78,7 @@ export default function UploadResults() {
         points: p.points,
         division: p.division,
         subjects: p.subjects,
-      })))
+      })))))
       setNotice(`Excel imesomwa vizuri: wanafunzi ${parsed.length}.`)
       setStep(4)
     } catch (e) {
