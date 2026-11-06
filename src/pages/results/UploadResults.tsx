@@ -149,7 +149,7 @@ export default function UploadResults() {
         students.forEach(student => {
           const division = String(student.division || '').toUpperCase() as keyof typeof divisionCounts
           if (division in divisionCounts) divisionCounts[division]++
-          if (division !== '0' && division !== 'REFERRED') passed++
+          if (division !== '0' && division !== 'REFERRED') passed++ // ABS remains included, matching the existing school summary
           totalPoints += Number(student.points) || 0
         })
         const centre = {
