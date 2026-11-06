@@ -30,7 +30,7 @@ const getDivision = (points: number) => {
   return '0'
 }
 
-export default function ReportPreview({ student, exam, form, year, onBack }: any) {
+export default function ReportPreview({ student, exam, form, year, onBack, bulkMode = false }: any) {
   const [info, setInfo] = useState<any>(null)
   const [loading, setLoading] = useState(true)
   const [rank, setRank] = useState<{ position: number; total: number } | null>(null)
@@ -183,7 +183,7 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
   if (loading) return <div className="p-8 text-center print:hidden">Inatafuta taarifa za ripoti...</div>
 
   return (
-    <div className="report-print-root bg-slate-100 min-h-screen text-black p-2 sm:p-4 print:p-0 print:m-0 print:bg-white font-serif flex justify-center">
+    <div className={`report-print-root bg-slate-100 min-h-screen text-black p-2 sm:p-4 print:p-0 print:m-0 print:bg-white font-serif flex justify-center ${bulkMode ? "bulk-report-item" : ""}`}>
       
       <style>{`
         @media print {
@@ -222,20 +222,6 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
           .report-container .mb-3 { margin-bottom: 7px !important; }
           .report-container img { max-height: 32px !important; width: auto !important; }
           .report-container table, .report-container tr { break-inside: avoid !important; page-break-inside: avoid !important; }
-          .report-back-page {
-            display: block !important;
-            box-sizing: border-box !important;
-            width: 210mm !important;
-            height: 297mm !important;
-            min-height: 297mm !important;
-            margin: 0 !important;
-            padding: 18mm 15mm !important;
-            background: #fff !important;
-            page-break-before: always !important;
-            break-before: page !important;
-            page-break-after: avoid !important;
-            break-after: avoid-page !important;
-          }
         }
         /* Fixed signature column and image size on screen AND in print.
            Prevents the image's original dimensions from squeezing the teacher-name text. */
@@ -455,11 +441,6 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
       </div>
 
       {/* UPANDE WA NYUMA WA KARATASI: hutumika kwa uchapishaji wa pande mbili */}
-      <div className="report-back-page hidden print:block bg-white text-black font-serif">
-        <div className="text-center font-bold text-[16px] uppercase tracking-wide">
-          MZAZI/MALEZI WA {student.student_name}
-        </div>
-      </div>
     </div>
   )
 }
