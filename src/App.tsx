@@ -54,7 +54,7 @@ export default function App() {
         <Route path="/dashboard/reports" element={isLoggedIn ? <ReportsPage /> : <Navigate to="/login" />} />
         <Route path="/dashboard/reports/list" element={isLoggedIn ? <ReportListPage /> : <Navigate to="/login" />} />
         <Route path="/dashboard/results/upload" element={isLoggedIn ? <UploadResults /> : <Navigate to="/login" />} />
-        <Route path="/dashboard/results/view/:schoolNumber/:examType/:year" element={isLoggedIn ? <ViewResultDetails /> : <Navigate to="/login" />} />
+        <Route path="/dashboard/results/view/:schoolNumber/:examType/:year/:form?" element={isLoggedIn ? <ViewResultDetails /> : <Navigate to="/login" />} />
         
         <Route path="*" element={<Navigate to={isLoggedIn ? "/dashboard" : "/login"} />} />
       </Routes>
