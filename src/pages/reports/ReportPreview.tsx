@@ -170,7 +170,8 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
         wastani = mark1
       }
 
-      const displayName = normalizeReportSubjectName(name)
+      const normalizedName = normalizeReportSubjectName(name)
+      const displayName = normalizedName === 'HISTORY' ? 'HISTORY' : normalizedName === 'HISTORIA YA TANZANIA NA MAADILI' ? 'HISTORIA YA TANZANIA NA MAADILI' : name
       const grade = getGrade(wastani)
       rows.push({ name: displayName, mark1, mark2, wastani, grade, points: GRADE_POINTS[grade], hasMark1: typeof val?.hasM1 === 'boolean' ? val.hasM1 : true, hasMark2: typeof val?.hasM2 === 'boolean' ? val.hasM2 : true })
     })
@@ -356,8 +357,8 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
                   ) : (
                     <td className="border border-black p-0.5 text-center font-bold">{s.wastani.toFixed(0)}</td>
                   )}
-                  <td className="border border-black p-0.5 text-center">{subjectRanks[s.name]?.position ?? '—'}</td>
-                  <td className="border border-black p-0.5 text-center">{subjectRanks[s.name]?.total ?? '—'}</td>
+                  <td className="border border-black p-0.5 text-center">{subjectRanks[normalizeReportSubjectName(s.name)]?.position ?? '—'}</td>
+                  <td className="border border-black p-0.5 text-center">{subjectRanks[normalizeReportSubjectName(s.name)]?.total ?? '—'}</td>
                   <td className="border border-black p-0.5 text-center font-bold">{s.grade}</td>
                   <td className="border border-black p-0.5 text-center">{({ A: 'Vizuri sana', B: 'Vizuri', C: 'Wastani', D: 'Dhaifu', F: 'Mbaya' } as Record<string, string>)[s.grade]}</td>
                 </tr>
