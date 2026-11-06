@@ -5,7 +5,7 @@ import { supabase } from '../../lib/supabase'
 import AppLayout from '../../components/layout/AppLayout'
 
 export default function ViewResultDetails() {
-  const { schoolNumber, examType, year } = useParams()
+  const { schoolNumber, examType, year, form } = useParams()
   const navigate = useNavigate()
   
   const [students, setStudents] = useState<any[]>([])
@@ -39,15 +39,23 @@ export default function ViewResultDetails() {
 
   const fetchData = async () => {
     setLoading(true)
-    const { data: centre } = await supabase.from('exam_centres').select('*').eq('school_number', schoolNumber).eq('exam_type', examType).eq('year', year).maybeSingle()
+    let centreQuery = supabase.from('exam_centres').select('*')
+      .eq('school_number', schoolNumber).eq('exam_type', examType).eq('year', year)
+    if (!isNecta && form) centreQuery = centreQuery.eq('form', form)
+    const { data: centre, error: centreError } = await centreQuery.maybeSingle()
+    if (centreError) showToast('Imeshindikana kusoma muhtasari: ' + centreError.message, 'error')
     if (centre) { setCentreData(centre); setEditCentre(centre) }
 
-    const { data: results } = await supabase.from(tableName).select('*').eq('exam_type', examType).eq('year', year).order(isNecta ? 'exam_number' : 'student_name', { ascending: true })
-    if (results) setStudents(results)
+    let resultsQuery = supabase.from(tableName).select('*').eq('exam_type', examType).eq('year', year)
+    if (!isNecta && form) resultsQuery = resultsQuery.eq('form', form)
+    const { data: results, error: resultsError } = await resultsQuery
+      .order(isNecta ? 'exam_number' : 'student_name', { ascending: true })
+    if (resultsError) showToast('Imeshindikana kupakia orodha ya wanafunzi: ' + resultsError.message, 'error')
+    setStudents(results || [])
     setLoading(false)
   }
 
-  useEffect(() => { fetchData() }, [schoolNumber, examType, year])
+  useEffect(() => { fetchData() }, [schoolNumber, examType, year, form])
 
   const handleSaveCentre = async () => {
     setIsSaving(true)
