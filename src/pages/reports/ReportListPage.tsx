@@ -29,7 +29,7 @@ export default function ReportListPage() {
 
       let examTypes: string[] = []
       if (exam === 'Terminal') examTypes = ['March', 'June']
-      else if (exam === 'Annual') examTypes = ['October', 'December']
+      else if (exam === 'Annual') examTypes = ['Midannual', 'Annual']
       else examTypes = [exam]
 
       const { data, error } = await supabase.from('results_school')
