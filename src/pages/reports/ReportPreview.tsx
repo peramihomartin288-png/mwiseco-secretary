@@ -1,6 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 
+const normalizeReportSubjectName = (subject: string): string => {
+  const key = String(subject || '').trim().toUpperCase().replace(/\\s+/g, ' ')
+  if (['HISTORY (YA KAWAIDA)', 'HISTORIA YA KAWAIDA', 'HISTORIA', 'HISTORY'].includes(key)) return 'HISTORY'
+  if (['HISTORY OF TANZANIA', 'HISTORIA YA TANZANIA', 'HISTORIA YA TANZANIA NA MAADILI', 'H. TANZANIA', 'H TANZANIA'].includes(key)) return 'HISTORIA YA TANZANIA NA MAADILI'
+  return key
+}
+
 type SubjectRow = {
   name: string
   mark1: number
@@ -79,7 +86,8 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
       const subjectMarks: Record<string, { student_number: string; mark: number }[]> = {}
       byStudent.forEach((records, studentNumber) => {
         const perSubject: Record<string, { first?: number; second?: number; single?: number }> = {}
-        records.forEach((record: any) => Object.entries(record.subjects || {}).forEach(([subject, value]: [string, any]) => {
+        records.forEach((record: any) => Object.entries(record.subjects || {}).forEach(([rawSubject, value]: [string, any]) => {
+          const subject = normalizeReportSubjectName(rawSubject)
           if (!perSubject[subject]) perSubject[subject] = {}
           const mark = parseMark(value)
           if (examTypes.length === 1) perSubject[subject].single = mark
@@ -162,7 +170,7 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
         wastani = mark1
       }
 
-      const displayName = ['HISTORY (YA KAWAIDA)', 'HISTORIA YA KAWAIDA'].includes(name.toUpperCase()) ? 'HISTORY' : ['HISTORY OF TANZANIA', 'HISTORIA YA TANZANIA'].includes(name.toUpperCase()) ? 'HISTORIA YA TANZANIA NA MAADILI' : name
+      const displayName = normalizeReportSubjectName(name)
       const grade = getGrade(wastani)
       rows.push({ name: displayName, mark1, mark2, wastani, grade, points: GRADE_POINTS[grade], hasMark1: typeof val?.hasM1 === 'boolean' ? val.hasM1 : true, hasMark2: typeof val?.hasM2 === 'boolean' ? val.hasM2 : true })
     })
