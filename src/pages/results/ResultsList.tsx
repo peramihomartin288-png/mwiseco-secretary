@@ -70,7 +70,7 @@ export default function ResultsList() {
           [`MATOKEO YA ${String(group.exam_type).toUpperCase()} — ${group.form} — ${group.year}`],
           [], ...summaryRows, [], ['ORODHA YA MATOKEO (WANAFUNZI)'], headers, ...studentRows
         ])
-        sheet['!cols'] = headers.map((h, i) => ({ wch: i === 0 ? 30 : i === 1 ? 16 : i < 4 ? 12 : 14 }))
+        sheet['!cols'] = headers.map((_, i) => ({ wch: i === 0 ? 30 : i === 1 ? 16 : i < 4 ? 12 : 14 }))
         const book = XLSX.utils.book_new()
         XLSX.utils.book_append_sheet(book, sheet, 'Matokeo')
         XLSX.writeFile(book, `${fileBase}.xlsx`)
