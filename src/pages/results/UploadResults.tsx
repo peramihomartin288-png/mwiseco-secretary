@@ -100,34 +100,65 @@ export default function UploadResults() {
         .eq('exam_type', storedExamType).eq('year', year)
         .match(category === 'NECTA' ? { school_number: schoolNumber } : { form })
       if (countError) throw countError
-      
+
+      let replaceExisting = false
       if ((count || 0) > 0) {
         const confirmed = window.confirm(`Tayari kuna rekodi ${count} za ${storedExamType}, mwaka ${year}` +
           (category === 'NECTA' ? `, kituo ${schoolNumber}` : `, ${form}`) +
           '. Unataka kubadilisha rekodi za kundi hili pekee? Rekodi za mitihani mingine hazitaguswa.')
         if (!confirmed) { setIsSaving(false); return }
-        let deletion = supabase.from(table).delete().eq('exam_type', storedExamType).eq('year', year)
-        deletion = category === 'NECTA' ? deletion.eq('school_number', schoolNumber) : deletion.eq('form', form)
-        const { error: deleteError } = await deletion
-        if (deleteError) throw deleteError
+        replaceExisting = true
       }
 
-      const allRows = students.map((student, index) => category === 'NECTA' ? ({
+      const allRows = students.map((student) => category === 'NECTA' ? ({
         exam_number: student.student_number, exam_type: storedExamType, year, school_number: schoolNumber,
         sex: student.sex, points: student.points, division: student.division, subjects: student.subjects
       }) : ({
-        student_number: student.student_number || `NO-${year}-${form.replace(/\s/g, '')}-${index}`,
-        student_name: student.student_name, exam_type: storedExamType,
-        form, year, sex: student.sex, points: student.points, division: student.division, subjects: student.subjects
+        student_number: student.student_number || null,
+        student_name: student.student_name || null,
+        exam_type: storedExamType,
+        form, year,
+        sex: student.sex || 'U',
+        points: student.points || null,
+        division: student.division || null,
+        subjects: student.subjects && typeof student.subjects === 'object' && !Array.isArray(student.subjects) ? student.subjects : {}
       }))
 
-      // Tuma kwa makundi ya 50 kuzuia error ya "Payload too large"
-      const chunkSize = 50;
+      // SHULE import uses a narrowly scoped RPC that verifies the Secretary session
+      // and safely accepts incomplete student fields without exposing table INSERT.
+      if (category === 'SHULE') {
+        const token = localStorage.getItem('mwiseco_admin_session')
+        if (!token) throw new Error('Kikao cha Katibu kimeisha. Ingia tena kabla ya kuhifadhi.')
+        const { data: importResult, error: importError } = await supabase.rpc('secretary_import_school_results', {
+          p_token: token,
+          p_exam_type: storedExamType,
+          p_form: form,
+          p_year: year,
+          p_rows: allRows,
+          p_replace_existing: replaceExisting
+        })
+        if (importError) throw new Error(importError.message || 'Imeshindikana kuhifadhi wanafunzi.')
+        const inserted = Number(importResult?.inserted ?? 0)
+        if (inserted !== allRows.length) {
+          throw new Error(`Seva imeripoti wanafunzi ${inserted} tu kati ya ${allRows.length}.`)
+        }
+        setNotice(`Imefanikiwa kuhifadhi wanafunzi wote ${inserted}.`)
+        window.setTimeout(() => navigate('/dashboard/results'), 1200)
+        return
+      }
+
+      // NECTA retains the existing upload path.
+      if (replaceExisting) {
+        const { error: deleteError } = await supabase.from(table).delete()
+          .eq('exam_type', storedExamType).eq('year', year).eq('school_number', schoolNumber)
+        if (deleteError) throw deleteError
+      }
+      const chunkSize = 50
       for (let i = 0; i < allRows.length; i += chunkSize) {
-        const chunk = allRows.slice(i, i + chunkSize);
+        const chunk = allRows.slice(i, i + chunkSize)
         const { error: insertError } = await supabase.from(table).insert(chunk)
         if (insertError) {
-          throw new Error(`Kosa la Supabase (Wanafunzi ${i+1} hadi ${i+chunk.length}): ${insertError.message} - ${insertError.details}`)
+          throw new Error(`Kosa la Supabase (Wanafunzi ${i + 1} hadi ${i + chunk.length}): ${insertError.message} - ${insertError.details || ''}`)
         }
       }
 
