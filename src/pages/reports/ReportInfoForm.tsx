@@ -200,12 +200,12 @@ export default function ReportInfoForm({ exam, form, year, onSaved }: { exam: st
         ...info,
         updated_at: new Date().toISOString(),
       }
-      const { error: saveError } = await supabase
-        .from('report_info')
-        .upsert(payload, { onConflict: 'form,exam_type,year' })
+      const { data: saveData, error: saveError } = await supabase.functions.invoke('mwiseco-admin-api', {
+        body: { action: 'save_report_info', payload },
+      })
 
-      if (saveError) {
-        setError(`Imeshindikana kuhifadhi taarifa: ${saveError.message}`)
+      if (saveError || saveData?.error) {
+        setError(`Imeshindikana kuhifadhi taarifa: ${saveError?.message || saveData?.error || 'Kosa lisilojulikana'}`)
         return
       }
       onSaved()
