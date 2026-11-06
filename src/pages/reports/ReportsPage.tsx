@@ -22,15 +22,6 @@ export default function ReportsPage() {
   const [isInfoSaved, setIsInfoSaved] = useState(false)
   const [selectedStudent, setSelectedStudent] = useState<Student | null>(null)
   const [step, setStep] = useState<'exams' | 'students' | 'info' | 'report'>('exams')
-  const [bulkPrint, setBulkPrint] = useState(false)
-
-  useEffect(() => {
-    if (!bulkPrint) return
-    const timer = window.setTimeout(() => window.print(), 1000)
-    const finish = () => setBulkPrint(false)
-    window.addEventListener('afterprint', finish)
-    return () => { window.clearTimeout(timer); window.removeEventListener('afterprint', finish) }
-  }, [bulkPrint])
 
   useEffect(() => {
     const fetchExams = async () => {
@@ -200,7 +191,6 @@ export default function ReportsPage() {
   return (
     <AppLayout>
       <div className="mx-auto max-w-6xl space-y-5 p-4">
-        <style>{`@media screen { .bulk-print-document { display: none; } } @media print { body * { visibility: hidden !important; } .bulk-print-document, .bulk-print-document * { visibility: visible !important; } .bulk-print-document { display: block !important; position: absolute; left: 0; top: 0; width: 100%; } .bulk-print-document .bulk-report-item { display: block !important; } }`}</style>
         <div className="rounded-2xl bg-gradient-to-r from-slate-900 via-indigo-900 to-blue-900 p-6 text-white shadow-lg print:hidden">
           <p className="text-xs font-bold uppercase tracking-widest text-blue-200">MWISECO · Secretary</p>
           <h1 className="mt-2 text-2xl font-bold sm:text-3xl">Tengeneza Ripoti</h1>
@@ -250,12 +240,6 @@ export default function ReportsPage() {
               </button>
             </div>
 
-            <div className="flex justify-end print:hidden">
-              <button onClick={() => setBulkPrint(true)} disabled={!isInfoSaved || loadingStudents || students.length === 0} className="rounded-xl bg-emerald-700 px-5 py-3 text-sm font-bold text-white hover:bg-emerald-800 disabled:opacity-40 disabled:cursor-not-allowed">
-                Download Report Zote kwa PDF ({students.length})
-              </button>
-            </div>
-            {bulkPrint && <div className="bulk-print-document" aria-hidden="true">{students.map(s => <ReportPreview key={s.student_number} student={s} exam={selectedExam.exam_type} form={selectedExam.form} year={year} onBack={() => undefined} bulkMode />)}</div>}
             <div className="rounded-2xl border bg-white shadow-sm overflow-hidden">
               <div className="p-4 border-b bg-slate-50">
                 <h2 className="font-bold text-slate-800">{selectedExam.exam_type} · {selectedExam.form} · {year}</h2>
