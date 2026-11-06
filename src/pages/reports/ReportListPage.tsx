@@ -3,6 +3,7 @@ import { useSearchParams, useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import AppLayout from '../../components/layout/AppLayout'
 import ReportPreview from './ReportPreview'
+import { sortGirlsFirst } from '../../lib/studentSort'
 
 type Student = {
   student_number: string; student_name: string; form: string; year: string; sex: string;
@@ -75,20 +76,7 @@ export default function ReportListPage() {
           }
         })
 
-        const getAdmissionSequence = (value: string) => {
-          const normalized = String(value || '').normalize('NFKC').replace(/\s+/g, '').toUpperCase()
-          const suffix = normalized.split('/').pop() || ''
-          const digits = suffix.match(/\d+/)?.[0]
-          return digits ? Number(digits) : Number.MAX_SAFE_INTEGER
-        }
-
-        // Sort by the numeric admission sequence (e.g. /0001, /0002 ... /0142),
-        // never by the student's name or by the text representation of the number.
-        const orderedStudents = [...combinedStudents].sort((a, b) => {
-          const difference = getAdmissionSequence(a.student_number) - getAdmissionSequence(b.student_number)
-          return difference || String(a.student_number || '').localeCompare(String(b.student_number || ''), undefined, { numeric: true, sensitivity: 'base' })
-        })
-        setStudents(orderedStudents)
+        setStudents(sortGirlsFirst(combinedStudents))
       }
       setLoading(false)
     }
