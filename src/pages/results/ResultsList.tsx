@@ -506,7 +506,7 @@ export default function ResultsList() {
                         return (
                           <div 
                             key={index} 
-                            onClick={() => navigate(`/dashboard/results/view/${group.school_number}/${group.exam_type}/${group.year}`)}
+                            onClick={() => navigate(`/dashboard/results/view/${group.school_number}/${group.exam_type}/${group.year}/${encodeURIComponent(group.form || '')}`)}
                             className="group relative bg-slate-50 hover:bg-white p-4 rounded-xl border border-slate-200 hover:border-indigo-300 hover:shadow-lg hover:shadow-indigo-200/30 cursor-pointer transition-all duration-300 overflow-hidden"
                             style={{ animationDelay: `${index * 50}ms` }}
                           >
