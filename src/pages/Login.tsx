@@ -2,6 +2,7 @@
 import { useState, useEffect } from 'react'
 import { useAuth } from '../hooks/useAuth'
 import { supabase } from '../lib/supabase'
+import DownloadAppButton from '../components/DownloadAppButton'
 
 export default function Login() {
   const [password, setPassword] = useState('')
@@ -83,6 +84,7 @@ export default function Login() {
                 Mwisho wa Shamba Secondary School
               </p>
               <div className="mt-4 h-px w-24 bg-gradient-to-r from-transparent via-blue-300/50 to-transparent"></div>
+              <div className="mt-5"><DownloadAppButton /></div>
             </div>
 
             {/* Fomu */}
