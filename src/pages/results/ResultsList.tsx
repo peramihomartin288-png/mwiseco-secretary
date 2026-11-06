@@ -57,7 +57,13 @@ export default function ResultsList() {
         ['JUMLA', ...divisions.map(total),
           rows.filter((r: any) => !r.division || String(r.division).toUpperCase() === 'ABS').length, rows.length]
       ]
-      const headers = ['JINA', 'NAMBA', 'JINSIA', 'DIVISION', ...subjects.map(s => s.toUpperCase())]
+      const subjectDisplayName = (subject: string) => {
+        const normalized = subject.trim().toLowerCase().replace(/[_-]+/g, ' ').replace(/\\s+/g, ' ')
+        if (normalized === 'history') return 'HISTORIA'
+        if (normalized === 'history of tanzania') return 'HISTORIA YA TANZANIA NA MAADILI'
+        return subject.toUpperCase()
+      }
+      const headers = ['JINA', 'NAMBA', 'JINSIA', 'DIVISION', ...subjects.map(subjectDisplayName)]
       const studentRows = rows.map((r: any) => [
         r.student_name || '—', r.student_number || '—', r.sex || '—', r.division || 'ABS',
         ...subjects.map(s => r.subjects?.[s] == null ? '—' : String(r.subjects[s]))
