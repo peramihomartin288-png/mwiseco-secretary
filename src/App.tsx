@@ -19,7 +19,22 @@ import BackupPage from './pages/BackupPage'
 export default function App() {
   const { isLoggedIn, loading } = useAuth()
 
-  if (loading) return <div className="min-h-screen flex items-center justify-center">Inapakia...</div>
+  if (loading) return (
+    <main className="min-h-screen relative overflow-hidden bg-slate-950 flex items-center justify-center p-5">
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,_rgba(45,212,191,0.18),_transparent_45%),radial-gradient(ellipse_at_bottom_right,_rgba(99,102,241,0.2),_transparent_45%)]" />
+      <section aria-label="Loading" aria-busy="true" className="relative w-full max-w-5xl rounded-[2rem] border border-white/15 bg-white/[0.08] p-5 shadow-2xl shadow-black/30 backdrop-blur-2xl sm:p-8">
+        <div className="flex items-center gap-4 border-b border-white/10 pb-6">
+          <div className="h-12 w-12 shrink-0 animate-pulse rounded-2xl bg-white/20" />
+          <div className="flex-1 space-y-2"><div className="h-4 w-40 max-w-full animate-pulse rounded-full bg-white/20" /><div className="h-3 w-28 max-w-full animate-pulse rounded-full bg-white/10" /></div>
+          <div className="hidden h-9 w-24 animate-pulse rounded-xl bg-white/10 sm:block" />
+        </div>
+        <div className="grid grid-cols-1 gap-5 pt-6 md:grid-cols-[220px_1fr]">
+          <aside className="hidden space-y-3 md:block"><div className="h-28 animate-pulse rounded-2xl border border-white/10 bg-white/[0.07]" />{Array.from({ length: 5 }).map((_, i) => <div key={i} className="h-10 animate-pulse rounded-xl bg-white/[0.08]" />)}</aside>
+          <div className="space-y-5"><div className="h-28 animate-pulse rounded-2xl border border-white/10 bg-white/[0.09]" /><div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{Array.from({ length: 6 }).map((_, i) => <div key={i} className="h-24 animate-pulse rounded-2xl border border-white/10 bg-white/[0.08]" />)}</div><div className="grid grid-cols-1 gap-4 sm:grid-cols-2">{Array.from({ length: 2 }).map((_, i) => <div key={i} className="h-36 animate-pulse rounded-2xl border border-white/10 bg-white/[0.07]" />)}</div></div>
+        </div>
+      </section>
+    </main>
+  )
 
   return (
     <BrowserRouter>
