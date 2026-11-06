@@ -3,6 +3,7 @@ import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import AppLayout from '../../components/layout/AppLayout'
+import { sortGirlsFirst } from '../../lib/studentSort'
 import * as XLSX from 'xlsx'
 
 export default function ResultsList() {
@@ -29,7 +30,7 @@ export default function ResultsList() {
         .eq('exam_type', group.exam_type).eq('form', group.form)
         .eq('year', String(group.year)).order('student_name', { ascending: true })
       if (error) throw error
-      const rows = data || []
+      const rows = sortGirlsFirst(data || [])
       if (!rows.length) throw new Error('Hakuna matokeo ya kundi hili yaliyopatikana.')
 
       const divisions = ['I', 'II', 'III', 'IV', '0']
