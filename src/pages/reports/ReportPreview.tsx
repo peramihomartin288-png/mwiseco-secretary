@@ -89,11 +89,10 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
         const studentAverages: number[] = []
         const studentGradePoints: number[] = []
         Object.entries(perSubject).forEach(([subject, marks]) => {
-          const available = examTypes.length === 1
-            ? [marks.single].filter((v): v is number => v !== undefined)
-            : [marks.first, marks.second].filter((v): v is number => v !== undefined)
-          if (!available.length) return
-          const mark = available.reduce((sum, value) => sum + value, 0) / available.length
+          const mark = examTypes.length === 1
+            ? (marks.single ?? 0)
+            : ((marks.first ?? 0) + (marks.second ?? 0)) / 2
+          if (examTypes.length === 1 && marks.single === undefined) return
           studentAverages.push(mark)
           studentGradePoints.push(GRADE_POINTS[getGrade(mark)])
           if (!subjectMarks[subject]) subjectMarks[subject] = []
