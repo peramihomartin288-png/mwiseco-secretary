@@ -4,6 +4,91 @@ import { Link } from 'react-router-dom'
 import AppLayout from '../components/layout/AppLayout'
 import { supabase } from '../lib/supabase'
 
+type InstallPromptEvent = Event & {
+  prompt: () => Promise<void>
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>
+}
+
+function DownloadAppButton() {
+  const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null)
+  const [isInstalled, setIsInstalled] = useState(false)
+  const [showGuide, setShowGuide] = useState(false)
+
+  useEffect(() => {
+    const standalone = window.matchMedia('(display-mode: standalone)').matches
+      || (window.navigator as Navigator & { standalone?: boolean }).standalone === true
+    const previouslyInstalled = localStorage.getItem('mwiseco-pwa-installed') === '1'
+    setIsInstalled(standalone || previouslyInstalled)
+
+    const handleBeforeInstall = (event: Event) => {
+      event.preventDefault()
+      setInstallPrompt(event as InstallPromptEvent)
+    }
+
+    const handleInstalled = () => {
+      localStorage.setItem('mwiseco-pwa-installed', '1')
+      setIsInstalled(true)
+      setInstallPrompt(null)
+      setShowGuide(false)
+    }
+
+    const displayMode = window.matchMedia('(display-mode: standalone)')
+    const handleDisplayModeChange = (event: MediaQueryListEvent) => {
+      if (event.matches) setIsInstalled(true)
+    }
+
+    window.addEventListener('beforeinstallprompt', handleBeforeInstall)
+    window.addEventListener('appinstalled', handleInstalled)
+    displayMode.addEventListener?.('change', handleDisplayModeChange)
+
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handleBeforeInstall)
+      window.removeEventListener('appinstalled', handleInstalled)
+      displayMode.removeEventListener?.('change', handleDisplayModeChange)
+    }
+  }, [])
+
+  const handleInstall = async () => {
+    if (!installPrompt) {
+      setShowGuide((visible) => !visible)
+      return
+    }
+
+    await installPrompt.prompt()
+    const choice = await installPrompt.userChoice
+    if (choice.outcome === 'accepted') {
+      localStorage.setItem('mwiseco-pwa-installed', '1')
+      setIsInstalled(true)
+    }
+    setInstallPrompt(null)
+  }
+
+  if (isInstalled) return null
+
+  return (
+    <div className="space-y-2">
+      <button
+        type="button"
+        onClick={handleInstall}
+        className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 px-5 py-3 text-sm font-extrabold text-white shadow-lg shadow-emerald-900/20 transition-all hover:-translate-y-0.5 hover:from-emerald-600 hover:to-teal-600 focus:outline-none focus:ring-4 focus:ring-emerald-300"
+        aria-label="Download App"
+      >
+        <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 3v12m0 0l-4-4m4 4l4-4M5 17v2a2 2 0 002 2h10a2 2 0 002-2v-2" />
+        </svg>
+        Download App
+      </button>
+      {showGuide && (
+        <div className="max-w-sm rounded-xl border border-white/20 bg-slate-950/40 p-3 text-xs leading-relaxed text-white">
+          <p className="font-bold">Jinsi ya kusakinisha MWISECO Secretary</p>
+          <p className="mt-1">Fungua menyu ya kivinjari (⋮ au Share), kisha chagua “Install app” au “Add to Home Screen”. Baada ya kusakinisha, fungua app kupitia alama yake kwenye simu.</p>
+          <button type="button" onClick={() => setShowGuide(false)} className="mt-2 font-bold text-emerald-200 underline">Funga maelekezo</button>
+        </div>
+      )}
+    </div>
+  )
+}
+
 const StatCard = ({
   to,
   label,
@@ -92,7 +177,7 @@ export default function Dashboard() {
   const [recentAnnouncements, setRecentAnnouncements] = useState<any[]>([])
   const [upcomingEvents, setUpcomingEvents] = useState<any[]>([])
   const [latestCentre, setLatestCentre] = useState<any>(null)
-  
+
   const [loading, setLoading] = useState(true)
   const [greeting, setGreeting] = useState('Habari')
 
@@ -110,9 +195,9 @@ export default function Dashboard() {
         const today = new Date().toISOString().split('T')[0]
 
         const [
-          annRes, 
-          msgRes, 
-          resRes, 
+          annRes,
+          msgRes,
+          resRes,
           evtRes,
           recentAnnRes,
           upcomingEvtRes,
@@ -151,7 +236,7 @@ export default function Dashboard() {
   return (
     <AppLayout>
       <div className="max-w-6xl mx-auto space-y-6 animate-fade-in p-4 sm:p-0">
-        
+
         {/* Header Banner */}
         <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-blue-800 via-blue-700 to-indigo-800 p-6 sm:p-8 shadow-lg shadow-blue-900/20">
           <div className="absolute -top-20 -right-20 w-64 h-64 bg-cyan-400/20 rounded-full blur-3xl"></div>
@@ -165,14 +250,14 @@ export default function Dashboard() {
                   Mfumo Hai
                 </span>
               </div>
-              
+
               <div className="mb-4">
                 <Link to="/dashboard/reports" className="inline-flex items-center gap-2 px-5 py-2.5 bg-white text-blue-900 font-bold text-sm rounded-xl shadow-md hover:bg-blue-50 transition">
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
                   Tengeneza Ripoti
                 </Link>
               </div>
-              
+
               <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight">
                 {greeting}, Secretary 👋
               </h1>
@@ -181,15 +266,18 @@ export default function Dashboard() {
               </p>
             </div>
 
-            <Link
-              to="/dashboard/announcements"
-              className="group relative inline-flex items-center gap-2 px-5 py-3 rounded-xl font-bold text-blue-900 bg-white hover:bg-blue-50 transition-all duration-300 shadow-md hover:shadow-lg hover:-translate-y-0.5 self-start sm:self-auto"
-            >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M12 4v16m8-8H4" />
-              </svg>
-              <span className="text-sm">Tangazo Jipya</span>
-            </Link>
+            <div className="flex flex-col items-start gap-3 self-start sm:items-end sm:self-auto">
+              <DownloadAppButton />
+              <Link
+                to="/dashboard/announcements"
+                className="group relative inline-flex items-center gap-2 px-5 py-3 rounded-xl font-bold text-blue-900 bg-white hover:bg-blue-50 transition-all duration-300 shadow-md hover:shadow-lg hover:-translate-y-0.5"
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M12 4v16m8-8H4" />
+                </svg>
+                <span className="text-sm">Tangazo Jipya</span>
+              </Link>
+            </div>
           </div>
         </div>
 
@@ -214,7 +302,7 @@ export default function Dashboard() {
               accent="blue"
               icon={
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z" />
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683  a4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z" />
                 </svg>
               }
             />
@@ -260,20 +348,20 @@ export default function Dashboard() {
 
         {/* SEHEMU MPYA: Recent Announcements, Upcoming Events & Latest Results */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          
+
           {/* Matangazo ya Hivi Punde */}
           <div className="relative bg-white rounded-2xl border border-slate-100 shadow-sm p-5 overflow-hidden flex flex-col">
             <div className="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-blue-500 to-cyan-400"></div>
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-sm font-bold text-slate-800 flex items-center gap-2">
                 <div className="p-1.5 rounded-lg bg-blue-50 text-blue-600">
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z" /></svg>
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683a4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z" /></svg>
                 </div>
                 Matangazo ya Hivi Punde
               </h3>
               <Link to="/dashboard/announcements" className="text-[10px] font-semibold text-blue-600 hover:text-blue-800">Ona Zote →</Link>
             </div>
-            
+
             <div className="flex-1 space-y-3">
               {loading ? (
                 [1, 2].map(i => <div key={i} className="h-16 bg-slate-50 rounded-xl animate-pulse"></div>)
@@ -334,7 +422,7 @@ export default function Dashboard() {
         {!loading && latestCentre && (
           <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-indigo-900 to-purple-900 p-5 sm:p-6 shadow-lg shadow-indigo-900/20 flex flex-col sm:flex-row items-center justify-between gap-4">
             <div className="absolute top-0 right-0 w-32 h-32 bg-white/10 rounded-full blur-2xl pointer-events-none"></div>
-            
+
             <div className="flex items-center gap-4 w-full sm:w-auto">
               <div className="w-12 h-12 rounded-xl bg-white/10 border border-white/20 flex items-center justify-center backdrop-blur text-white flex-shrink-0">
                 <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
@@ -382,11 +470,11 @@ export default function Dashboard() {
                 </span>
               </Link>
               <Link to="/dashboard/events" className="group inline-flex items-center gap-2 px-5 py-3 rounded-xl font-medium text-gray-700 bg-white border border-gray-200 hover:bg-gray-50 transition-all duration-300 text-sm shadow-sm">
-                <svg className="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+                <svg className="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 002-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
                 Weka Tukio
               </Link>
               <Link to="/dashboard/library" className="group inline-flex items-center gap-2 px-5 py-3 rounded-xl font-medium text-gray-700 bg-white border border-gray-200 hover:bg-gray-50 transition-all duration-300 text-sm shadow-sm">
-                <svg className="w-4 h-4 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" /></svg>
+                <svg className="w-4 h-4 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332-.477 4.5-1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" /></svg>
                 Pandisha Kitabu
               </Link>
             </div>
