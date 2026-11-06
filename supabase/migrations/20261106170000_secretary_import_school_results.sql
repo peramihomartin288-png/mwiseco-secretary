@@ -28,7 +28,7 @@ begin
     raise exception 'Idadi ya wanafunzi lazima iwe kati ya 1 na 1000.' using errcode = '22023';
   end if;
 
-  v_token_hash := encode(digest(p_token, 'sha256'), 'hex');
+  v_token_hash := encode(extensions.digest(p_token, 'sha256'), 'hex');
   if not exists (
     select 1 from public.mwiseco_admin_sessions s
     where s.token_hash = v_token_hash
