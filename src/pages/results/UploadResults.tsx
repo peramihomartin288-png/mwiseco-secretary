@@ -78,7 +78,7 @@ export default function UploadResults() {
         points: p.points,
         division: p.division,
         subjects: p.subjects,
-      })))))
+      }))))
       setNotice(`Excel imesomwa vizuri: wanafunzi ${parsed.length}.`)
       setStep(4)
     } catch (e) {
