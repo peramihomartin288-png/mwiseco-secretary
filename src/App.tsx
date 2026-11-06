@@ -1,4 +1,5 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { useEffect } from 'react'
 import { useAuth } from './hooks/useAuth'
 import Login from './pages/Login'
 import Dashboard from './pages/Dashboard'
@@ -18,6 +19,17 @@ import BackupPage from './pages/BackupPage'
 
 export default function App() {
   const { isLoggedIn, loading } = useAuth()
+
+  useEffect(() => {
+    const applyTimeTheme = () => {
+      const hour = new Date().getHours()
+      document.documentElement.classList.toggle('dark', hour >= 18 || hour < 6)
+      document.documentElement.style.colorScheme = hour >= 18 || hour < 6 ? 'dark' : 'light'
+    }
+    applyTimeTheme()
+    const interval = window.setInterval(applyTimeTheme, 60 * 1000)
+    return () => window.clearInterval(interval)
+  }, [])
 
   if (loading) return (
     <main className="min-h-screen relative overflow-hidden bg-slate-950 flex items-center justify-center p-5">
