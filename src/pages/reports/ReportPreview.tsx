@@ -162,8 +162,9 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
         wastani = mark1
       }
 
+      const displayName = ['HISTORY (YA KAWAIDA)', 'HISTORIA YA KAWAIDA'].includes(name.toUpperCase()) ? 'HISTORY' : ['HISTORY OF TANZANIA', 'HISTORIA YA TANZANIA'].includes(name.toUpperCase()) ? 'HISTORIA YA TANZANIA NA MAADILI' : name
       const grade = getGrade(wastani)
-      rows.push({ name, mark1, mark2, wastani, grade, points: GRADE_POINTS[grade], hasMark1: typeof val?.hasM1 === 'boolean' ? val.hasM1 : true, hasMark2: typeof val?.hasM2 === 'boolean' ? val.hasM2 : true })
+      rows.push({ name: displayName, mark1, mark2, wastani, grade, points: GRADE_POINTS[grade], hasMark1: typeof val?.hasM1 === 'boolean' ? val.hasM1 : true, hasMark2: typeof val?.hasM2 === 'boolean' ? val.hasM2 : true })
     })
 
     return rows.sort((a, b) => a.name.localeCompare(b.name))
