@@ -450,7 +450,7 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
 
         <div className="text-center text-[8px] sm:text-[9px] font-bold italic">
           <p>Unaweza kuangalia matokeo haya kwenye tovuti ya shule</p>
-          <p className="not-italic mt-0.5">www.mwiseco.us.ci &nbsp;&nbsp;&nbsp; au &nbsp;&nbsp;&nbsp; mwiseco.us.ci</p>
+          <p className="not-italic mt-0.5">www.mwiseco.us.ci</p>
         </div>
 
       </div>
