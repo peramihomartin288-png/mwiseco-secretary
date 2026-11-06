@@ -25,13 +25,26 @@ if (!supabaseUrl || !supabaseAnonKey) {
   throw new Error('MWISECO: VITE_SUPABASE_URL na VITE_SUPABASE_ANON_KEY hazipo kwenye .env.local')
 }
 
+function sessionError(message: string, code: string, status = 401) {
+  return new Response(JSON.stringify({
+    message,
+    details: 'Ombi halikutumwa kwenye database. Ingia tena kwenye mfumo wa Secretary.',
+    hint: 'Thibitisha kikao cha Katibu kisha ujaribu tena.',
+    code,
+  }), {
+    status,
+    headers: {
+      'Content-Type': 'application/json',
+      'Cache-Control': 'no-store',
+    },
+  })
+}
+
 /**
- * Public reads use the normal Supabase Data API and are filtered by the
- * existing RLS SELECT policies. Writes and non-public resources still pass
- * through the Secretary session validator.
- *
- * annual_results, messages, admin_settings and the custom-session tables are
- * intentionally NOT public-read resources.
+ * Public reads use the normal Supabase Data API and are filtered by RLS.
+ * All writes and non-public resources MUST pass through the Secretary-session
+ * validator and the server-side service-role proxy. Never fall back to anon
+ * INSERT/UPDATE/DELETE when the browser has no Secretary session.
  */
 const secureFetch: typeof fetch = async (input, init) => {
   const request = new Request(input, init)
@@ -43,41 +56,62 @@ const secureFetch: typeof fetch = async (input, init) => {
   const targetUrl = new URL(request.url)
   const projectOrigin = new URL(supabaseUrl).origin
 
-  if (token && targetUrl.origin === projectOrigin) {
-    if (targetUrl.pathname.startsWith('/rest/v1/')) {
-      const restPath = targetUrl.pathname.slice('/rest/v1/'.length)
-      const resource = restPath.split('/')[0]
-      const method = request.method.toUpperCase()
-      const isRead = method === 'GET' || method === 'HEAD'
-      const canReadDirectly = isRead && PUBLIC_READ_TABLES.has(resource)
+  if (targetUrl.origin === projectOrigin && targetUrl.pathname.startsWith('/rest/v1/')) {
+    const restPath = targetUrl.pathname.slice('/rest/v1/'.length)
+    const resource = restPath.split('/')[0]
+    const method = request.method.toUpperCase()
+    const isRead = method === 'GET' || method === 'HEAD'
+    const canReadDirectly = isRead && PUBLIC_READ_TABLES.has(resource)
 
-      // Do not route ordinary public SELECT queries through the Edge Function:
-      // its POST tunnel was causing the dashboard's read requests to fail.
-      // Supabase still enforces RLS on these direct anon-key reads.
-      if (!canReadDirectly) {
-        const proxyUrl = new URL(
-          '/functions/v1/mwiseco-admin-api/rest/v1/' + restPath,
-          supabaseUrl,
+    // Public SELECT requests remain direct and are protected by their RLS policies.
+    if (!canReadDirectly) {
+      if (!token) {
+        return sessionError(
+          'Kikao cha Katibu hakipo au kimeisha. Ingia tena kabla ya kuhifadhi matokeo.',
+          'MWISECO_SESSION_REQUIRED',
         )
-        proxyUrl.search = targetUrl.search
-        proxyUrl.searchParams.set('__mwiseco_method', method)
-        headers.set('x-mwiseco-admin-session', token)
-        headers.set('x-mwiseco-original-method', method)
-        const body = ['GET', 'HEAD'].includes(method) ? undefined : await request.arrayBuffer()
-        return fetch(new Request(proxyUrl.toString(), {
-          method: 'POST',
-          headers,
-          body,
-          signal: request.signal,
-          redirect: request.redirect,
-          cache: 'no-store',
-        }))
       }
-    }
 
-    if (targetUrl.pathname.startsWith('/functions/v1/')) {
+      const proxyUrl = new URL(
+        '/functions/v1/mwiseco-admin-api/rest/v1/' + restPath,
+        supabaseUrl,
+      )
+      proxyUrl.search = targetUrl.search
+      proxyUrl.searchParams.set('__mwiseco_method', method)
       headers.set('x-mwiseco-admin-session', token)
+      headers.set('x-mwiseco-original-method', method)
+      const body = ['GET', 'HEAD'].includes(method) ? undefined : await request.arrayBuffer()
+      const proxyResponse = await fetch(new Request(proxyUrl.toString(), {
+        method: 'POST',
+        headers,
+        body,
+        signal: request.signal,
+        redirect: request.redirect,
+        cache: 'no-store',
+      }))
+
+      // The Edge Function returns { error } for rejected sessions. Normalize it
+      // to PostgREST's error shape so supabase-js never displays undefined fields.
+      if (!proxyResponse.ok) {
+        const payload = await proxyResponse.clone().json().catch(() => null)
+        if (payload?.error && !payload?.message) {
+          return new Response(JSON.stringify({
+            message: String(payload.error),
+            details: '',
+            hint: 'Ingia tena kwenye mfumo wa Secretary kisha ujaribu tena.',
+            code: 'MWISECO_PROXY_ERROR',
+          }), {
+            status: proxyResponse.status,
+            headers: new Headers(proxyResponse.headers),
+          })
+        }
+      }
+      return proxyResponse
     }
+  }
+
+  if (token && targetUrl.origin === projectOrigin && targetUrl.pathname.startsWith('/functions/v1/')) {
+    headers.set('x-mwiseco-admin-session', token)
   }
 
   return fetch(new Request(request, { headers }))
