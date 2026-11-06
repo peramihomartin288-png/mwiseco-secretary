@@ -37,7 +37,7 @@ export default function ReportResults() {
           if (s.exam_type) {
             // Tunabadilisha March/June kuwa Terminal, October/December kuwa Annual
             if (s.exam_type === 'March' || s.exam_type === 'June') exams.add('Terminal')
-            else if (s.exam_type === 'October' || s.exam_type === 'December') exams.add('Annual')
+            else if (s.exam_type === 'October' || s.exam_type === 'December' || s.exam_type === 'Midannual' || s.exam_type === 'Annual') exams.add('Annual')
             else exams.add(s.exam_type)
           }
         })
@@ -55,7 +55,7 @@ export default function ReportResults() {
 
     let examTypes: string[] = []
     if (exam === 'Terminal') examTypes = ['March', 'June']
-    else if (exam === 'Annual') examTypes = ['October', 'December']
+    else if (exam === 'Annual') examTypes = ['Midannual', 'Annual']
     else examTypes = [exam]
 
     const { data, error } = await supabase.from('results_school')
