@@ -12,6 +12,18 @@ const formatBytes = (bytes: number | null | undefined) => {
   return (bytes / Math.pow(1024, i)).toFixed(i > 1 ? 2 : 1) + ' ' + units[i]
 }
 
+
+const percentUsed = (used: number | null | undefined, quota: number | null | undefined) =>
+  used == null || quota == null || quota <= 0 ? null : Math.min(100, Math.max(0, used / quota * 100))
+function UsageBar({ label, used, quota }: { label: string; used: number | null | undefined; quota: number | null | undefined }) {
+  const pct = percentUsed(used, quota)
+  return <div className="space-y-1.5">
+    <div className="flex justify-between gap-2 text-xs"><span className="text-slate-600">{label}</span><span className="font-semibold text-slate-800">{pct == null ? 'Matumizi hayajapatikana' : pct.toFixed(1) + '% imetumika'}</span></div>
+    <div className="h-3 rounded-full bg-slate-100 overflow-hidden"><div className="h-full rounded-full bg-teal-600 transition-all" style={{ width: pct == null ? '0%' : pct + '%' }} /></div>
+    <div className="flex justify-between gap-2 text-xs text-slate-500"><span>Imetumika: {formatBytes(used)}</span><span>{quota == null ? 'Kikomo: hakijapatikana' : 'Imebaki: ' + formatBytes(Math.max(0, quota - (used || 0))) + ' / ' + formatBytes(quota)}</span></div>
+  </div>
+}
+
 export default function BackupPage() {
   const [usage, setUsage] = useState<any>(null)
   const [usageLoading, setUsageLoading] = useState(true)
@@ -93,8 +105,10 @@ export default function BackupPage() {
           <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
             <div className="flex justify-between items-center"><h3 className="font-bold text-slate-900">Supabase</h3><span className="text-xs rounded-full bg-blue-50 text-blue-700 px-2 py-1">Database + Storage</span></div>
             {usageLoading ? <p className="text-sm text-slate-400">Inapakia matumizi...</p> : <>
-              <div><p className="text-xs text-slate-500">Ukubwa wa database</p><p className="text-2xl font-bold text-slate-900">{formatBytes(usage?.supabase?.database_bytes)}</p></div>
-              <div className="grid grid-cols-2 gap-3"><div className="bg-slate-50 rounded-xl p-3"><p className="text-xs text-slate-500">Supabase Storage</p><p className="font-bold">{formatBytes(usage?.supabase?.supabase_storage_bytes)}</p></div><div className="bg-slate-50 rounded-xl p-3"><p className="text-xs text-slate-500">Mafaili / Buckets</p><p className="font-bold">{usage?.supabase?.supabase_storage_files ?? '—'} / {usage?.supabase?.supabase_storage_buckets ?? '—'}</p></div></div>
+              <div className="rounded-xl bg-slate-50 p-3"><p className="text-xs text-slate-500">Ukubwa wa database</p><p className="text-xl font-bold text-slate-900">{formatBytes(usage?.supabase?.database_bytes)}</p><UsageBar label="Database · kikomo cha Free kwa project" used={usage?.supabase?.database_bytes} quota={usage?.supabase?.quotas?.database_bytes} /></div>
+              <div className="rounded-xl bg-slate-50 p-3 space-y-2"><p className="text-sm font-bold text-slate-800">Supabase Storage</p><UsageBar label="Storage · quota ya organization" used={usage?.supabase?.supabase_storage_bytes} quota={usage?.supabase?.quotas?.storage_bytes} /><div className="grid grid-cols-2 gap-3 text-sm"><div><p className="text-xs text-slate-500">Mafaili</p><p className="font-bold">{usage?.supabase?.supabase_storage_files ?? '—'}</p></div><div><p className="text-xs text-slate-500">Buckets</p><p className="font-bold">{usage?.supabase?.supabase_storage_buckets ?? '—'}</p></div></div></div>
+              <div className="rounded-xl border border-slate-200 p-3 space-y-3"><p className="text-sm font-bold text-slate-800">Bandwidth / Egress</p><UsageBar label="Egress ya kawaida · Free quota" used={usage?.supabase?.bandwidth?.used_bytes} quota={usage?.supabase?.bandwidth?.quota_bytes} /><UsageBar label="Cached egress · Free quota" used={null} quota={usage?.supabase?.quotas?.cached_egress_bytes} /><p className="text-xs text-amber-700">Kiasi halisi cha bandwidth hakipatikani kupitia hesabu ya database. Kinahitaji takwimu za Usage/Billing za Supabase.</p></div>
+              {usage?.supabase?.storage_by_bucket?.length > 0 && <div className="space-y-2"><p className="text-sm font-bold text-slate-800">Matumizi kwa kila bucket</p>{usage.supabase.storage_by_bucket.map((b:any)=><div key={b.bucket_id} className="rounded-lg bg-slate-50 p-3"><div className="flex justify-between gap-2 text-sm"><span className="font-semibold">{b.bucket_name}</span><span>{b.files} mafaili</span></div><p className="text-xs text-slate-500">{formatBytes(b.bytes)} · {b.public ? 'Public' : 'Private'}</p></div>)}</div>}
             </>}
           </div>
           <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
@@ -102,11 +116,14 @@ export default function BackupPage() {
             {usageLoading ? <p className="text-sm text-slate-400">Inapakia matumizi...</p> : <>
               <div><p className="text-xs text-slate-500">Jumla ya nafasi inayotumika</p><p className="text-2xl font-bold text-slate-900">{formatBytes(usage?.uploadcare?.total_bytes)}</p></div>
               <div className="bg-slate-50 rounded-xl p-3"><p className="text-xs text-slate-500">Jumla ya mafaili</p><p className="font-bold">{usage?.uploadcare?.total_files ?? '—'}</p></div>
-              {usage?.uploadcare?.projects?.map((p:any)=><div key={p.name} className="flex justify-between text-sm border-t border-slate-100 pt-2"><span className="text-slate-600">{p.name}</span><span className="font-semibold">{p.configured ? formatBytes(p.bytes)+' · '+p.files+' files' : 'Haijaunganishwa'}</span></div>)}
+              <UsageBar label="Uploadcare storage" used={usage?.uploadcare?.total_bytes} quota={usage?.uploadcare?.quota_bytes} />
+              <p className="text-xs text-amber-700">Kikomo cha storage na bandwidth ya Uploadcare hakijarudishwa na API ya REST ya mafaili. Vinahitaji Project API token na usage metrics za Uploadcare.</p>
+              <div className="rounded-xl border border-slate-200 p-3 space-y-2"><p className="text-sm font-bold text-slate-800">Bandwidth ya Uploadcare</p><UsageBar label="Traffic" used={usage?.uploadcare?.bandwidth?.used_bytes} quota={usage?.uploadcare?.bandwidth?.quota_bytes} /></div>
+              {usage?.uploadcare?.projects?.map((p:any)=><div key={p.name} className="flex flex-col gap-1 border-t border-slate-100 pt-2"><div className="flex justify-between gap-2 text-sm"><span className="text-slate-600">{p.name}</span><span className="font-semibold">{p.configured && p.bytes != null ? formatBytes(p.bytes)+' · '+p.files+' files' : 'Haipatikani'}</span></div>{p.error && <p className="text-xs text-red-600">{p.error}</p>}</div>)}
             </>}
           </div>
         </div>
-        <p className="text-xs text-slate-500">Vipimo vinaonyesha matumizi yaliyopatikana kutoka huduma husika. Kiwango cha juu cha plan/quota hakionyeshwi kwa sasa kwa sababu hakijarudishwa na API hizi.</p>
+        <p className="text-xs text-slate-500">Supabase Free quota: Database 500 MB kwa project, Storage 1 GB kwa organization, Egress 5 GB na Cached Egress 5 GB. Uploadcare quota na traffic zinahitaji Project API token. Refresh hupata takwimu za sasa za mafaili na database.</p>
       </section>
     </div>
   </AppLayout>
