@@ -133,9 +133,9 @@ export default function ReportsPage() {
           let subjCount = 0
 
           Object.entries(combinedSubjects).forEach(([subj, data]: [string, any]) => {
-            // Wastani huhesabiwa kwa mitihani iliyofanyika tu; kipindi kisichokuwepo si sifuri.
-            const availableMarks = [data.hasM1 ? data.m1 : null, data.hasM2 ? data.m2 : null].filter((v: number | null) => v !== null) as number[]
-            const avg = availableMarks.length ? availableMarks.reduce((sum, mark) => sum + mark, 0) / availableMarks.length : 0
+            // Wastani wa Annual/Terminal hugawanywa kwa 2 kila wakati.
+            // Mtihani ambao mwanafunzi hakufanya huhesabiwa kama 0.
+            const avg = ((data.hasM1 ? data.m1 : 0) + (data.hasM2 ? data.m2 : 0)) / 2
             let grade = "F"
             if (avg >= 75) grade = "A"; else if (avg >= 65) grade = "B"; else if (avg >= 45) grade = "C"; else if (avg >= 30) grade = "D";
             
