@@ -3,6 +3,7 @@ import { useState, useEffect } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import AppLayout from '../../components/layout/AppLayout'
+import { sortGirlsFirst } from '../../lib/studentSort'
 
 export default function ViewResultDetails() {
   const { schoolNumber, examType, year, form } = useParams()
@@ -51,7 +52,7 @@ export default function ViewResultDetails() {
     const { data: results, error: resultsError } = await resultsQuery
       .order(isNecta ? 'exam_number' : 'student_name', { ascending: true })
     if (resultsError) showToast('Imeshindikana kupakia orodha ya wanafunzi: ' + resultsError.message, 'error')
-    setStudents(results || [])
+    setStudents(sortGirlsFirst(results || []))
     setLoading(false)
   }
 
