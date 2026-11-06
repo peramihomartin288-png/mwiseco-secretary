@@ -125,7 +125,7 @@ export default function Dashboard() {
           supabase.from('events').select('*', { count: 'exact', head: true }),
           supabase.from('announcements').select('*').order('created_at', { ascending: false }).limit(2),
           supabase.from('events').select('*').gte('event_date', today).order('event_date', { ascending: true }).limit(3),
-          supabase.from('exam_centres').select('*').order('created_at', { ascending: false }).limit(1).maybeSingle()
+          supabase.from('exam_centres').select('*').order('year', { ascending: false }).limit(1).maybeSingle()
         ])
 
         setStats({
