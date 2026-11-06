@@ -142,6 +142,33 @@ export default function UploadResults() {
         if (inserted !== allRows.length) {
           throw new Error(`Seva imeripoti wanafunzi ${inserted} tu kati ya ${allRows.length}.`)
         }
+        // Keep the results group visible in the Secretary results dashboard.
+        const divisionCounts = { I: 0, II: 0, III: 0, IV: 0, '0': 0, REFERRED: 0 }
+        let totalPoints = 0
+        let passed = 0
+        students.forEach(student => {
+          const division = String(student.division || '').toUpperCase() as keyof typeof divisionCounts
+          if (division in divisionCounts) divisionCounts[division]++
+          if (division !== '0' && division !== 'REFERRED') passed++
+          totalPoints += Number(student.points) || 0
+        })
+        const centre = {
+          school_number: 'S3375',
+          exam_type: storedExamType,
+          form,
+          year,
+          total_passed: passed,
+          centre_gpa: students.length ? Number((totalPoints / students.length / 7).toFixed(4)) : 0,
+          div_1: divisionCounts.I,
+          div_2: divisionCounts.II,
+          div_3: divisionCounts.III,
+          div_4: divisionCounts.IV,
+          div_0: divisionCounts['0'] + divisionCounts.REFERRED
+        }
+        const { error: centreError } = await supabase.from('exam_centres')
+          .upsert(centre, { onConflict: 'school_number,exam_type,year' })
+        if (centreError) throw new Error(`Matokeo yamehifadhiwa, lakini kundi halikuongezwa kwenye orodha: ${centreError.message}`)
+
         setNotice(`Imefanikiwa kuhifadhi wanafunzi wote ${inserted}.`)
         window.setTimeout(() => navigate('/dashboard/results'), 1200)
         return
