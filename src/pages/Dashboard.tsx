@@ -1,411 +1,258 @@
-/* eslint-disable @typescript-eslint/no-explicit-any, react-hooks/set-state-in-effect, @typescript-eslint/no-unused-vars, no-unused-vars, prefer-const */
-import { useState, useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import AppLayout from '../components/layout/AppLayout'
 import DownloadAppButton from '../components/DownloadAppButton'
 import { supabase } from '../lib/supabase'
 
-const StatCard = ({
-  to,
-  label,
-  value,
-  loading,
-  accent,
-  icon,
-}: {
-  to: string
-  label: string
-  value: number
-  loading: boolean
-  accent: 'blue' | 'red' | 'indigo' | 'emerald'
-  icon: React.ReactNode
-}) => {
-  const accents = {
-    blue: {
-      ring: 'hover:ring-blue-200',
-      iconBg: 'bg-blue-50 text-blue-600 border-blue-100',
-      glow: 'from-blue-100/50 to-cyan-100/30',
-      value: 'text-blue-900',
-      bar: 'from-blue-500 to-cyan-500',
-      text: 'text-blue-600'
-    },
-    red: {
-      ring: 'hover:ring-red-200',
-      iconBg: 'bg-red-50 text-red-600 border-red-100',
-      glow: 'from-red-100/50 to-orange-100/30',
-      value: 'text-red-600',
-      bar: 'from-red-500 to-orange-500',
-      text: 'text-red-600'
-    },
-    indigo: {
-      ring: 'hover:ring-indigo-200',
-      iconBg: 'bg-indigo-50 text-indigo-600 border-indigo-100',
-      glow: 'from-indigo-100/50 to-purple-100/30',
-      value: 'text-indigo-900',
-      bar: 'from-indigo-500 to-purple-500',
-      text: 'text-indigo-600'
-    },
-    emerald: {
-      ring: 'hover:ring-emerald-200',
-      iconBg: 'bg-emerald-50 text-emerald-600 border-emerald-100',
-      glow: 'from-emerald-100/50 to-teal-100/30',
-      value: 'text-emerald-900',
-      bar: 'from-emerald-500 to-teal-500',
-      text: 'text-emerald-600'
-    }
-  }
-  const a = accents[accent]
-
-  return (
-    <Link
-      to={to}
-      className={`group relative bg-white rounded-2xl p-5 border border-gray-100 ring-1 ring-transparent ${a.ring} hover:shadow-xl hover:shadow-gray-200/50 transition-all duration-300 hover:-translate-y-1 overflow-hidden`}
-    >
-      <div className={`absolute -top-16 -right-16 w-40 h-40 bg-gradient-to-br ${a.glow} rounded-full blur-2xl opacity-60 group-hover:opacity-100 transition-opacity`}></div>
-      <div className={`absolute top-0 left-0 right-0 h-1 bg-gradient-to-r ${a.bar} opacity-80 group-hover:opacity-100`}></div>
-
-      <div className="relative flex justify-between items-start">
-        <div className="flex-1">
-          <p className="text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-1.5">{label}</p>
-          <div className="flex items-baseline gap-1.5">
-            <h2 className={`text-3xl font-extrabold ${a.value} tracking-tight`}>
-              {loading ? <span className="inline-block w-10 h-8 bg-gray-200 rounded animate-pulse"></span> : value}
-            </h2>
-          </div>
-        </div>
-        <div className={`p-2.5 rounded-xl border ${a.iconBg} transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-3`}>
-          {icon}
-        </div>
-      </div>
-
-      <div className={`relative mt-4 flex items-center gap-1 text-[10px] font-semibold text-gray-400 group-hover:${a.text} transition-colors`}>
-        <span>Fungua ukurasa</span>
-        <svg className="w-3 h-3 group-hover:translate-x-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M13 7l5 5m0 0l-5 5m5-5H6" />
-        </svg>
-      </div>
-    </Link>
-  )
+type DashboardStats = {
+  announcements: number
+  messages: number
+  results: number
+  events: number
 }
 
-export default function Dashboard() {
-  const [stats, setStats] = useState({ announcements: 0, messages: 0, results: 0, events: 0 })
-  const [recentAnnouncements, setRecentAnnouncements] = useState<any[]>([])
-  const [upcomingEvents, setUpcomingEvents] = useState<any[]>([])
-  const [latestCentre, setLatestCentre] = useState<any>(null)
+type Announcement = {
+  id: string
+  title: string
+  content?: string | null
+  created_at?: string
+}
 
+type SchoolEvent = {
+  id: string
+  title: string
+  event_date: string
+}
+
+type ExamCentre = {
+  school_number: string
+  exam_type: string
+  year: string | number
+  region?: string | null
+  centre_gpa?: number | string | null
+}
+
+const StatCard = ({
+  label,
+  value,
+  to,
+  icon,
+  tone,
+  loading,
+}: {
+  label: string
+  value: number
+  to: string
+  icon: React.ReactNode
+  tone: string
+  loading: boolean
+}) => (
+  <Link
+    to={to}
+    className="group rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm transition duration-200 hover:-translate-y-1 hover:border-slate-300 hover:shadow-lg"
+  >
+    <div className="flex items-start justify-between gap-3">
+      <div>
+        <p className="text-sm font-medium text-slate-500">{label}</p>
+        <p className="mt-3 text-3xl font-bold tracking-tight text-slate-900">
+          {loading ? <span className="inline-block h-9 w-12 animate-pulse rounded-lg bg-slate-100" /> : value.toLocaleString('sw-TZ')}
+        </p>
+      </div>
+      <span className={`flex h-11 w-11 items-center justify-center rounded-xl ${tone}`}>
+        {icon}
+      </span>
+    </div>
+    <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-3 text-xs font-semibold text-slate-400">
+      <span>Angalia taarifa</span>
+      <span className="transition group-hover:translate-x-1 group-hover:text-slate-700">→</span>
+    </div>
+  </Link>
+)
+
+const SectionHeading = ({ title, subtitle, to, action }: { title: string; subtitle: string; to: string; action: string }) => (
+  <div className="mb-4 flex items-end justify-between gap-3">
+    <div>
+      <h2 className="text-base font-bold text-slate-900">{title}</h2>
+      <p className="mt-1 text-xs text-slate-500">{subtitle}</p>
+    </div>
+    <Link to={to} className="shrink-0 text-xs font-semibold text-blue-700 hover:text-blue-900">{action} <span aria-hidden="true">→</span></Link>
+  </div>
+)
+
+export default function Dashboard() {
+  const [stats, setStats] = useState<DashboardStats>({ announcements: 0, messages: 0, results: 0, events: 0 })
+  const [recentAnnouncements, setRecentAnnouncements] = useState<Announcement[]>([])
+  const [upcomingEvents, setUpcomingEvents] = useState<SchoolEvent[]>([])
+  const [latestCentre, setLatestCentre] = useState<ExamCentre | null>(null)
   const [loading, setLoading] = useState(true)
   const [greeting, setGreeting] = useState('Habari')
+  const [todayLabel] = useState(() => new Date().toLocaleDateString('sw-TZ', {
+    weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
+  }))
 
   useEffect(() => {
-    // 1. Set Greeting
     const hour = new Date().getHours()
-    if (hour < 12) setGreeting('Habari za Asubuhi')
-    else if (hour < 16) setGreeting('Habari za Mchana')
-    else if (hour < 19) setGreeting('Habari za Jioni')
-    else setGreeting('Habari za Usiku')
+    setGreeting(hour < 12 ? 'Habari za Asubuhi' : hour < 16 ? 'Habari za Mchana' : hour < 19 ? 'Habari za Jioni' : 'Habari za Usiku')
 
-    // 2. Fetch Dashboard Data
     const fetchDashboardData = async () => {
       try {
-        const today = new Date().toISOString().split('T')[0]
-
-        const [
-          annRes,
-          msgRes,
-          resRes,
-          evtRes,
-          recentAnnRes,
-          upcomingEvtRes,
-          centreRes
-        ] = await Promise.all([
+        const today = new Date().toLocaleDateString('en-CA')
+        const [annRes, msgRes, resRes, evtRes, recentAnnRes, upcomingEvtRes, centreRes] = await Promise.all([
           supabase.from('announcements').select('*', { count: 'exact', head: true }),
           supabase.from('messages').select('*', { count: 'exact', head: true }).eq('is_read', false),
           supabase.from('results_necta').select('*', { count: 'exact', head: true }),
           supabase.from('events').select('*', { count: 'exact', head: true }),
-          supabase.from('announcements').select('*').order('created_at', { ascending: false }).limit(2),
-          supabase.from('events').select('*').gte('event_date', today).order('event_date', { ascending: true }).limit(3),
-          supabase.from('exam_centres').select('*').order('year', { ascending: false }).limit(1).maybeSingle()
+          supabase.from('announcements').select('*').order('created_at', { ascending: false }).limit(4),
+          supabase.from('events').select('*').gte('event_date', today).order('event_date', { ascending: true }).limit(4),
+          supabase.from('exam_centres').select('*').order('year', { ascending: false }).limit(1).maybeSingle(),
         ])
 
         setStats({
           announcements: annRes.count || 0,
           messages: msgRes.count || 0,
           results: resRes.count || 0,
-          events: evtRes.count || 0
+          events: evtRes.count || 0,
         })
-
-        if (recentAnnRes.data) setRecentAnnouncements(recentAnnRes.data)
-        if (upcomingEvtRes.data) setUpcomingEvents(upcomingEvtRes.data)
-        if (centreRes.data) setLatestCentre(centreRes.data)
-
+        if (recentAnnRes.data) setRecentAnnouncements(recentAnnRes.data as Announcement[])
+        if (upcomingEvtRes.data) setUpcomingEvents(upcomingEvtRes.data as SchoolEvent[])
+        if (centreRes.data) setLatestCentre(centreRes.data as ExamCentre)
       } catch (error) {
-        console.error("Kosa la kuvuta takwimu:", error)
+        console.error('Kosa la kuvuta takwimu za dashibodi:', error)
       } finally {
         setLoading(false)
       }
     }
 
-    fetchDashboardData()
+    void fetchDashboardData()
   }, [])
+
+  const quickActions = [
+    { title: 'Weka tangazo', detail: 'Tuma taarifa mpya kwa jamii ya shule', to: '/dashboard/announcements', icon: '＋', tone: 'bg-blue-50 text-blue-700' },
+    { title: 'Panga tukio', detail: 'Ongeza tukio kwenye kalenda ya shule', to: '/dashboard/events', icon: '▦', tone: 'bg-emerald-50 text-emerald-700' },
+    { title: 'Tengeneza ripoti', detail: 'Andaa na pakua ripoti za shule', to: '/dashboard/reports', icon: '▤', tone: 'bg-violet-50 text-violet-700' },
+    { title: 'Simamia walimu', detail: 'Fungua orodha ya walimu na akaunti', to: '/dashboard/profiles', icon: '♙', tone: 'bg-amber-50 text-amber-700' },
+  ]
 
   return (
     <AppLayout>
-      <div className="max-w-6xl mx-auto space-y-6 animate-fade-in p-4 sm:p-0">
-
-        {/* Header Banner */}
-        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-blue-800 via-blue-700 to-indigo-800 p-6 sm:p-8 shadow-lg shadow-blue-900/20">
-          <div className="absolute -top-20 -right-20 w-64 h-64 bg-cyan-400/20 rounded-full blur-3xl"></div>
-          <div className="absolute -bottom-20 -left-10 w-56 h-56 bg-blue-400/20 rounded-full blur-3xl"></div>
-
-          <div className="relative flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-            <div>
-              <div className="flex items-center gap-2 mb-2.5">
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-[10px] font-bold text-emerald-300 uppercase tracking-wider backdrop-blur-sm">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                  Mfumo Hai
-                </span>
+      <div className="mx-auto max-w-7xl space-y-7 pb-8">
+        <section className="relative isolate overflow-hidden rounded-3xl bg-slate-950 px-6 py-7 text-white shadow-xl shadow-slate-900/10 sm:px-8 sm:py-9">
+          <div className="absolute inset-0 -z-10 bg-[radial-gradient(circle_at_85%_15%,rgba(59,130,246,0.34),transparent_34%),radial-gradient(circle_at_10%_100%,rgba(20,184,166,0.18),transparent_36%)]" />
+          <div className="absolute -right-12 -top-20 -z-10 h-64 w-64 rounded-full border border-white/10" />
+          <div className="absolute -right-2 -top-10 -z-10 h-44 w-44 rounded-full border border-white/10" />
+          <div className="flex flex-col justify-between gap-7 lg:flex-row lg:items-end">
+            <div className="max-w-2xl">
+              <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-emerald-300/20 bg-emerald-300/10 px-3 py-1.5 text-[11px] font-semibold tracking-wide text-emerald-200">
+                <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_12px_rgba(52,211,153,0.9)]" />
+                MFUMO UPO HEWANI
               </div>
-
-              <div className="mb-4">
-                <Link to="/dashboard/reports" className="inline-flex items-center gap-2 px-5 py-2.5 bg-white text-blue-900 font-bold text-sm rounded-xl shadow-md hover:bg-blue-50 transition">
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
-                  Tengeneza Ripoti
-                </Link>
-              </div>
-
-              <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight">
-                {greeting}, Secretary 👋
-              </h1>
-              <p className="text-blue-100/80 text-sm mt-1.5 font-medium">
-                Muhtasari wa taarifa zilizopo kwenye mfumo wa shule.
+              <p className="text-sm font-medium text-blue-200">{todayLabel}</p>
+              <h1 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">{greeting}, Secretary</h1>
+              <p className="mt-3 max-w-xl text-sm leading-6 text-slate-300">
+                Karibu kwenye kituo chako cha usimamizi. Hapa unaweza kuona hali ya shughuli na taarifa muhimu za shule kwa haraka.
               </p>
             </div>
-
-            <div className="flex flex-col items-start gap-3 self-start sm:items-end sm:self-auto">
+            <div className="flex flex-wrap items-center gap-3">
               <DownloadAppButton />
-              <Link
-                to="/dashboard/announcements"
-                className="group relative inline-flex items-center gap-2 px-5 py-3 rounded-xl font-bold text-blue-900 bg-white hover:bg-blue-50 transition-all duration-300 shadow-md hover:shadow-lg hover:-translate-y-0.5"
-              >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M12 4v16m8-8H4" />
-                </svg>
-                <span className="text-sm">Tangazo Jipya</span>
+              <Link to="/dashboard/reports" className="inline-flex items-center justify-center rounded-xl bg-white px-4 py-3 text-sm font-bold text-slate-900 shadow-lg transition hover:bg-blue-50">
+                Tengeneza ripoti <span className="ml-2">↗</span>
               </Link>
             </div>
           </div>
-        </div>
+        </section>
 
-        {/* Takwimu za Mfumo */}
-        <div>
-          <div className="flex items-center justify-between mb-4 px-1">
-            <h2 className="text-xs font-bold text-gray-500 uppercase tracking-widest">
-              Takwimu za Mfumo
-            </h2>
-            <span className="text-[10px] text-gray-400 font-semibold uppercase tracking-widest flex items-center gap-1.5">
-              <span className="w-1.5 h-1.5 rounded-full bg-green-500"></span>
-              {loading ? 'Inapakia...' : 'Imesasishwa sasa hivi'}
+        <section>
+          <div className="mb-4 flex items-center justify-between px-1">
+            <div>
+              <h2 className="text-base font-bold text-slate-900">Muhtasari wa mfumo</h2>
+              <p className="mt-1 text-xs text-slate-500">Takwimu za sasa kutoka kwenye mfumo wa shule</p>
+            </div>
+            <span className="inline-flex items-center gap-2 text-[11px] font-medium text-slate-400">
+              <span className={`h-2 w-2 rounded-full ${loading ? 'bg-amber-400' : 'bg-emerald-500'}`} />
+              {loading ? 'Inapakia taarifa' : 'Taarifa zimepakiwa'}
             </span>
           </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <StatCard
-              to="/dashboard/announcements"
-              label="Matangazo"
-              value={stats.announcements}
-              loading={loading}
-              accent="blue"
-              icon={
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683  a4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z" />
-                </svg>
-              }
-            />
-            <StatCard
-              to="/dashboard/messages"
-              label="Ujumbe Mpya"
-              value={stats.messages}
-              loading={loading}
-              accent="red"
-              icon={
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
-                </svg>
-              }
-            />
-            <StatCard
-              to="/dashboard/results"
-              label="Rekodi za Matokeo"
-              value={stats.results}
-              loading={loading}
-              accent="indigo"
-              icon={
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 14l9-5-9-5-9 5 9 5z" />
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 14l6.16-3.422a12.083 12.083 0 01.665 6.479A11.952 11.952 0 0012 20.055a11.952 11.952 0 00-6.824-2.998 12.078 12.078 0 01.665-6.479L12 14z" />
-                </svg>
-              }
-            />
-            <StatCard
-              to="/dashboard/events"
-              label="Matukio"
-              value={stats.events}
-              loading={loading}
-              accent="emerald"
-              icon={
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                </svg>
-              }
-            />
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <StatCard label="Matangazo yote" value={stats.announcements} to="/dashboard/announcements" loading={loading} tone="bg-blue-50 text-blue-700" icon={<svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path strokeLinecap="round" strokeLinejoin="round" d="M4 13V8a2 2 0 012-2h2l9-3v17l-9-3H6a2 2 0 01-2-2v-2m4-7l2 10m11-9a4 4 0 010 6" /></svg>} />
+            <StatCard label="Ujumbe ambao haujasomwa" value={stats.messages} to="/dashboard/messages" loading={loading} tone="bg-rose-50 text-rose-700" icon={<svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path strokeLinecap="round" strokeLinejoin="round" d="M4 5h16v12H9l-5 4V5z" /><path strokeLinecap="round" strokeLinejoin="round" d="M8 9h8M8 13h5" /></svg>} />
+            <StatCard label="Rekodi za matokeo" value={stats.results} to="/dashboard/results" loading={loading} tone="bg-violet-50 text-violet-700" icon={<svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path strokeLinecap="round" strokeLinejoin="round" d="M4 19V5m0 14h16M8 15v-4m4 4V7m4 8v-6" /></svg>} />
+            <StatCard label="Matukio yote" value={stats.events} to="/dashboard/events" loading={loading} tone="bg-emerald-50 text-emerald-700" icon={<svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="3" y="5" width="18" height="16" rx="2" /><path strokeLinecap="round" strokeLinejoin="round" d="M16 3v4M8 3v4M3 10h18" /></svg>} />
           </div>
-        </div>
+        </section>
 
-        {/* SEHEMU MPYA: Recent Announcements, Upcoming Events & Latest Results */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <section>
+          <SectionHeading title="Vitendo vya haraka" subtitle="Fikia kazi unazotumia mara nyingi" to="/dashboard/settings" action="Mipangilio" />
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            {quickActions.map((item) => (
+              <Link key={item.title} to={item.to} className="group flex items-center gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
+                <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-xl font-semibold ${item.tone}`}>{item.icon}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-bold text-slate-800">{item.title}</span>
+                  <span className="mt-1 block text-xs leading-5 text-slate-500">{item.detail}</span>
+                </span>
+                <span className="text-slate-300 transition group-hover:translate-x-1 group-hover:text-slate-700">→</span>
+              </Link>
+            ))}
+          </div>
+        </section>
 
-          {/* Matangazo ya Hivi Punde */}
-          <div className="relative bg-white rounded-2xl border border-slate-100 shadow-sm p-5 overflow-hidden flex flex-col">
-            <div className="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-blue-500 to-cyan-400"></div>
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-sm font-bold text-slate-800 flex items-center gap-2">
-                <div className="p-1.5 rounded-lg bg-blue-50 text-blue-600">
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683a4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z" /></svg>
-                </div>
-                Matangazo ya Hivi Punde
-              </h3>
-              <Link to="/dashboard/announcements" className="text-[10px] font-semibold text-blue-600 hover:text-blue-800">Ona Zote →</Link>
-            </div>
-
-            <div className="flex-1 space-y-3">
-              {loading ? (
-                [1, 2].map(i => <div key={i} className="h-16 bg-slate-50 rounded-xl animate-pulse"></div>)
-              ) : recentAnnouncements.length > 0 ? (
-                recentAnnouncements.map((a) => (
-                  <div key={a.id} className="p-3.5 bg-slate-50 hover:bg-blue-50/50 rounded-xl border border-slate-100 hover:border-blue-200 transition-colors group cursor-pointer">
-                    <p className="text-sm font-bold text-slate-800 truncate group-hover:text-blue-900">{a.title}</p>
-                    <p className="text-xs text-slate-500 line-clamp-1 mt-1">{a.content}</p>
+        <section className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+          <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-6">
+            <SectionHeading title="Matangazo ya hivi karibuni" subtitle="Taarifa zilizowekwa hivi karibuni" to="/dashboard/announcements" action="Ona yote" />
+            <div className="divide-y divide-slate-100">
+              {loading ? [1, 2, 3].map((item) => <div key={item} className="h-16 animate-pulse bg-slate-50" />) : recentAnnouncements.length ? recentAnnouncements.map((item) => (
+                <div key={item.id} className="flex gap-3 py-3 first:pt-0 last:pb-0">
+                  <span className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-sm text-blue-700">✦</span>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-slate-800">{item.title}</p>
+                    <p className="mt-1 line-clamp-2 text-xs leading-5 text-slate-500">{item.content || 'Hakuna maelezo ya ziada.'}</p>
                   </div>
-                ))
-              ) : (
-                <div className="h-full flex items-center justify-center text-xs text-slate-400 py-4">
-                  Hakuna matangazo mapya.
                 </div>
-              )}
+              )) : <p className="py-8 text-center text-sm text-slate-400">Hakuna matangazo kwa sasa.</p>}
             </div>
           </div>
 
-          {/* Matukio Yajayo */}
-          <div className="relative bg-white rounded-2xl border border-slate-100 shadow-sm p-5 overflow-hidden flex flex-col">
-            <div className="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-emerald-500 to-teal-400"></div>
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-sm font-bold text-slate-800 flex items-center gap-2">
-                <div className="p-1.5 rounded-lg bg-emerald-50 text-emerald-600">
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
-                </div>
-                Matukio Yajayo
-              </h3>
-              <Link to="/dashboard/events" className="text-[10px] font-semibold text-emerald-600 hover:text-emerald-800">Ona Yote →</Link>
-            </div>
-
-            <div className="flex-1 space-y-3">
-              {loading ? (
-                [1, 2, 3].map(i => <div key={i} className="h-14 bg-slate-50 rounded-xl animate-pulse"></div>)
-              ) : upcomingEvents.length > 0 ? (
-                upcomingEvents.map((e) => (
-                  <div key={e.id} className="flex items-center gap-3 p-2 hover:bg-slate-50 rounded-xl transition-colors">
-                    <div className="w-11 h-11 rounded-xl bg-emerald-50 border border-emerald-100 text-emerald-700 flex flex-col items-center justify-center font-bold flex-shrink-0">
-                      <span className="text-[9px] uppercase tracking-wider">{new Date(e.event_date).toLocaleString('sw-TZ', { month: 'short' })}</span>
-                      <span className="text-sm leading-none mt-0.5">{new Date(e.event_date).getDate()}</span>
+          <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-6">
+            <SectionHeading title="Matukio yanayokuja" subtitle="Ratiba ya shughuli zijazo za shule" to="/dashboard/events" action="Ona ratiba" />
+            <div className="divide-y divide-slate-100">
+              {loading ? [1, 2, 3].map((item) => <div key={item} className="h-16 animate-pulse bg-slate-50" />) : upcomingEvents.length ? upcomingEvents.map((event) => {
+                const date = new Date(event.event_date)
+                return (
+                  <div key={event.id} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
+                    <div className="flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-xl bg-emerald-50 text-emerald-800">
+                      <span className="text-[9px] font-bold uppercase">{date.toLocaleDateString('sw-TZ', { month: 'short' })}</span>
+                      <span className="text-lg font-bold leading-5">{date.getDate()}</span>
                     </div>
                     <div className="min-w-0">
-                      <p className="text-sm font-bold text-slate-800 truncate">{e.title}</p>
-                      <p className="text-[10px] text-slate-500 font-medium">{new Date(e.event_date).toLocaleDateString('sw-TZ', { weekday: 'long', year: 'numeric' })}</p>
+                      <p className="truncate text-sm font-semibold text-slate-800">{event.title}</p>
+                      <p className="mt-1 text-xs text-slate-500">{date.toLocaleDateString('sw-TZ', { weekday: 'long', year: 'numeric' })}</p>
                     </div>
                   </div>
-                ))
-              ) : (
-                <div className="h-full flex items-center justify-center text-xs text-slate-400 py-4">
-                  Hakuna matukio yajayo.
-                </div>
-              )}
+                )
+              }) : <p className="py-8 text-center text-sm text-slate-400">Hakuna matukio yaliyopangwa kwa sasa.</p>}
             </div>
           </div>
-        </div>
+        </section>
 
-        {/* Matokeo ya Mwisho Kupakiwa */}
         {!loading && latestCentre && (
-          <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-indigo-900 to-purple-900 p-5 sm:p-6 shadow-lg shadow-indigo-900/20 flex flex-col sm:flex-row items-center justify-between gap-4">
-            <div className="absolute top-0 right-0 w-32 h-32 bg-white/10 rounded-full blur-2xl pointer-events-none"></div>
-
-            <div className="flex items-center gap-4 w-full sm:w-auto">
-              <div className="w-12 h-12 rounded-xl bg-white/10 border border-white/20 flex items-center justify-center backdrop-blur text-white flex-shrink-0">
-                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-              </div>
+          <section className="overflow-hidden rounded-2xl border border-indigo-100 bg-gradient-to-r from-indigo-950 to-slate-900 p-5 text-white shadow-lg sm:p-6">
+            <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
               <div>
-                <p className="text-[10px] uppercase tracking-widest text-indigo-300 font-bold mb-0.5">Matokeo ya Mwisho Kupakiwa</p>
-                <h3 className="font-bold text-lg text-white truncate">{latestCentre.school_number} <span className="text-indigo-300/50">•</span> {latestCentre.exam_type}</h3>
-                <p className="text-xs text-indigo-200 mt-0.5">Mwaka: {latestCentre.year} | Kituo: {latestCentre.region || 'Haipo'}</p>
+                <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-indigo-300">Kituo cha matokeo kilichosasishwa</p>
+                <h2 className="mt-2 text-xl font-bold">{latestCentre.school_number} <span className="text-indigo-300">·</span> {latestCentre.exam_type}</h2>
+                <p className="mt-1 text-sm text-slate-300">Mwaka: {latestCentre.year} <span className="mx-1 text-slate-500">|</span> Mkoa: {latestCentre.region || 'Haijaainishwa'}</p>
+              </div>
+              <div className="flex items-center justify-between gap-5 border-t border-white/10 pt-4 sm:border-l sm:border-t-0 sm:pl-6 sm:pt-0">
+                <div>
+                  <p className="text-xs text-indigo-200">GPA ya kituo</p>
+                  <p className="mt-1 text-3xl font-bold text-emerald-300">{latestCentre.centre_gpa ?? '—'}</p>
+                </div>
+                <Link to={`/dashboard/results/view/${latestCentre.school_number}/${latestCentre.exam_type}/${latestCentre.year}`} className="rounded-xl bg-white px-4 py-2.5 text-xs font-bold text-indigo-950 transition hover:bg-indigo-50">Angalia matokeo ↗</Link>
               </div>
             </div>
-
-            <div className="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-end border-t sm:border-t-0 border-white/10 pt-3 sm:pt-0">
-              <div className="text-right">
-                <p className="text-[10px] uppercase tracking-widest text-indigo-300 font-bold mb-0.5">GPA ya Shule</p>
-                <p className="text-3xl font-black text-emerald-400">{latestCentre.centre_gpa || '0.0'}</p>
-              </div>
-              <Link to={`/dashboard/results/view/${latestCentre.school_number}/${latestCentre.exam_type}/${latestCentre.year}`} className="px-4 py-2 bg-white text-indigo-900 text-xs font-bold rounded-xl hover:bg-indigo-50 transition">
-                Fungua
-              </Link>
-            </div>
-          </div>
+          </section>
         )}
-
-        {/* Vitendo vya Haraka */}
-        <div className="relative rounded-2xl bg-white border border-gray-100 shadow-sm p-6 sm:p-8 overflow-hidden mt-6">
-          <div className="absolute -top-20 -right-20 w-48 h-48 bg-cyan-50 rounded-full blur-3xl"></div>
-
-          <div className="relative">
-            <div className="flex items-center gap-2.5 mb-1.5">
-              <div className="p-1.5 rounded-lg bg-yellow-50 border border-yellow-200">
-                <svg className="w-4 h-4 text-yellow-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
-                </svg>
-              </div>
-              <h3 className="text-lg font-bold text-gray-800">Vitendo vya Haraka</h3>
-            </div>
-            <p className="text-xs text-gray-500 mb-5 ml-10">Anzisha kazi za kawaida kwa mbofyo mmoja.</p>
-
-            <div className="flex flex-wrap gap-3">
-              <Link to="/dashboard/announcements" className="group relative inline-flex items-center gap-2 px-5 py-3 rounded-xl font-bold text-white overflow-hidden shadow-md hover:shadow-lg transition-all duration-300 hover:-translate-y-0.5">
-                <div className="absolute inset-0 bg-gradient-to-r from-blue-700 via-blue-600 to-cyan-600 transition-all duration-500"></div>
-                <span className="relative flex items-center gap-2 text-sm">
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M12 4v16m8-8H4" /></svg>
-                  Weka Tangazo
-                </span>
-              </Link>
-              <Link to="/dashboard/events" className="group inline-flex items-center gap-2 px-5 py-3 rounded-xl font-medium text-gray-700 bg-white border border-gray-200 hover:bg-gray-50 transition-all duration-300 text-sm shadow-sm">
-                <svg className="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 002-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
-                Weka Tukio
-              </Link>
-              <Link to="/dashboard/library" className="group inline-flex items-center gap-2 px-5 py-3 rounded-xl font-medium text-gray-700 bg-white border border-gray-200 hover:bg-gray-50 transition-all duration-300 text-sm shadow-sm">
-                <svg className="w-4 h-4 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332-.477 4.5-1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" /></svg>
-                Pandisha Kitabu
-              </Link>
-            </div>
-          </div>
-        </div>
-
       </div>
-
-      <style>{`
-        @keyframes fade-in {
-          from { opacity: 0; transform: translateY(12px); }
-          to { opacity: 1; transform: translateY(0); }
-        }
-        .animate-fade-in { animation: fade-in 0.6s cubic-bezier(0.16, 1, 0.3, 1); }
-      `}</style>
     </AppLayout>
   )
 }
