@@ -62,8 +62,8 @@ export default function ReportListPage() {
             })
             const finalSubjects: Record<string, any> = {}
             Object.entries(combinedSubjects).forEach(([subj, item]) => {
-              const available = [item.hasM1 ? item.m1 : null, item.hasM2 ? item.m2 : null].filter((v): v is number => v !== null)
-              const avg = available.length ? available.reduce((sum, mark) => sum + mark, 0) / available.length : 0
+              // Annual/Terminal: kila somo hugawanywa kwa 2 hata mtihani mmoja ukikosekana.
+              const avg = ((item.hasM1 ? item.m1 : 0) + (item.hasM2 ? item.m2 : 0)) / 2
               const grade = avg >= 75 ? 'A' : avg >= 65 ? 'B' : avg >= 45 ? 'C' : avg >= 30 ? 'D' : 'F'
               finalSubjects[subj] = { ...item, wastani: avg, grade }
             })
