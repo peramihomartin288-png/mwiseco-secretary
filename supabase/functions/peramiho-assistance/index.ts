@@ -24,17 +24,17 @@ async function history(hash:string){const q=new URLSearchParams({select:"id,role
 async function events(){const q=new URLSearchParams({select:"id,table_name,operation,created_at",order:"id.desc",limit:"8"});const r=await db("peramiho_data_events?"+q);return r.ok?await r.json():[]}
 async function counts(){const names=["profiles","announcements","events","library","subjects","forms","messages","results_school","results_necta","exam_centres","result_requests","teacher_result_progress"];return await Promise.all(names.map(async table=>{const r=await fetch(base()+"/rest/v1/"+table+"?select=*&limit=0",{method:"HEAD",headers:{...headers(),Prefer:"count=exact"}});const s=r.headers.get("content-range")??"";return{table,accessible:r.ok,count:s.includes("/")?s.split("/")[1]:null}}))}
 async function findStudent(prompt:string, prior:any[]=[]){
- const combined=[prompt,...prior.filter((m:any)=>m.role==="user").map((m:any)=>String(m.content??""))].join("\\n")
- const named=combined.match(/(?:mwanafunzi\\s+(?:anayeitwa|aitwaye|jina lake ni)|student\\s+(?:named|called))\\s+([a-z][a-z .'-]{1,55})/i)
+ const combined=[prompt,...prior.filter((m:any)=>m.role==="user").map((m:any)=>String(m.content??""))].join("\n")
+ const named=combined.match(/(?:mwanafunzi\s+(?:anayeitwa|aitwaye|jina lake ni)|student\s+(?:named|called))\s+([a-z][a-z .'-]{1,55})/i)
  let name=named?.[1]?.trim()??""
  if(!name){
-  const simple=combined.match(/\\b(hidaya(?:\\s+[a-z'-]+){0,3})\\b/i)
+  const simple=combined.match(/\b(hidaya(?:\s+[a-z'-]+){0,3})\b/i)
   name=simple?.[1]??""
  }
  if(!name)return null
- name=name.replace(/\\s+(?:form|kidato|mwaka|202[0-9]).*$/i,"").trim()
+ name=name.replace(/\s+(?:form|kidato|mwaka|202[0-9]).*$/i,"").trim()
  const lower=combined.toLowerCase()
- const form=/form\\s*(?:one|1)|kidato\\s*cha\\s*(?:kwanza|1)/i.test(lower)?"Form 1":/form\\s*(?:two|2)|kidato\\s*cha\\s*(?:pili|2)/i.test(lower)?"Form 2":null
+ const form=/form\s*(?:one|1)|kidato\s*cha\s*(?:kwanza|1)/i.test(lower)?"Form 1":/form\s*(?:two|2)|kidato\s*cha\s*(?:pili|2)/i.test(lower)?"Form 2":null
  const params=new URLSearchParams({select:"student_name,form,year,exam_type",student_name:"ilike.*"+name.replace(/[%_*]/g,"")+"*",limit:"50"})
  if(form)params.set("form","eq."+form)
  const r=await db("results_school?"+params)
