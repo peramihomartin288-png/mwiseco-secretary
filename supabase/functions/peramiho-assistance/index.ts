@@ -241,6 +241,39 @@ Deno.serve(async(req:Request)=>{
    await save(memoryHash,"assistant",reply)
    return json({reply,fast:true,table_counts:selected})
   }
+  const priorMessages=await history(memoryHash)
+  const priorUserText=priorMessages.filter((m:any)=>m.role==="user").map((m:any)=>String(m.content??"")).join("\n")
+  const conversation=priorUserText+"\n"+prompt
+  const pdfIntent=/(pdf|hifadhi kama pdf|pakua.*(matokeo|results)|download.*(results|matokeo))/i.test(conversation)
+  const currentYear=prompt.match(/\b20\d{2}\b/)?.[0]??conversation.match(/\b20\d{2}\b/)?.[0]
+  if(pdfIntent && (currentYear || /(matokeo|results)/i.test(prompt))){
+   const lower=conversation.toLowerCase()
+   const fm=lower.match(/(?:kidato\s*cha\s*(kwanza|pili|tatu|nne|1|2|3|4)|form\s*(one|two|three|four|1|2|3|4))/)
+   const fmap:Record<string,string>={kwanza:"Form 1",one:"Form 1","1":"Form 1",pili:"Form 2",two:"Form 2","2":"Form 2",tatu:"Form 3",three:"Form 3","3":"Form 3",nne:"Form 4",four:"Form 4","4":"Form 4"}
+   const selectedForm=fm?fmap[fm[1]??fm[2]]:null
+   const em=/(midterm|mid-term|midannual|nusu mwaka|nusu ya mwaka)/i.test(lower)?"Midannual":/(mock|jaribio)/i.test(lower)?"Mock":/(annual|mwaka mzima|mwisho wa mwaka)/i.test(lower)?"Annual":null
+   let reply=""
+   if(!currentYear)reply="Tafadhali taja mwaka wa matokeo unayotaka kupakua kama PDF."
+   else if(!selectedForm)reply="Nimeelewa unataka PDF ya matokeo ya mwaka "+currentYear+". Unahitaji kidato gani: Form 1, Form 2, Form 3 au Form 4?"
+   else if(!em)reply="Nimeelewa unataka PDF ya "+selectedForm+" mwaka "+currentYear+". Ni aina gani ya mtihani: Midannual, Annual au Mock?"
+   else {
+    const q=new URLSearchParams({select:"school_number,year,form,exam_type",year:"eq."+currentYear,form:"eq."+selectedForm,exam_type:"eq."+em,limit:"20"})
+    const found=await db("exam_centres?"+q)
+    if(!found.ok)reply="Sikuweza kusoma makundi ya matokeo kutoka exam_centres kwenye Supabase. Sijaanzisha PDF."
+    else {
+     const groups=await found.json()
+     if(!groups.length)reply="Sijapata kundi la matokeo la "+selectedForm+", "+em+", mwaka "+currentYear+" kwenye exam_centres. Hakikisha matokeo yamepakiwa kwanza."
+     else if(groups.length>1)reply="Nimepata vituo "+groups.map((g:any)=>g.school_number).join(", ")+". Kuna zaidi ya kundi moja. Tafadhali fafanua kituo unachotaka."
+     else {
+      const url="/dashboard/results?pdf=1&year="+encodeURIComponent(currentYear)+"&form="+encodeURIComponent(selectedForm)+"&exam="+encodeURIComponent(em)
+      reply="Nimepata kundi halisi la matokeo kwenye Supabase. Nimefungua utaratibu wa PDF wa sehemu ya Matokeo. Ikiwa browser itauliza, ruhusu pop-up kisha chagua Save as PDF."
+      await save(memoryHash,"assistant",reply)
+      return json({reply,actions:[{label:"Fungua na pakua PDF ya matokeo",url}],fast:true,pdf_export:{source:"exam_centres",year:currentYear,form:selectedForm,exam:em}})
+     }
+    }
+   }
+   await save(memoryHash,"assistant",reply);return json({reply,fast:true})
+  }
   const direct=nav(prompt)
   if(direct){const reply="Hii ndiyo sehemu unayotafuta. Fungua kiungo hapa chini.";await save(memoryHash,"assistant",reply);return json({reply,actions:[direct],fast:true})}
   if(/(matokeo|results)/i.test(prompt)){
