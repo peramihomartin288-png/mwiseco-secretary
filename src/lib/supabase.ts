@@ -87,6 +87,8 @@ const secureFetch: typeof fetch = async (input, init) => {
       const bodyBytes = ['GET', 'HEAD'].includes(method) ? null : await request.arrayBuffer()
       // Do not attach a zero-byte body to proxied DELETE/PATCH requests.
       const body = bodyBytes && bodyBytes.byteLength > 0 ? bodyBytes : undefined
+      // A JSON content-type without a JSON body makes PostgREST reject DELETE requests.
+      if (!body) headers.delete('content-type')
       const proxyResponse = await fetch(new Request(proxyUrl.toString(), {
         method: 'POST',
         headers,
