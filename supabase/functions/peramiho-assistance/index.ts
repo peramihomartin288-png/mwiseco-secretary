@@ -235,6 +235,7 @@ Deno.serve(async(req:Request)=>{
    reply="Kwa sasa huduma ya AI haipatikani. Hata hivyo, unaweza kuendelea kutumia sehemu za Matokeo, Ripoti na taarifa za shule. Tafadhali jaribu swali hili tena baadaye."
   }
   if(!reply)reply="Kwa sasa AI haijatoa jibu. Tafadhali jaribu tena."
+  reply=reply.replaceAll("**","")
   await save(memoryHash,"assistant",reply)
   return json({reply,ai_unavailable:reply.startsWith("Kwa sasa huduma"),fast:!live,capabilities:{chat:true,memory:true,knowledge:true,supabase:true,github:Boolean(GH_TOKEN),openrouter:keys("OPENROUTER_API_KEY").length>0,approvals:true,navigation:true}})
  }catch(e){console.error("Peramiho Assistance",e instanceof Error?e.message:"unknown");return json({error:e instanceof Error?e.message:"Hitilafu ya ndani."},500)}
