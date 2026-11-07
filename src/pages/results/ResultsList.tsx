@@ -9,6 +9,7 @@ import * as XLSX from 'xlsx'
 export default function ResultsList() {
   const [groups, setGroups] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
+  const [deletingKey, setDeletingKey] = useState<string | null>(null)
   const navigate = useNavigate()
 
   const [category, setCategory] = useState<'NECTA' | 'SHULE' | null>(null)
@@ -113,6 +114,46 @@ export default function ResultsList() {
     } catch (error) {
       if (printWindow && !printWindow.closed) printWindow.close()
       alert(error instanceof Error ? error.message : 'Imeshindikana kuandaa faili la matokeo.')
+    }
+  }
+
+  const deleteGroupResults = async (group: any) => {
+    const label = `${group.exam_type} — ${group.form || 'NECTA'} — ${group.year} — ${group.school_number}`
+    const confirmed = window.confirm(`Una uhakika unataka kufuta matokeo yote ya kundi hili?\n\n${label}\n\nHatua hii haiwezi kurudishwa.`)
+    if (!confirmed) return
+
+    const key = [group.school_number, group.exam_type, group.year, group.form || ''].join('|')
+    setDeletingKey(key)
+    try {
+      let query = supabase.from('results_school').delete()
+        .eq('exam_type', group.exam_type)
+        .eq('year', String(group.year))
+      if (group.form) query = query.eq('form', group.form)
+      if (group.school_number) query = query.eq('school_number', group.school_number)
+      const { error } = await query
+      if (error) throw error
+
+      let summaryQuery = supabase.from('exam_centres').delete()
+        .eq('exam_type', group.exam_type)
+        .eq('year', group.year)
+      if (group.form) summaryQuery = summaryQuery.eq('form', group.form)
+      if (group.school_number) summaryQuery = summaryQuery.eq('school_number', group.school_number)
+      const { error: summaryError } = await summaryQuery
+      if (summaryError) throw summaryError
+
+      setGroups(current => current.filter(item =>
+        !(
+          item.school_number === group.school_number &&
+          item.exam_type === group.exam_type &&
+          String(item.year) === String(group.year) &&
+          (item.form || '') === (group.form || '')
+        )
+      ))
+      alert('Matokeo ya kundi hili yamefutwa.')
+    } catch (error) {
+      alert(error instanceof Error ? error.message : 'Imeshindikana kufuta matokeo. Hakikisha ruhusa za Supabase zinaruhusu kufuta.')
+    } finally {
+      setDeletingKey(null)
     }
   }
 
@@ -580,6 +621,13 @@ export default function ResultsList() {
                               <div className="mt-3 flex flex-wrap gap-2" onClick={event => event.stopPropagation()}>
                                 <button onClick={() => void downloadGroupResults(group, 'pdf')} className="rounded-lg border border-indigo-200 bg-white px-3 py-2 text-[11px] font-bold text-indigo-700 hover:bg-indigo-50">⬇ PDF / Chapisha</button>
                                 <button onClick={() => void downloadGroupResults(group, 'excel')} className="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-[11px] font-bold text-emerald-700 hover:bg-emerald-50">⬇ Excel</button>
+                                <button
+                                  onClick={() => void deleteGroupResults(group)}
+                                  disabled={deletingKey === [group.school_number, group.exam_type, group.year, group.form || ''].join('|')}
+                                  className="rounded-lg border border-red-200 bg-white px-3 py-2 text-[11px] font-bold text-red-700 hover:bg-red-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                                >
+                                  {deletingKey === [group.school_number, group.exam_type, group.year, group.form || ''].join('|') ? 'Inafuta...' : '🗑 Futa Matokeo'}
+                                </button>
                               </div>
                             )}
                           </div>
