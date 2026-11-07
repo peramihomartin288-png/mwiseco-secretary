@@ -221,6 +221,10 @@ Deno.serve(async(req:Request)=>{
   if(/(mwanafunzi|student|umeona huyu|yupo\\??$|tafuta.*hidaya|hidaya)/i.test(prompt)){
    const prior=await history(memoryHash)
    const found=await findStudent(prompt,prior.slice(0,-1))
+   if(!found && /(mwanafunzi|student)/i.test(prompt)){
+    const reply="Tafadhali taja jina la mwanafunzi na kidato chake. Nitatumia jedwali results_school kuthibitisha rekodi halisi; sitabuni taarifa kutoka profiles au kukisia kama mwanafunzi yupo."
+    await save(memoryHash,"assistant",reply);return json({reply,fast:true,student_lookup:{needs_name:true}})
+   }
    if(found){
     let reply:string
     if(!found.ok)reply="Sikuweza kusoma jedwali results_school kwenye Supabase. Sijathibitisha kama mwanafunzi yupo; jaribu tena baada ya kuangalia muunganisho."
