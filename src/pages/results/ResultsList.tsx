@@ -28,8 +28,10 @@ export default function ResultsList() {
     }
     try {
       const { data, error } = await supabase.from('results_school').select('*')
-        .eq('exam_type', group.exam_type).eq('form', group.form)
-        .eq('year', String(group.year)).order('student_name', { ascending: true })
+        .eq('exam_type', group.exam_type).eq('form', group.form || '')
+        .eq('year', String(group.year))
+        .like('student_number', `${group.school_number}/%`)
+        .order('student_name', { ascending: true })
       if (error) throw error
       const rows = sortGirlsFirst(data || [])
       if (!rows.length) throw new Error('Hakuna matokeo ya kundi hili yaliyopatikana.')
@@ -163,8 +165,13 @@ export default function ResultsList() {
   useEffect(() => {
     const fetchGroups = async () => {
       setLoading(true)
-      const { data } = await supabase.from('exam_centres').select('*').order('year', { ascending: false })
-      if (data) setGroups(data)
+      const { data, error } = await supabase.from('exam_centres').select('*').order('year', { ascending: false })
+      if (error) {
+        alert('Imeshindikana kupakia makundi ya matokeo: ' + error.message)
+        setGroups([])
+      } else {
+        setGroups(data || [])
+      }
       setLoading(false)
     }
     fetchGroups()
