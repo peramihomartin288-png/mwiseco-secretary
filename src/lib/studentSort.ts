@@ -60,3 +60,23 @@ export const sortGirlsFirst = <T extends StudentSortable>(students: T[]): T[] =>
       ignorePunctuation: true,
     })
   })
+
+
+/** Stable cross-exam identity for a student when legacy registration numbers differ. */
+export const studentIdentityKey = (student: StudentSortable): string => {
+  const name = firstNonEmpty(
+    student.student_name,
+    student.candidate_name,
+    student.full_name,
+    student.name,
+  )
+  const normalizedName = name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-zA-Z0-9]+/g, ' ')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toUpperCase()
+
+  return normalizedName || firstNonEmpty(student.student_number, student.exam_number)
+}
