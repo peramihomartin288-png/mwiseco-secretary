@@ -166,9 +166,11 @@ export default function UploadResults() {
           div_4: divisionCounts.IV,
           div_0: divisionCounts['0'] + divisionCounts.REFERRED
         }
-        const { error: centreError } = await supabase.from('exam_centres')
-          .upsert(centre, { onConflict: 'school_number,exam_type,year' })
+        const { data: summaryResult, error: centreError } = await supabase.functions.invoke('mwiseco-admin-api', {
+          body: { action: 'save_exam_centre_summary', payload: centre },
+        })
         if (centreError) throw new Error(`Matokeo yamehifadhiwa, lakini kundi halikuongezwa kwenye orodha: ${centreError.message}`)
+        if (!summaryResult?.ok) throw new Error(`Matokeo yamehifadhiwa, lakini kundi halikuongezwa kwenye orodha: ${summaryResult?.error || 'Kosa lisilojulikana'}`)
 
         setNotice(`Imefanikiwa kuhifadhi wanafunzi wote ${inserted}.`)
         window.setTimeout(() => navigate('/dashboard/results'), 1200)
