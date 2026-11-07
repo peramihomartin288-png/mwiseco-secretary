@@ -69,7 +69,7 @@ export default function PeramihoAssistance() {
               </span>
               <h1 className="mt-4 text-2xl font-bold sm:text-3xl">Peramiho Assistance</h1>
               <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-300">
-                Msaidizi wa kiufundi wa Secretary kwa maswali kuhusu Supabase, GitHub na mfumo wa shule.
+                Msaidizi wa Secretary wa kusoma taarifa za shule na kusaidia kazi za kila siku.
               </p>
             </div>
             <div className="rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-sm">
@@ -80,9 +80,9 @@ export default function PeramihoAssistance() {
         </section>
 
         <section className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-          <p className="font-semibold">Toleo la kwanza la mazungumzo</p>
+          <p className="font-semibold">Msaidizi wa shule</p>
           <p className="mt-1 leading-6">
-            Kwa sasa AI inajibu maswali ya kiufundi. Bado haijaunganishwa na zana za kusoma moja kwa moja Supabase au GitHub, na haiwezi kufanya mabadiliko. Usitume nywila, API tokens au taarifa binafsi za wanafunzi.
+            AI inaweza kusoma taarifa zinazoruhusiwa kutoka Supabase na GitHub. Kwa sasa haiwezi kubadilisha au kufuta taarifa. Usitume nywila, API tokens au taarifa binafsi za wanafunzi.
           </p>
         </section>
 
@@ -90,7 +90,7 @@ export default function PeramihoAssistance() {
           <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
             <div>
               <h2 className="font-bold text-slate-900">Mazungumzo</h2>
-              <p className="mt-1 text-xs text-slate-500">Majibu kwa Kiswahili au Kiingereza</p>
+              <p className="mt-1 text-xs text-slate-500">Jibu kwa lugha uliyotumia: Kiswahili au Kiingereza</p>
             </div>
             <button type="button" onClick={() => { setMessages([]); setError('') }} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50">
               Futa mazungumzo
