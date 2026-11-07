@@ -94,22 +94,53 @@ export default function ResultsList() {
         printWindow.document.open()
         printWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(fileBase)}</title>
           <style>
-            @page{size:A4 landscape;margin:10mm}*{box-sizing:border-box}body{font-family:Arial,sans-serif;color:#172033;font-size:10px}
-            h1{text-align:center;font-size:18px;margin:0 0 4px;color:#082d59}h2{text-align:center;font-size:13px;margin:0 0 16px}
-            h3{font-size:12px;margin:14px 0 6px;color:#123b68}.summary{width:100%;border-collapse:collapse;margin-bottom:12px}
-            table{width:100%;border-collapse:collapse}th{background:#123e70;color:#fff;font-weight:bold}
-            th,td{border:1px solid #cbd5e1;padding:5px;text-align:center;vertical-align:top}
-            tbody tr:nth-child(even){background:#f1f5f9}td:first-child{text-align:left}
-            .meta{text-align:center;margin:0 0 12px;color:#475569}
-            @media screen{body{padding:18px}.print{margin:12px auto;display:block;padding:10px 18px;background:#123e70;color:white;border:0;border-radius:6px}}
-            @media print{.print{display:none}}
+            @page{size:A4 landscape;margin:12mm 9mm 13mm}
+            *{box-sizing:border-box}
+            body{font-family:Arial,Helvetica,sans-serif;color:#172033;font-size:9px;line-height:1.35;background:#fff}
+            .report-head{border-bottom:3px solid #d6a943;padding:0 0 10px;margin-bottom:14px;text-align:center}
+            .school-name{font-size:20px;letter-spacing:.7px;font-weight:800;color:#12345a;margin:0 0 5px}
+            .school-subtitle{font-size:9px;color:#64748b;letter-spacing:1.5px;text-transform:uppercase;margin:0 0 8px}
+            .exam-title{display:inline-block;background:#123e70;color:#fff;border-radius:4px;padding:7px 18px;font-size:12px;font-weight:700;letter-spacing:.35px;margin:0}
+            .meta-strip{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin:10px 0 0}
+            .meta-chip{display:inline-block;background:#eef3f8;border:1px solid #d8e2ed;border-radius:4px;padding:5px 10px;color:#334155;font-size:9px}
+            .meta-chip strong{color:#123e70}
+            h3{font-size:10px;letter-spacing:.55px;text-transform:uppercase;margin:15px 0 7px;color:#123e70;border-left:4px solid #d6a943;padding:4px 0 4px 8px}
+            table{width:100%;border-collapse:collapse;table-layout:auto}
+            .summary{margin:0 0 13px}
+            th{background:#123e70;color:#fff;font-weight:700}
+            th,td{border:1px solid #d5dee8;padding:5px 4px;text-align:center;vertical-align:middle}
+            .summary th,.summary td{padding:6px 5px}
+            .summary tr:first-child th{background:#eaf0f6;color:#123e70;text-align:left;font-size:9px}
+            .summary tr:nth-child(2) td{background:#f8fafc;color:#123e70;font-weight:700;text-align:left}
+            .summary tr:nth-child(3) th{background:#31577d}
+            .summary tr:last-child td{background:#eaf0f6;font-weight:800;color:#12345a}
+            .results{font-size:8px}
+            .results thead{display:table-header-group}
+            .results thead th{position:static;padding:7px 3px;font-size:7.5px;letter-spacing:.15px;line-height:1.2}
+            .results tbody tr:nth-child(even){background:#f1f5f9}
+            .results tbody tr:nth-child(odd){background:#fff}
+            .results td{padding:5px 3px;overflow-wrap:anywhere}
+            .results td:first-child,.results td:nth-child(2){font-weight:600}
+            .results td:first-child{text-align:left}
+            .results tbody tr{page-break-inside:avoid;break-inside:avoid}
+            .meta{text-align:center;margin:8px 0 12px;color:#64748b;font-size:8px}
+            .print{margin:14px auto;display:block;padding:11px 22px;background:#123e70;color:#fff;border:0;border-radius:6px;font-weight:700;font-size:12px}
+            @media screen{body{padding:22px;background:#eef2f7}.report-head,.summary,.results{background:#fff}.report-head{padding:18px 14px 12px;border-radius:8px 8px 0 0}.summary,.results{box-shadow:0 1px 4px #0f172a12}}
+            @media print{.print,.print-help{display:none!important}body{background:#fff}.results thead{display:table-header-group}}
           </style></head><body>
-          <h1>MWISHO WA SHAMBA SECONDARY SCHOOL</h1>
-          <h2>MATOKEO YA ${escapeHtml(String(group.exam_type).toUpperCase())} — ${escapeHtml(group.form)} — ${escapeHtml(group.year)}</h2>
-          <p class="meta">Jumla ya wanafunzi: <b>${rows.length}</b> | GPA ya jumla: <b>${gpa}</b></p>
-          <h3>MUHTASARI WA GPA NA DIVISION</h3><table class="summary"><tbody>${summaryHtml}</tbody></table>
-          <h3>ORODHA YA MATOKEO (WANAFUNZI)</h3><table><thead><tr>${headers.map(h => `<th>${escapeHtml(h)}</th>`).join('')}</tr></thead><tbody>${tableHtml}</tbody></table>
-          <p class="meta">Kwenye simu: bonyeza kitufe hapa chini, kisha kwenye menyu ya printer chagua “Save as PDF / Hifadhi kama PDF”.</p>
+          <header class="report-head">
+            <p class="school-subtitle">Ripoti rasmi ya matokeo ya shule</p>
+            <h1 class="school-name">MWISHO WA SHAMBA SECONDARY SCHOOL</h1>
+            <h2 class="exam-title">MATOKEO YA ${escapeHtml(String(group.exam_type).toUpperCase())} — ${escapeHtml(group.form)} — ${escapeHtml(group.year)}</h2>
+            <div class="meta-strip">
+              <span class="meta-chip">Kituo: <strong>${escapeHtml(group.school_number)}</strong></span>
+              <span class="meta-chip">Wanafunzi: <strong>${rows.length}</strong></span>
+              <span class="meta-chip">GPA ya jumla: <strong>${gpa}</strong></span>
+            </div>
+          </header>
+          <h3>Muhtasari wa GPA na Division</h3><table class="summary"><tbody>${summaryHtml}</tbody></table>
+          <h3>Orodha ya matokeo ya wanafunzi</h3><table class="results"><thead><tr>${headers.map(h => `<th>${escapeHtml(h)}</th>`).join('')}</tr></thead><tbody>${tableHtml}</tbody></table>
+          <p class="meta print-help">Kwenye simu: chagua “Save as PDF / Hifadhi kama PDF” kwenye menyu ya kuchapisha.</p>
           <button class="print" onclick="window.focus();window.print()">CHAPISHA / HIFADHI KAMA PDF</button></body></html>`)
         printWindow.document.close()
         // Android Chrome does not automatically open its PDF/print dialog for a
