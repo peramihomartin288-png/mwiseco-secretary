@@ -11,7 +11,7 @@ export default function ResultsList() {
   const [loading, setLoading] = useState(true)
   const [deletingKey, setDeletingKey] = useState<string | null>(null)
   const navigate = useNavigate()
-  const [searchParams, setSearchParams] = useSearchParams()
+  const [searchParams] = useSearchParams()
 
   const [category, setCategory] = useState<'NECTA' | 'SHULE' | null>(null)
   const [selectedForm, setSelectedForm] = useState<string>('')
