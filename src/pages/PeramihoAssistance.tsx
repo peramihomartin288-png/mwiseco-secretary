@@ -46,7 +46,7 @@ export default function PeramihoAssistance() {
     try {
       const data = await request({ action: 'history' })
       const rows = Array.isArray(data.messages) ? data.messages as HistoryRow[] : []
-      setMessages(rows.map(row => ({ role: row.role, content: row.content })))
+      setMessages(rows.map(row => ({ role: row.role, content: row.role === "assistant" ? row.content.replaceAll("**", "") : row.content })))
       const events = Array.isArray(data.events) ? data.events as DataEvent[] : []
       if (events.length) setLastEventId(Math.max(...events.map(item => item.id)))
     } catch (err) {
