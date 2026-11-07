@@ -34,7 +34,7 @@ export default function ResultsList() {
       if (!rows.length) throw new Error('Hakuna matokeo ya kundi hili yaliyopatikana.')
 
       const divisions = ['I', 'II', 'III', 'IV', '0']
-      const genders = ['M', 'F']
+      const genders = ['F', 'M']
       const count = (sex: string, division: string) => rows.filter((r: any) =>
         String(r.sex || '').toUpperCase() === sex && String(r.division || '').toUpperCase() === division).length
       const total = (division: string) => rows.filter((r: any) =>
