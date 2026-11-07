@@ -105,7 +105,6 @@ export default function ReportResults() {
 
           // Hesabu wastani kwa kila somo
           const finalSubjects: Record<string, string> = {}
-          let totalMarks = 0; let subjCount = 0;
           
           Object.entries(combinedSubjects).forEach(([subj, marks]: [string, number[]]) => {
             const avg = marks.reduce((a,b) => a + b, 0) / marks.length
@@ -116,7 +115,6 @@ export default function ReportResults() {
             else if (avg >= 30) grade = "D";
             
             finalSubjects[subj] = `${grade} | ${avg.toFixed(0)}`
-            totalMarks += avg; subjCount++
           })
 
           // Kokotoa Points na Division (kwa urahisi hapa)
@@ -125,16 +123,17 @@ export default function ReportResults() {
             return { A:1, B:2, C:3, D:4, F:5 }[g] || 5;
           }).sort((a,b) => a-b)
           
-          const best7 = pointsArr.slice(0,7)
+          const best7 = pointsArr.slice(0, 7)
+          while (best7.length < 7) best7.push(5)
           const points = best7.reduce((a,b)=>a+b,0)
-          const division = points <= 17 ? 'I' : points <= 21 ? 'II' : points <= 25 ? 'III' : points <= 33 ? 'IV' : '0'
+          const division = points <= 17 ? 'I' : points <= 21 ? 'II' : points <= 25 ? 'III' : points <= 34 ? 'IV' : '0'
 
           combinedStudents.push({
             ...first,
             subjects: finalSubjects,
             points: String(points),
             division,
-            gpa: subjCount ? totalMarks / subjCount : 0
+            gpa: points / 7
           })
         }
       })
