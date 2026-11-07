@@ -266,7 +266,7 @@ Deno.serve(async(req:Request)=>{
      else if(groups.length>1)reply="Nimepata vituo "+groups.map((g:any)=>g.school_number).join(", ")+". Kuna zaidi ya kundi moja. Tafadhali fafanua kituo unachotaka."
      else {
       const url="/dashboard/results?pdf=1&year="+encodeURIComponent(currentYear)+"&form="+encodeURIComponent(selectedForm)+"&exam="+encodeURIComponent(em)
-      reply="Nimepata kundi halisi la matokeo kwenye Supabase. Nimefungua utaratibu wa PDF wa sehemu ya Matokeo. Ikiwa browser itauliza, ruhusu pop-up kisha chagua Save as PDF."
+      reply="Nimepata kundi halisi la matokeo kwenye Supabase. Fungua kiungo hapa chini; ukurasa utaonyesha kundi ulilochagua. Bonyeza PDF / Chapisha kwenye kundi hilo, kisha chagua Save as PDF kwenye menyu ya uchapishaji."
       await save(memoryHash,"assistant",reply)
       return json({reply,actions:[{label:"Fungua na pakua PDF ya matokeo",url}],fast:true,pdf_export:{source:"exam_centres",year:currentYear,form:selectedForm,exam:em}})
      }
