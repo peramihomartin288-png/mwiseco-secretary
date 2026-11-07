@@ -84,7 +84,9 @@ const secureFetch: typeof fetch = async (input, init) => {
       proxyUrl.searchParams.set('__mwiseco_method', method)
       headers.set('x-mwiseco-admin-session', token)
       headers.set('x-mwiseco-original-method', method)
-      const body = ['GET', 'HEAD'].includes(method) ? undefined : await request.arrayBuffer()
+      const bodyBytes = ['GET', 'HEAD'].includes(method) ? null : await request.arrayBuffer()
+      // Do not attach a zero-byte body to proxied DELETE/PATCH requests.
+      const body = bodyBytes && bodyBytes.byteLength > 0 ? bodyBytes : undefined
       const proxyResponse = await fetch(new Request(proxyUrl.toString(), {
         method: 'POST',
         headers,
