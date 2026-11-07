@@ -67,9 +67,10 @@ export default function ResultsList() {
         if (normalized === 'history of tanzania') return 'HISTORIA YA TANZANIA NA MAADILI'
         return subject.toUpperCase()
       }
-      const headers = ['JINA', 'NAMBA', 'JINSIA', 'DIVISION', ...subjects.map(subjectDisplayName)]
+      const headers = ['JINA', 'NAMBA', 'JINSIA', 'DIVISION', 'POINTI', ...subjects.map(subjectDisplayName)]
       const studentRows = rows.map((r: any) => [
         r.student_name || '—', r.student_number || '—', r.sex || '—', r.division || 'ABS',
+        r.points == null || r.points === '' ? '—' : String(r.points),
         ...subjects.map(s => r.subjects?.[s] == null ? '—' : String(r.subjects[s]))
       ])
       const fileBase = `Matokeo_${group.form}_${group.exam_type}_${group.year}`.replace(/[^a-zA-Z0-9_-]/g, '_')
@@ -80,7 +81,7 @@ export default function ResultsList() {
           [`MATOKEO YA ${String(group.exam_type).toUpperCase()} — ${group.form} — ${group.year}`],
           [], ...summaryRows, [], ['ORODHA YA MATOKEO (WANAFUNZI)'], headers, ...studentRows
         ])
-        sheet['!cols'] = headers.map((_, i) => ({ wch: i === 0 ? 30 : i === 1 ? 16 : i < 4 ? 12 : 14 }))
+        sheet['!cols'] = headers.map((_, i) => ({ wch: i === 0 ? 30 : i === 1 ? 16 : i < 5 ? 12 : 14 }))
         const book = XLSX.utils.book_new()
         XLSX.utils.book_append_sheet(book, sheet, 'Matokeo')
         XLSX.writeFile(book, `${fileBase}.xlsx`)
