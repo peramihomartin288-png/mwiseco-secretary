@@ -26,10 +26,10 @@ async function history(hash:string){const q=new URLSearchParams({select:"id,role
 async function events(){const q=new URLSearchParams({select:"id,table_name,operation,created_at",order:"id.desc",limit:"8"});const r=await db("peramiho_data_events?"+q);return r.ok?await r.json():[]}
 async function counts(){const names=["profiles","announcements","events","library","subjects","forms","messages","results_school","results_necta","exam_centres","result_requests","teacher_result_progress"];return await Promise.all(names.map(async table=>{const r=await fetch(base()+"/rest/v1/"+table+"?select=*&limit=0",{method:"HEAD",headers:{...headers(),Prefer:"count=exact"}});const s=r.headers.get("content-range")??"";return{table,accessible:r.ok,count:s.includes("/")?s.split("/")[1]:null}}))}
 async function resultSummary(prompt:string){
- const year=prompt.match(/\\b20\\d{2}\\b/)?.[0]
+ const year=prompt.match(/\b20\d{2}\b/)?.[0]
  if(!year)return{needs_year:true}
  const lower=prompt.toLowerCase()
- const formMatch=lower.match(/(?:kidato\\s*cha\\s*(kwanza|pili|tatu|nne|1|2|3|4)|form\\s*(1|2|3|4|one|two|three|four))/)
+ const formMatch=lower.match(/(?:kidato\s*cha\s*(kwanza|pili|tatu|nne|1|2|3|4)|form\s*(1|2|3|4|one|two|three|four))/)
  const formMap:Record<string,string>={"kwanza":"Form 1","1":"Form 1","one":"Form 1","pili":"Form 2","2":"Form 2","two":"Form 2","tatu":"Form 3","3":"Form 3","three":"Form 3","nne":"Form 4","4":"Form 4","four":"Form 4"}
  const form=formMatch?formMap[formMatch[1]??formMatch[2]]:null
  const exam=/(midterm|mid-term|midannual|nusu mwaka)/i.test(prompt)?"Midannual":/(mock)/i.test(prompt)?"Mock":/(annual|mwaka mzima)/i.test(prompt)?"Annual":null
@@ -114,7 +114,7 @@ Deno.serve(async(req:Request)=>{
   }
   if(/(ongeza|ingiza|weka|hifadhi|badilisha|update|futa|delete|ondoa)\s/i.test(prompt)){
    const instruction="Extract a DB action. Return ONLY JSON with keys operation,table,filters,values,summary. Allowed tables and columns: "+JSON.stringify(writable)+". Filters only id,student_number,school_number,title,year,form,exam_type. Never invent a filter. If incomplete return {operation:'clarify',question:'...'}."
-   const raw=await model([{role:"system",content:instruction},{role:"user",content:prompt}],350);let a:any;try{a=JSON.parse(raw.replace(/^```(?:json)?\\s*/i,"").replace(/\\s*```$/,"").trim())}catch{a=null}
+   const raw=await model([{role:"system",content:instruction},{role:"user",content:prompt}],350);let a:any;try{a=JSON.parse(raw.replace(/^```(?:json)?\s*/i,"").replace(/\s*```$/,"").trim())}catch{a=null}
    if(a?.operation==="clarify")return json({reply:a.question??"Tafadhali fafanua rekodi na taarifa husika."})
    if(!valid(a))return json({reply:"Tafadhali taja jedwali, rekodi lengwa na taarifa kamili. Sijabadilisha chochote."})
    if(a.operation==="insert"){const r=await db(a.table,{method:"POST",headers:{Prefer:"return=representation"},body:JSON.stringify(a.values)});if(!r.ok)throw new Error("Database imekataa kuongeza rekodi.");const reply="Taarifa mpya imeongezwa kwenye "+a.table+".";await save(memoryHash,"assistant",reply);return json({reply})}
