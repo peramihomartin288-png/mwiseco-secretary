@@ -99,6 +99,21 @@ async function model(messages:any[],tokens=650){
   if(!content)throw new Error("Gemini returned empty response")
   return content
  }})
+ const openRouterModels = [
+  "nvidia/nemotron-3-ultra-550b-a55b:free",
+  "nvidia/nemotron-3.5-super-vl:free",
+  "cohere/north-mini-code:free",
+  "dots-studio/dots-3-note-preview:free",
+  "nvidia/nemotron-3.5-lightning:free"
+ ]
+ for(const key of keys("OPENROUTER_API_KEY"))for(const modelId of openRouterModels)attempts.push({provider:"OpenRouter "+modelId,run:async()=>{
+  const r=await fetch("https://openrouter.ai/api/v1/chat/completions",{method:"POST",headers:{Authorization:"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify({model:modelId,messages,max_tokens:tokens,temperature:0.25})})
+  const raw=await r.text();if(!r.ok)throw new Error("OpenRouter "+modelId+" HTTP "+r.status)
+  const data=JSON.parse(raw),content=data.choices?.[0]?.message?.content
+  const answer=typeof content==="string"?content.trim():Array.isArray(content)?content.map((x:any)=>typeof x==="string"?x:x.text??"").join("\n").trim():""
+  if(!answer)throw new Error("OpenRouter "+modelId+" returned empty response")
+  return answer
+ }})
  const cfTokens=keys("CLOUDFLARE_API_TOKEN")
  const cfAccount=Deno.env.get("CLOUDFLARE_ACCOUNT_ID")??""
  const cfModel=Deno.env.get("CLOUDFLARE_MODEL")||MODEL
@@ -190,6 +205,6 @@ Deno.serve(async(req:Request)=>{
   }
   if(!reply)reply="Kwa sasa AI haijatoa jibu. Tafadhali jaribu tena."
   await save(memoryHash,"assistant",reply)
-  return json({reply,ai_unavailable:reply.startsWith("Kwa sasa huduma"),fast:!live,capabilities:{chat:true,memory:true,knowledge:true,supabase:true,github:Boolean(GH_TOKEN),approvals:true,navigation:true}})
+  return json({reply,ai_unavailable:reply.startsWith("Kwa sasa huduma"),fast:!live,capabilities:{chat:true,memory:true,knowledge:true,supabase:true,github:Boolean(GH_TOKEN),openrouter:keys("OPENROUTER_API_KEY").length>0,approvals:true,navigation:true}})
  }catch(e){console.error("Peramiho Assistance",e instanceof Error?e.message:"unknown");return json({error:e instanceof Error?e.message:"Hitilafu ya ndani."},500)}
 })
