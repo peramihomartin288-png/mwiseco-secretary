@@ -66,13 +66,58 @@ async function github(prompt:string){
  const source=await Promise.all(targets.map(async(path:string)=>{try{const r=await fetch("https://api.github.com/repos/"+REPO+"/contents/"+path,{headers:h});if(!r.ok)return{path,unavailable:true};const x=await r.json();const bytes=Uint8Array.from(atob(String(x.content??"").replace(/\n/g,"")),(ch:string)=>ch.charCodeAt(0));return{path,content:new TextDecoder().decode(bytes).slice(0,1600)}}catch{return{path,unavailable:true}}}))
  return{connected:true,repository:repo.full_name,branch:repo.default_branch,file_count:paths.length,relevant_files:relevant.slice(0,18),key_files:paths.filter((p:string)=>/src\/App|src\/pages|supabase\/functions|supabase\/migrations|package.json/.test(p)).slice(0,40),source_context:source,workflows:(runs.workflow_runs??[]).map((x:any)=>({name:x.name,status:x.status,conclusion:x.conclusion,url:x.html_url}))}
 }
+function keys(prefix:string){
+ const out:string[]=[]
+ const baseKey=Deno.env.get(prefix)
+ if(baseKey)out.push(baseKey)
+ for(let i=1;i<=5;i++){const value=Deno.env.get(prefix+"_"+i);if(value)out.push(value)}
+ return Array.from(new Set(out))
+}
 async function model(messages:any[],tokens=650){
- if(!CF_TOKEN||!CF_ACCOUNT)throw new Error("Cloudflare AI haijaunganishwa; majibu ya kawaida bado yanapatikana.")
- const endpoint="https://api.cloudflare.com/client/v4/accounts/"+encodeURIComponent(CF_ACCOUNT)+"/ai/run/"+MODEL
- const r=await fetch(endpoint,{method:"POST",headers:{Authorization:"Bearer "+CF_TOKEN,"Content-Type":"application/json"},body:JSON.stringify({messages,max_tokens:tokens,temperature:0.25})})
- const raw=await r.text();if(!r.ok)throw new Error("Cloudflare AI imeshindwa ("+r.status+")")
- const data=JSON.parse(raw),result=data.result??{},content=result.choices?.[0]?.message?.content??result.response??result.output_text??result.text??""
- return typeof content==="string"?content.trim():Array.isArray(content)?content.map((x:any)=>x.text??"").join("\n").trim():""
+ const attempts:{provider:string;run:()=>Promise<string>}[]=[]
+ const groqModel=Deno.env.get("GROQ_MODEL")||"llama-3.3-70b-versatile"
+ for(const key of keys("GROQ_API_KEY"))attempts.push({provider:"Groq",run:async()=>{
+  const r=await fetch("https://api.groq.com/openai/v1/chat/completions",{method:"POST",headers:{Authorization:"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify({model:groqModel,messages,max_tokens:tokens,temperature:0.25})})
+  const raw=await r.text();if(!r.ok)throw new Error("Groq HTTP "+r.status)
+  const data=JSON.parse(raw),content=data.choices?.[0]?.message?.content
+  if(typeof content!=="string"||!content.trim())throw new Error("Groq returned empty response")
+  return content.trim()
+ }})
+ const togetherModel=Deno.env.get("TOGETHER_MODEL")||"meta-llama/Llama-3.3-70B-Instruct-Turbo"
+ for(const key of keys("TOGETHER_API_KEY"))attempts.push({provider:"Together AI",run:async()=>{
+  const r=await fetch("https://api.together.xyz/v1/chat/completions",{method:"POST",headers:{Authorization:"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify({model:togetherModel,messages,max_tokens:tokens,temperature:0.25})})
+  const raw=await r.text();if(!r.ok)throw new Error("Together AI HTTP "+r.status)
+  const data=JSON.parse(raw),content=data.choices?.[0]?.message?.content
+  if(typeof content!=="string"||!content.trim())throw new Error("Together AI returned empty response")
+  return content.trim()
+ }})
+ const geminiModel=Deno.env.get("GEMINI_MODEL")||"gemini-2.5-flash"
+ for(const key of keys("GEMINI_API_KEY"))attempts.push({provider:"Gemini",run:async()=>{
+  const system=messages.filter((m:any)=>m.role==="system").map((m:any)=>String(m.content??"")).join("\n\n")
+  const contents=messages.filter((m:any)=>m.role!=="system").map((m:any)=>({role:m.role==="assistant"?"model":"user",parts:[{text:String(m.content??"")}]}))
+  const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(geminiModel)+":generateContent?key="+encodeURIComponent(key),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({systemInstruction:system?{parts:[{text:system}]}:undefined,contents,generationConfig:{maxOutputTokens:tokens,temperature:0.25}})})
+  const raw=await r.text();if(!r.ok)throw new Error("Gemini HTTP "+r.status)
+  const data=JSON.parse(raw),content=(data.candidates?.[0]?.content?.parts??[]).map((p:any)=>p.text??"").join("").trim()
+  if(!content)throw new Error("Gemini returned empty response")
+  return content
+ }})
+ const cfTokens=keys("CLOUDFLARE_API_TOKEN")
+ const cfAccount=Deno.env.get("CLOUDFLARE_ACCOUNT_ID")??""
+ const cfModel=Deno.env.get("CLOUDFLARE_MODEL")||MODEL
+ if(cfAccount)for(const key of cfTokens)attempts.push({provider:"Cloudflare",run:async()=>{
+  const r=await fetch("https://api.cloudflare.com/client/v4/accounts/"+encodeURIComponent(cfAccount)+"/ai/run/"+cfModel,{method:"POST",headers:{Authorization:"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify({messages,max_tokens:tokens,temperature:0.25})})
+  const raw=await r.text();if(!r.ok)throw new Error("Cloudflare HTTP "+r.status)
+  const data=JSON.parse(raw),result=data.result??{},content=result.choices?.[0]?.message?.content??result.response??result.output_text??result.text??""
+  const answer=typeof content==="string"?content.trim():Array.isArray(content)?content.map((x:any)=>x.text??"").join("\n").trim():""
+  if(!answer)throw new Error("Cloudflare returned empty response")
+  return answer
+ }})
+ if(!attempts.length)throw new Error("Hakuna AI provider API key iliyowekwa.")
+ const offset=Math.floor(Math.random()*attempts.length)
+ const ordered=[...attempts.slice(offset),...attempts.slice(0,offset)]
+ const failures:string[]=[]
+ for(const attempt of ordered){try{return await attempt.run()}catch(error){failures.push(attempt.provider+": "+(error instanceof Error?error.message:"request failed"));console.error("AI provider fallback",failures[failures.length-1])}}
+ throw new Error("AI providers zote zimeshindwa: "+failures.join("; ").slice(0,900))
 }
 const routes=[
  {words:["ripoti","report"],label:"Fungua sehemu ya Ripoti",url:"/dashboard/reports"},
