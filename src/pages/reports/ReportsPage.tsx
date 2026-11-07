@@ -1,13 +1,57 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import AppLayout from '../../components/layout/AppLayout'
 import ReportInfoForm from './ReportInfoForm'
 import ReportPreview from './ReportPreview'
-import { sortGirlsFirst, studentIdentityKey } from '../../lib/studentSort'
+import { studentIdentityKey } from '../../lib/studentSort'
 
 type Student = {
   student_number: string; student_name: string; form: string; year: string; sex: string;
-  subjects?: any; points?: string; division?: string;
+  subjects?: any; points?: string; division?: string; rankPoints?: number; rankMarks?: number; gpa?: number;
+}
+
+const DIVISION_ORDER: Record<string, number> = { I: 1, II: 2, III: 3, IV: 4, '0': 5 }
+const GRADE_POINTS: Record<string, number> = { A: 1, B: 2, C: 3, D: 4, F: 5 }
+
+function getSubjectMark(value: any): number {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : 0
+  if (value && typeof value === 'object') {
+    const n = Number(value.wastani ?? value.average ?? value.mark ?? value.score ?? value.marks ?? 0)
+    return Number.isFinite(n) ? n : 0
+  }
+  const raw = String(value ?? '').trim()
+  if (!raw) return 0
+  const n = Number(raw.includes('|') ? raw.split('|').pop()?.trim() : raw)
+  return Number.isFinite(n) ? n : 0
+}
+
+function getSubjectGrade(mark: number, explicit?: any): string {
+  const grade = String(explicit ?? '').trim().toUpperCase()
+  if (GRADE_POINTS[grade] !== undefined) return grade
+  return mark >= 75 ? 'A' : mark >= 65 ? 'B' : mark >= 45 ? 'C' : mark >= 30 ? 'D' : 'F'
+}
+
+function calculateBestSeven(subjects: Record<string, any>) {
+  const best = Object.values(subjects || {}).map((value: any) => {
+    const mark = getSubjectMark(value)
+    const grade = getSubjectGrade(mark, value?.grade)
+    return { mark, points: GRADE_POINTS[grade] }
+  }).sort((a, b) => a.points - b.points || b.mark - a.mark).slice(0, 7)
+  while (best.length < 7) best.push({ mark: 0, points: GRADE_POINTS.F })
+  const points = best.reduce((sum, item) => sum + item.points, 0)
+  const totalMarks = best.reduce((sum, item) => sum + item.mark, 0)
+  const division = points <= 17 ? 'I' : points <= 21 ? 'II' : points <= 25 ? 'III' : points <= 34 ? 'IV' : '0'
+  return { points, totalMarks, division, gpa: points / 7 }
+}
+
+function compareReportStudents(a: Student, b: Student): number {
+  const divisionDifference = (DIVISION_ORDER[a.division || '0'] ?? 5) - (DIVISION_ORDER[b.division || '0'] ?? 5)
+  if (divisionDifference) return divisionDifference
+  const pointsDifference = (a.rankPoints ?? 35) - (b.rankPoints ?? 35)
+  if (pointsDifference) return pointsDifference
+  const marksDifference = (b.rankMarks ?? 0) - (a.rankMarks ?? 0)
+  if (marksDifference) return marksDifference
+  return a.student_name.localeCompare(b.student_name, 'en', { sensitivity: 'base' })
 }
 
 export default function ReportsPage() {
@@ -19,6 +63,9 @@ export default function ReportsPage() {
   const [students, setStudents] = useState<Student[]>([])
   const [loadingStudents, setLoadingStudents] = useState(false)
   const [error, setError] = useState('')
+  const [studentSearch, setStudentSearch] = useState('')
+  const [divisionFilter, setDivisionFilter] = useState('ALL')
+  const [gpaFilter, setGpaFilter] = useState('ALL')
 
   const [isInfoSaved, setIsInfoSaved] = useState(false)
   const [selectedStudent, setSelectedStudent] = useState<Student | null>(null)
@@ -81,92 +128,79 @@ export default function ReportsPage() {
       grouped.forEach((records) => {
         const first = records[0]
         
-        // Kama ni mtihani mmoja tu (Mock)
+        // Hesabu masomo saba bora kwa kila mwanafunzi; masomo yanayokosekana yanajazwa F.
         if (examTypes.length === 1) {
-          const subj = records[0].subjects || {}
-          let totalMarks = 0, count = 0
-          Object.values(subj).forEach((v: any) => {
-            let num = 0
-            if (typeof v === 'number') num = v
-            else if (String(v).includes('|')) num = Number(String(v).split('|')[1].trim()) || 0
-            else num = Number(v) || 0
-            totalMarks += num; count++
+          const subjects = records[0].subjects || {}
+          const best7 = calculateBestSeven(subjects)
+          combinedStudents.push({
+            ...first,
+            subjects,
+            points: String(best7.points),
+            division: best7.division,
+            rankPoints: best7.points,
+            rankMarks: best7.totalMarks,
+            gpa: best7.gpa,
           })
-          
-          let gradeArr: number[] = []
-          Object.values(subj).forEach((v: any) => {
-            let num = 0
-            if (typeof v === 'number') num = v
-            else if (String(v).includes('|')) num = Number(String(v).split('|')[1].trim()) || 0
-            else num = Number(v) || 0
-            
-            let g = 5
-            if (num >= 75) g = 1; else if (num >= 65) g = 2; else if (num >= 45) g = 3; else if (num >= 30) g = 4;
-            gradeArr.push(g)
-          })
-          gradeArr.sort((a,b) => a-b)
-          const best7 = gradeArr.slice(0,7)
-          const divPoints = best7.reduce((a,b)=>a+b,0)
-          const division = divPoints <= 17 ? 'I' : divPoints <= 21 ? 'II' : divPoints <= 25 ? 'III' : divPoints <= 33 ? 'IV' : '0'
+        } else {
+          const combinedSubjects: Record<string, { m1: number; m2: number; hasM1: boolean; hasM2: boolean; wastani: number; grade: string; string: string }> = {}
 
-          combinedStudents.push({ ...first, points: String(count > 0 ? (totalMarks / count).toFixed(0) : 0), division })
-        } 
-        // Kama ni Terminal/Annual (kuunganisha alama mbili)
-        else {
-          const combinedSubjects: Record<string, { m1: number, m2: number, hasM1: boolean, hasM2: boolean, wastani: number, grade: string, string: string }> = {}
-          
           records.forEach((rec: any) => {
-            if (rec.subjects) {
-              Object.entries(rec.subjects).forEach(([subj, val]: [string, any]) => {
-                let num = 0
-                if (typeof val === 'number') num = val
-                else if (String(val).includes('|')) num = Number(String(val).split('|')[1].trim()) || 0
-                else num = Number(val) || 0
-
-                if (!combinedSubjects[subj]) combinedSubjects[subj] = { m1: 0, m2: 0, hasM1: false, hasM2: false, wastani: 0, grade: '', string: '' }
-                
-                if (rec.exam_type === 'March' || rec.exam_type === 'October' || rec.exam_type === 'Midannual') { combinedSubjects[subj].m1 = num; combinedSubjects[subj].hasM1 = true }
-                if (rec.exam_type === 'June' || rec.exam_type === 'December' || rec.exam_type === 'Annual') { combinedSubjects[subj].m2 = num; combinedSubjects[subj].hasM2 = true }
-              })
-            }
+            Object.entries(rec.subjects || {}).forEach(([subj, val]: [string, any]) => {
+              const num = getSubjectMark(val)
+              if (!combinedSubjects[subj]) combinedSubjects[subj] = { m1: 0, m2: 0, hasM1: false, hasM2: false, wastani: 0, grade: 'F', string: '' }
+              if (rec.exam_type === 'March' || rec.exam_type === 'October' || rec.exam_type === 'Midannual') {
+                combinedSubjects[subj].m1 = num
+                combinedSubjects[subj].hasM1 = true
+              }
+              if (rec.exam_type === 'June' || rec.exam_type === 'December' || rec.exam_type === 'Annual') {
+                combinedSubjects[subj].m2 = num
+                combinedSubjects[subj].hasM2 = true
+              }
+            })
           })
 
-          let totalAvgMarks = 0
-          let subjCount = 0
-
-          Object.entries(combinedSubjects).forEach(([subj, data]: [string, any]) => {
-            // Wastani wa Annual/Terminal hugawanywa kwa 2 kila wakati.
-            // Mtihani ambao mwanafunzi hakufanya huhesabiwa kama 0.
-            const avg = ((data.hasM1 ? data.m1 : 0) + (data.hasM2 ? data.m2 : 0)) / 2
-            let grade = "F"
-            if (avg >= 75) grade = "A"; else if (avg >= 65) grade = "B"; else if (avg >= 45) grade = "C"; else if (avg >= 30) grade = "D";
-            
-            combinedSubjects[subj].wastani = avg
-            combinedSubjects[subj].grade = grade
-            combinedSubjects[subj].string = `${grade} | ${avg.toFixed(0)}`
-            
-            totalAvgMarks += avg
-            subjCount++
+          Object.entries(combinedSubjects).forEach(([subj, item]) => {
+            const avg = ((item.hasM1 ? item.m1 : 0) + (item.hasM2 ? item.m2 : 0)) / 2
+            const grade = getSubjectGrade(avg)
+            item.wastani = avg
+            item.grade = grade
+            item.string = `${grade} | ${avg.toFixed(0)}`
           })
 
-          // Kokotoa Division kwa kutumia madaraja
-          const pointsArr = Object.values(combinedSubjects).map((v: any) => {
-            return { A:1, B:2, C:3, D:4, F:5 }[v.grade] || 5;
-          }).sort((a,b) => a-b)
-          const best7 = pointsArr.slice(0,7)
-          const divisionPoints = best7.reduce((a,b)=>a+b,0)
-          const division = divisionPoints <= 17 ? 'I' : divisionPoints <= 21 ? 'II' : divisionPoints <= 25 ? 'III' : divisionPoints <= 33 ? 'IV' : '0'
-
-          // Wastani wa jumla ni totalAvgMarks / subjCount
-          const finalDisplayPoints = subjCount > 0 ? (totalAvgMarks / subjCount).toFixed(0) : '0'
-
-          combinedStudents.push({ ...first, subjects: combinedSubjects, points: finalDisplayPoints, division })
+          const best7 = calculateBestSeven(combinedSubjects)
+          combinedStudents.push({
+            ...first,
+            subjects: combinedSubjects,
+            points: String(best7.points),
+            division: best7.division,
+            rankPoints: best7.points,
+            rankMarks: best7.totalMarks,
+            gpa: best7.gpa,
+          })
         }
       })
-      setStudents(sortGirlsFirst(combinedStudents))
+      setStudents(combinedStudents.sort(compareReportStudents))
     }
     setLoadingStudents(false)
   }
+
+  const rankedStudents = useMemo(() => [...students].sort(compareReportStudents), [students])
+  const visibleStudents = useMemo(() => {
+    const query = studentSearch.trim().toLocaleLowerCase()
+    return rankedStudents.filter(student => {
+      const matchesSearch = !query ||
+        student.student_name.toLocaleLowerCase().includes(query) ||
+        String(student.student_number || '').toLocaleLowerCase().includes(query)
+      const matchesDivision = divisionFilter === 'ALL' || (student.division || '0') === divisionFilter
+      const gpa = Number(student.gpa ?? 0)
+      const matchesGpa = gpaFilter === 'ALL' ||
+        (gpaFilter === '1-2' && gpa >= 1 && gpa <= 2) ||
+        (gpaFilter === '2-3' && gpa > 2 && gpa <= 3) ||
+        (gpaFilter === '3-4' && gpa > 3 && gpa <= 4) ||
+        (gpaFilter === '4-5' && gpa > 4 && gpa <= 5)
+      return matchesSearch && matchesDivision && matchesGpa
+    })
+  }, [rankedStudents, studentSearch, divisionFilter, gpaFilter])
 
   const handleSelectStudent = (s: Student) => {
     setSelectedStudent(s)
@@ -231,9 +265,45 @@ export default function ReportsPage() {
             </div>
 
             <div className="rounded-2xl border bg-white shadow-sm overflow-hidden">
-              <div className="p-4 border-b bg-slate-50">
-                <h2 className="font-bold text-slate-800">{selectedExam.exam_type} · {selectedExam.form} · {year}</h2>
-                <p className="text-xs text-slate-500">Wanafunzi ({students.length})</p>
+              <div className="space-y-3 border-b bg-slate-50 p-4">
+                <div>
+                  <h2 className="font-bold text-slate-800">{selectedExam.exam_type} · {selectedExam.form} · {year}</h2>
+                  <p className="text-xs text-slate-500">Wanafunzi {visibleStudents.length} kati ya {rankedStudents.length}</p>
+                </div>
+                <div className="grid gap-3 md:grid-cols-3">
+                  <label className="block text-xs font-semibold text-slate-600">
+                    Tafuta mwanafunzi
+                    <div className="mt-1 flex items-center gap-2 rounded-xl border bg-white px-3 py-2.5">
+                      <span aria-hidden="true">⌕</span>
+                      <input value={studentSearch} onChange={e => setStudentSearch(e.target.value)} placeholder="Jina au namba ya mwanafunzi..." className="w-full bg-transparent text-sm outline-none" />
+                    </div>
+                  </label>
+                  <label className="block text-xs font-semibold text-slate-600">
+                    Chuja kwa Division
+                    <select value={divisionFilter} onChange={e => setDivisionFilter(e.target.value)} className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5 text-sm">
+                      <option value="ALL">Division zote</option>
+                      <option value="I">Division I</option>
+                      <option value="II">Division II</option>
+                      <option value="III">Division III</option>
+                      <option value="IV">Division IV</option>
+                      <option value="0">Division 0</option>
+                    </select>
+                  </label>
+                  <label className="block text-xs font-semibold text-slate-600">
+                    Chuja kwa GPA
+                    <select value={gpaFilter} onChange={e => setGpaFilter(e.target.value)} className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5 text-sm">
+                      <option value="ALL">GPA zote</option>
+                      <option value="1-2">1.00 – 2.00</option>
+                      <option value="2-3">2.01 – 3.00</option>
+                      <option value="3-4">3.01 – 4.00</option>
+                      <option value="4-5">4.01 – 5.00</option>
+                    </select>
+                  </label>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs text-slate-500">Mpangilio: Division bora → Points chache → jumla kubwa ya alama saba bora → alfabeti A–Z.</p>
+                  <button type="button" onClick={() => { setStudentSearch(''); setDivisionFilter('ALL'); setGpaFilter('ALL') }} className="rounded-lg border bg-white px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100">Ondoa filter zote</button>
+                </div>
               </div>
               {loadingStudents ? (
                 <div className="p-8 text-center">Inatafuta wanafunzi...</div>
@@ -241,10 +311,11 @@ export default function ReportsPage() {
                 <div className="p-4 text-red-600 bg-red-50">{error}</div>
               ) : (
                 <div className="divide-y max-h-[600px] overflow-y-auto">
-                  {students.map((s, i) => (
+                  {visibleStudents.map((s) => (
                     <div key={s.student_number} className="flex items-center justify-between p-4 hover:bg-slate-50">
                       <div>
-                        <p className="text-xs text-slate-500">{i + 1}. {s.student_number}</p>
+                        <p className="text-xs text-slate-500">Nafasi ya {rankedStudents.findIndex(item => studentIdentityKey(item) === studentIdentityKey(s)) + 1} · {s.student_number}</p>
+                        <p className="mt-1 text-xs text-slate-600">Division <strong>{s.division}</strong> · Points <strong>{s.rankPoints ?? s.points}</strong> · GPA <strong>{Number(s.gpa ?? 0).toFixed(2)}</strong></p>
                         <p className="font-semibold text-slate-800">{s.student_name}</p>
                       </div>
                       <button 
@@ -256,6 +327,9 @@ export default function ReportsPage() {
                       </button>
                     </div>
                   ))}
+                  {visibleStudents.length === 0 && (
+                    <div className="p-8 text-center text-sm text-slate-500">Hakuna mwanafunzi aliyepatikana kwa utafutaji au filter hizi.</div>
+                  )}
                 </div>
               )}
             </div>
