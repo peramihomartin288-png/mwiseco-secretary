@@ -18,8 +18,6 @@ type StudentRow = {
 
 const SCHOOL_EXAMS = ['Midterm', 'Terminal', 'Midannual', 'Annual', 'Mock', 'Other']
 const FORMS = ['Form 1', 'Form 2', 'Form 3', 'Form 4']
-const CURRENT_YEAR = new Date().getFullYear()
-const RESULT_YEARS = Array.from({ length: 13 }, (_, index) => String(CURRENT_YEAR + 2 - index))
 
 export default function UploadResults() {
   const navigate = useNavigate()
@@ -233,7 +231,7 @@ export default function UploadResults() {
 
   const reset = () => {
     setStep(1); setCategory(null); setExamType(''); setForm(''); setSchoolNumber('')
-    setYear(String(CURRENT_YEAR)); setFile(null); setStudents([]); setError(''); setNotice('')
+    setYear(String(new Date().getFullYear())); setFile(null); setStudents([]); setError(''); setNotice('')
   }
 
   const stepLabels = ['Aina ya matokeo', 'Mtihani / Kidato', 'Taarifa na Excel', 'Kagua na hifadhi']
