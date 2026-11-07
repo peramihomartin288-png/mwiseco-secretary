@@ -18,6 +18,8 @@ type StudentRow = {
 
 const SCHOOL_EXAMS = ['Midterm', 'Terminal', 'Midannual', 'Annual', 'Mock', 'Other']
 const FORMS = ['Form 1', 'Form 2', 'Form 3', 'Form 4']
+const CURRENT_YEAR = new Date().getFullYear()
+const RESULT_YEARS = Array.from({ length: 13 }, (_, index) => String(CURRENT_YEAR + 2 - index))
 
 export default function UploadResults() {
   const navigate = useNavigate()
@@ -231,7 +233,7 @@ export default function UploadResults() {
 
   const reset = () => {
     setStep(1); setCategory(null); setExamType(''); setForm(''); setSchoolNumber('')
-    setYear(String(new Date().getFullYear())); setFile(null); setStudents([]); setError(''); setNotice('')
+    setYear(String(CURRENT_YEAR)); setFile(null); setStudents([]); setError(''); setNotice('')
   }
 
   const stepLabels = ['Aina ya matokeo', 'Mtihani / Kidato', 'Taarifa na Excel', 'Kagua na hifadhi']
@@ -286,7 +288,12 @@ export default function UploadResults() {
               <label className="mt-4 block text-sm font-semibold text-slate-700">Kidato</label>
               <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">{FORMS.map(item => <button key={item} onClick={() => setForm(item)} className={`rounded-xl border-2 p-3 text-sm font-bold ${form === item ? 'border-indigo-600 bg-indigo-50 text-indigo-700' : 'border-slate-200 text-slate-600'}`}>{item}</button>)}</div>
             </>}
-            <div className="mt-6 flex justify-between"><button onClick={() => setStep(1)} className="rounded-lg px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100">← Rudi</button><button disabled={!examType || (category === 'SHULE' && !form)} onClick={() => setStep(3)} className="rounded-xl bg-indigo-600 px-6 py-2.5 text-sm font-bold text-white disabled:opacity-40">Endelea →</button></div>
+            <label className="mt-5 block text-sm font-semibold text-slate-700">Mwaka wa matokeo *</label>
+            <select value={year} onChange={e => setYear(e.target.value)} className="mt-2 w-full rounded-xl border border-slate-200 bg-white p-3 text-sm">
+              {RESULT_YEARS.map(item => <option key={item} value={item}>{item}</option>)}
+            </select>
+            <p className="mt-2 text-xs text-slate-500">Matokeo yatatenganishwa kwa mwaka uliochagua ili yasichanganyike na miaka mingine.</p>
+            <div className="mt-6 flex justify-between"><button onClick={() => setStep(1)} className="rounded-lg px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100">← Rudi</button><button disabled={!examType || !year || (category === 'SHULE' && !form)} onClick={() => setStep(3)} className="rounded-xl bg-indigo-600 px-6 py-2.5 text-sm font-bold text-white disabled:opacity-40">Endelea →</button></div>
           </>}
 
           {step === 3 && <>
@@ -294,7 +301,7 @@ export default function UploadResults() {
             <p className="mt-1 text-sm text-slate-500">Mtihani: <b>{titleExam}</b>{category === 'SHULE' ? ` · ${form}` : ''}</p>
             <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
               {category === 'NECTA' && <div><label className="text-sm font-semibold text-slate-700">Namba ya kituo *</label><input value={schoolNumber} onChange={e => setSchoolNumber(e.target.value)} placeholder="Mfano S3375" className="mt-1 w-full rounded-xl border border-slate-200 p-3 text-sm" /></div>}
-              <div><label className="text-sm font-semibold text-slate-700">Mwaka *</label><input inputMode="numeric" value={year} onChange={e => setYear(e.target.value.replace(/[^0-9]/g, '').slice(0, 4))} placeholder="2026" className="mt-1 w-full rounded-xl border border-slate-200 p-3 text-sm" /></div>
+              <div><label className="text-sm font-semibold text-slate-700">Mwaka uliochaguliwa</label><div className="mt-1 rounded-xl border border-indigo-100 bg-indigo-50 p-3 text-sm font-bold text-indigo-800">{year}</div></div>
             </div>
             <div className="mt-5 rounded-xl border border-indigo-100 bg-indigo-50 p-4">
               <h3 className="font-bold text-indigo-900">1. Pakua template ya Excel</h3>
