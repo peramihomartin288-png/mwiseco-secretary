@@ -1,4 +1,5 @@
-import { FormEvent, useState } from 'react'
+import { useState } from 'react'
+import type { FormEvent } from 'react'
 import AppLayout from '../components/layout/AppLayout'
 
 type ChatMessage = { role: 'user' | 'assistant'; content: string }
