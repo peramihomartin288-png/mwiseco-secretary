@@ -64,8 +64,12 @@ const secureFetch: typeof fetch = async (input, init) => {
     const canReadDirectly = isRead && PUBLIC_READ_TABLES.has(resource)
     // This single RPC is callable with the public key because it validates a
     // short-lived random Secretary session token before any database write.
+    const allowedSecretaryImportRpcs = new Set([
+      '/rest/v1/rpc/secretary_import_school_results',
+      '/rest/v1/rpc/secretary_import_school_results_v2',
+    ])
     const canCallSecretaryImportDirectly =
-      targetUrl.pathname === '/rest/v1/rpc/secretary_import_school_results' && method === 'POST'
+      allowedSecretaryImportRpcs.has(targetUrl.pathname) && method === 'POST'
 
     // All other writes and private resources remain behind the authenticated admin proxy.
     if (!canReadDirectly && !canCallSecretaryImportDirectly) {
