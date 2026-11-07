@@ -23,6 +23,27 @@ async function save(hash:string,role:string,content:string){const r=await db("pe
 async function history(hash:string){const q=new URLSearchParams({select:"id,role,content,created_at",session_hash:"eq."+hash,order:"created_at.asc",limit:"60"});const r=await db("peramiho_chat_messages?"+q);if(!r.ok)throw new Error("Historia ya mazungumzo haijasomeka.");return await r.json()}
 async function events(){const q=new URLSearchParams({select:"id,table_name,operation,created_at",order:"id.desc",limit:"8"});const r=await db("peramiho_data_events?"+q);return r.ok?await r.json():[]}
 async function counts(){const names=["profiles","announcements","events","library","subjects","forms","messages","results_school","results_necta","exam_centres","result_requests","teacher_result_progress"];return await Promise.all(names.map(async table=>{const r=await fetch(base()+"/rest/v1/"+table+"?select=*&limit=0",{method:"HEAD",headers:{...headers(),Prefer:"count=exact"}});const s=r.headers.get("content-range")??"";return{table,accessible:r.ok,count:s.includes("/")?s.split("/")[1]:null}}))}
+async function findStudent(prompt:string, prior:any[]=[]){
+ const combined=[prompt,...prior.filter((m:any)=>m.role==="user").map((m:any)=>String(m.content??""))].join("\\n")
+ const named=combined.match(/(?:mwanafunzi\\s+(?:anayeitwa|aitwaye|jina lake ni)|student\\s+(?:named|called))\\s+([a-z][a-z .'-]{1,55})/i)
+ let name=named?.[1]?.trim()??""
+ if(!name){
+  const simple=combined.match(/\\b(hidaya(?:\\s+[a-z'-]+){0,3})\\b/i)
+  name=simple?.[1]??""
+ }
+ if(!name)return null
+ name=name.replace(/\\s+(?:form|kidato|mwaka|202[0-9]).*$/i,"").trim()
+ const lower=combined.toLowerCase()
+ const form=/form\\s*(?:one|1)|kidato\\s*cha\\s*(?:kwanza|1)/i.test(lower)?"Form 1":/form\\s*(?:two|2)|kidato\\s*cha\\s*(?:pili|2)/i.test(lower)?"Form 2":null
+ const params=new URLSearchParams({select:"student_name,form,year,exam_type",student_name:"ilike.*"+name.replace(/[%_*]/g,"")+"*",limit:"50"})
+ if(form)params.set("form","eq."+form)
+ const r=await db("results_school?"+params)
+ if(!r.ok)return{ok:false,name,reason:"database_query_failed"}
+ const rows=await r.json()
+ const unique=new Map<string,any>()
+ for(const row of rows){const key=[row.student_name,row.form,row.year,row.exam_type].join("|");unique.set(key,row)}
+ return{ok:true,name,rows:[...unique.values()]}
+}
 async function resultSummary(prompt:string){
  const year=prompt.match(/\b20\d{2}\b/)?.[0]
  if(!year)return{needs_year:true}
@@ -193,6 +214,21 @@ Deno.serve(async(req:Request)=>{
   const approvalMatch=prompt.match(/(?:thibitisha|approve)\s+([0-9a-f-]{36})/i)
   if(approvalMatch){const reply=await approve(sessionHash,approvalMatch[1]);await save(memoryHash,"user",prompt);await save(memoryHash,"assistant",reply);return json({reply,fast:true})}
   await save(memoryHash,"user",prompt)
+  if(/^(wewe ni nani|who are you)[?.!\\s]*$/i.test(prompt)){
+   const reply="Mimi ni Peramiho Assistance, msaidizi wa kidijitali wa Secretary wa Mwisho wa Shamba Secondary School. Naweza kusaidia maswali ya kawaida, kuchunguza taarifa za Supabase na kusoma repository ya GitHub. Kwa taarifa za moja kwa moja, nitatafuta chanzo husika kabla ya kujibu."
+   await save(memoryHash,"assistant",reply);return json({reply,fast:true})
+  }
+  if(/(mwanafunzi|student|umeona huyu|yupo\\??$|tafuta.*hidaya|hidaya)/i.test(prompt)){
+   const prior=await history(memoryHash)
+   const found=await findStudent(prompt,prior.slice(0,-1))
+   if(found){
+    let reply:string
+    if(!found.ok)reply="Sikuweza kusoma jedwali results_school kwenye Supabase. Sijathibitisha kama mwanafunzi yupo; jaribu tena baada ya kuangalia muunganisho."
+    else if(!found.rows.length)reply="Nimetafuta kwenye results_school kwa jina "+found.name+", lakini hakuna rekodi inayolingana"+( /form\\s*(?:one|1)|kidato\\s*cha\\s*(?:kwanza|1)/i.test(prompt)?" katika Form 1":"")+". Sijatafuta kwenye profiles kwa sababu jedwali hilo lina akaunti za watumiaji, si rejista ya wanafunzi."
+    else reply="Nimepata rekodi halisi kwenye Supabase, jedwali results_school.\\n"+found.rows.map((x:any)=>"- "+x.student_name+" | "+x.form+" | "+x.year+" | "+x.exam_type).join("\\n")+"\\nJumla ya rekodi zinazolingana: "+found.rows.length+". Hizi ni rekodi za matokeo; hazithibitishi kuwa ni akaunti ya mwanafunzi kwenye profiles."
+    await save(memoryHash,"assistant",reply);return json({reply,fast:true,student_lookup:{source:"results_school",matches:found.rows.length}})
+   }
+  }
   if(/\b(table|tables|jedwali|maj jedwali|schema|columns)\b/i.test(prompt)){
    const all=await counts()
    const selected=/(results|matokeo)/i.test(prompt)?all.filter((x:any)=>["results_school","results_necta"].includes(x.table)):all
