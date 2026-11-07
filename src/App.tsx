@@ -2,6 +2,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { useAuth } from './hooks/useAuth'
 import Login from './pages/Login'
 import Dashboard from './pages/Dashboard'
+import PeramihoAssistance from './pages/PeramihoAssistance'
 import AnnouncementsList from './pages/announcements/AnnouncementsList'
 import EventsList from './pages/events/EventsList'
 import LibraryList from './pages/library/LibraryList'
@@ -41,6 +42,7 @@ export default function App() {
       <Routes>
         <Route path="/login" element={isLoggedIn ? <Navigate to="/dashboard" /> : <Login />} />
         <Route path="/dashboard" element={isLoggedIn ? <Dashboard /> : <Navigate to="/login" />} />
+        <Route path="/dashboard/peramiho-assistance" element={isLoggedIn ? <PeramihoAssistance /> : <Navigate to="/login" />} />
         <Route path="/dashboard/announcements" element={isLoggedIn ? <AnnouncementsList /> : <Navigate to="/login" />} />
         <Route path="/dashboard/events" element={isLoggedIn ? <EventsList /> : <Navigate to="/login" />} />
         <Route path="/dashboard/library" element={isLoggedIn ? <LibraryList /> : <Navigate to="/login" />} />
