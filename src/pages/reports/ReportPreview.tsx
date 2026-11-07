@@ -77,14 +77,16 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
         const raw = String(value ?? '')
         return Number(raw.includes('|') ? raw.split('|').pop()?.trim() : raw) || 0
       }
+      const identityKey = (record: any) => String(record.student_name || record.student_number || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9]+/g, ' ').trim().replace(/\s+/g, ' ').toUpperCase()
       const byStudent = new Map<string, any[]>()
       data.forEach((record: any) => {
-        if (!byStudent.has(record.student_number)) byStudent.set(record.student_number, [])
-        byStudent.get(record.student_number)!.push(record)
+        const key = identityKey(record)
+        if (!byStudent.has(key)) byStudent.set(key, [])
+        byStudent.get(key)!.push(record)
       })
-      const totals: { student_number: string; average: number; division: string; points: number; hasResults: boolean }[] = []
-      const subjectMarks: Record<string, { student_number: string; mark: number }[]> = {}
-      byStudent.forEach((records, studentNumber) => {
+      const totals: { student_key: string; average: number; division: string; points: number; hasResults: boolean }[] = []
+      const subjectMarks: Record<string, { student_key: string; mark: number }[]> = {}
+      byStudent.forEach((records, studentKey) => {
         const perSubject: Record<string, { first?: number; second?: number; single?: number }> = {}
         records.forEach((record: any) => Object.entries(record.subjects || {}).forEach(([rawSubject, value]: [string, any]) => {
           const subject = normalizeReportSubjectName(rawSubject)
@@ -104,20 +106,21 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
           studentAverages.push(mark)
           studentGradePoints.push(GRADE_POINTS[getGrade(mark)])
           if (!subjectMarks[subject]) subjectMarks[subject] = []
-          subjectMarks[subject].push({ student_number: studentNumber, mark })
+          subjectMarks[subject].push({ student_key: studentKey, mark })
         })
         const average = studentAverages.length
           ? studentAverages.reduce((sum, value) => sum + value, 0) / studentAverages.length
           : 0
         const best7Points = studentGradePoints.sort((a, b) => a - b).slice(0, 7).reduce((sum, value) => sum + value, 0)
-        totals.push({ student_number: studentNumber, average, division: getDivision(best7Points), points: best7Points, hasResults: studentAverages.length > 0 })
+        totals.push({ student_key: studentKey, average, division: getDivision(best7Points), points: best7Points, hasResults: studentAverages.length > 0 })
       })
       // Overall rank for the whole cohort:
       // Division I, II, III, IV, then FAIL; within each Division,
       // fewer points rank first; equal points are ordered by higher average.
       // Students with no entered marks remain in the cohort total but must
       // never be counted ahead of students who have actual results.
-      const own = totals.find(item => item.student_number === student.student_number)
+      const selectedStudentKey = identityKey(student)
+      const own = totals.find(item => item.student_key === selectedStudentKey)
       const divisionOrder: Record<string, number> = { I: 1, II: 2, III: 3, IV: 4, '0': 5 }
       if (own?.hasResults) {
         const ownDivisionOrder = divisionOrder[own.division] ?? 5
@@ -134,7 +137,7 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
       const nextRanks: Record<string, { position: number; total: number }> = {}
       Object.entries(subjectMarks).forEach(([subject, entries]) => {
         entries.sort((a, b) => b.mark - a.mark)
-        const ownMark = entries.find(entry => entry.student_number === student.student_number)
+        const ownMark = entries.find(entry => entry.student_key === selectedStudentKey)
         if (ownMark) nextRanks[subject] = {
           position: entries.findIndex(entry => entry.mark === ownMark.mark) + 1,
           total: entries.length,
