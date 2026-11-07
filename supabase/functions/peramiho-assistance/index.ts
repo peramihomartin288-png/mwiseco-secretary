@@ -36,7 +36,7 @@ async function github(prompt:string){
  const terms=prompt.toLowerCase().split(/\W+/).filter(x=>x.length>3)
  const relevant=paths.filter((p:string)=>terms.some(t=>p.toLowerCase().includes(t)))
  const targets=Array.from(new Set([...relevant.slice(0,3),"src/App.tsx","src/lib/supabase.ts","src/pages/PeramihoAssistance.tsx","package.json"])).filter((p:string)=>paths.includes(p)).slice(0,6)
- const source=await Promise.all(targets.map(async(path:string)=>{try{const r=await fetch("https://api.github.com/repos/"+REPO+"/contents/"+path,{headers:h});if(!r.ok)return{path,unavailable:true};const x=await r.json();const bytes=Uint8Array.from(atob(String(x.content??"").replace(/\\n/g,"")),(ch:string)=>ch.charCodeAt(0));return{path,content:new TextDecoder().decode(bytes).slice(0,2200)}}catch{return{path,unavailable:true}}}))
+ const source=await Promise.all(targets.map(async(path:string)=>{try{const r=await fetch("https://api.github.com/repos/"+REPO+"/contents/"+path,{headers:h});if(!r.ok)return{path,unavailable:true};const x=await r.json();const bytes=Uint8Array.from(atob(String(x.content??"").replace(/\n/g,"")),(ch:string)=>ch.charCodeAt(0));return{path,content:new TextDecoder().decode(bytes).slice(0,2200)}}catch{return{path,unavailable:true}}}))
  return{connected:true,repository:repo.full_name,branch:repo.default_branch,file_count:paths.length,relevant_files:relevant.slice(0,18),key_files:paths.filter((p:string)=>/src\/App|src\/pages|supabase\/functions|supabase\/migrations|package.json/.test(p)).slice(0,40),source_context:source,workflows:(runs.workflow_runs??[]).map((x:any)=>({name:x.name,status:x.status,conclusion:x.conclusion,url:x.html_url}))}
 }
 async function model(messages:any[],tokens=650){
