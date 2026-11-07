@@ -121,8 +121,8 @@ export default function PeramihoAssistance() {
               </p>
             </div>
             <div className="rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-sm">
-              <p className="font-semibold text-emerald-200">GLM-4.7-Flash</p>
-              <p className="mt-1 text-xs text-slate-400">Cloudflare Workers AI · Fast mode</p>
+              <p className="font-semibold text-emerald-200">AI Multi-Model</p>
+              <p className="mt-1 text-xs text-slate-400">OpenRouter · Gemini · Groq · Together · Cloudflare</p>
             </div>
           </div>
         </section>
