@@ -30,7 +30,7 @@ function readMark(value: any): number {
   }
   const raw = String(value ?? '').trim()
   if (!raw) return 0
-  const firstPart = raw.includes('|') ? raw.split('|')[0].trim() : raw
+  const firstPart = raw.includes('|') ? raw.split('|').pop()?.trim() || '' : raw
   const parsed = Number(firstPart)
   return Number.isFinite(parsed) ? parsed : 0
 }
