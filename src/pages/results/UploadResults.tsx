@@ -207,7 +207,7 @@ export default function UploadResults() {
         div_1: divisionCounts.I, div_2: divisionCounts.II, div_3: divisionCounts.III,
         div_4: divisionCounts.IV, div_0: divisionCounts['0'] + divisionCounts.REFERRED
       }
-      const { error: centreError } = await supabase.from('exam_centres').upsert(centre, { onConflict: 'school_number,exam_type,year' })
+      const { error: centreError } = await supabase.from('exam_centres').upsert(centre, { onConflict: 'school_number,exam_type,year,form' })
       if (centreError) throw new Error(`Kosa la exam_centres: ${centreError.message}`)
       
       setNotice(`Imefanikiwa kuhifadhi wanafunzi ${students.length}.`)
