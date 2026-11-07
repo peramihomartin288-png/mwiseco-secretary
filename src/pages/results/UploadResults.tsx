@@ -171,7 +171,11 @@ export default function UploadResults() {
           div_0: divisionCounts['0'] + divisionCounts.REFERRED
         }
         const { data: summaryResult, error: centreError } = await supabase.functions.invoke('mwiseco-admin-api', {
-          body: { action: 'save_exam_centre_summary', payload: centre },
+          body: {
+            action: 'save_exam_centre_summary',
+            token: localStorage.getItem('mwiseco_admin_session') || '',
+            payload: centre,
+          },
         })
         if (centreError) throw new Error(`Matokeo yamehifadhiwa, lakini kundi halikuongezwa kwenye orodha: ${centreError.message}`)
         if (!summaryResult?.ok) throw new Error(`Matokeo yamehifadhiwa, lakini kundi halikuongezwa kwenye orodha: ${summaryResult?.error || 'Kosa lisilojulikana'}`)
