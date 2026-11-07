@@ -129,7 +129,6 @@ export default function ResultsList() {
         .eq('exam_type', group.exam_type)
         .eq('year', String(group.year))
       if (group.form) query = query.eq('form', group.form)
-      if (group.school_number) query = query.eq('school_number', group.school_number)
       const { error } = await query
       if (error) throw error
 
@@ -151,7 +150,12 @@ export default function ResultsList() {
       ))
       alert('Matokeo ya kundi hili yamefutwa.')
     } catch (error) {
-      alert(error instanceof Error ? error.message : 'Imeshindikana kufuta matokeo. Hakikisha ruhusa za Supabase zinaruhusu kufuta.')
+      const message = error instanceof Error
+        ? error.message
+        : (typeof error === 'object' && error !== null && 'message' in error
+          ? String(error.message)
+          : 'Imeshindikana kufuta matokeo. Hakikisha kikao cha Secretary kipo na ruhusa zinaruhusu kufuta.')
+      alert(message)
     } finally {
       setDeletingKey(null)
     }
