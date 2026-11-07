@@ -219,25 +219,19 @@ export default function ResultsList() {
   }, [])
 
   useEffect(() => {
-    if (loading || searchParams.get('pdf') !== '1') return
-    const year = searchParams.get('year') || ''
+    if (searchParams.get('pdf') !== '1') return
     const form = searchParams.get('form') || ''
-    const exam = searchParams.get('exam') || ''
-    if (!year || !form || !exam) return
-    const group = groups.find((item: any) =>
-      String(item.year) === year &&
-      String(item.form || '') === form &&
-      String(item.exam_type || '').toLowerCase() === exam.toLowerCase()
-    )
-    if (group) {
-      void downloadGroupResults(group, 'pdf')
-    } else if (groups.length) {
-      alert(`Hakuna kundi la matokeo lililopatikana kwa ${form}, ${exam}, mwaka ${year}. Tafadhali hakikisha matokeo yamepakiwa.`)
-    }
-    setSearchParams({}, { replace: true })
-  }, [loading, groups, searchParams, setSearchParams])
+    if (!form) return
+    setCategory('SHULE')
+    setSelectedForm(form)
+  }, [searchParams])
 
+  const pdfYear = searchParams.get('pdf') === '1' ? searchParams.get('year') : null
+  const pdfExam = searchParams.get('pdf') === '1' ? searchParams.get('exam') : null
   const filteredGroups = groups.filter(g => {
+    const matchesPdf = (!pdfYear || String(g.year) === pdfYear) &&
+      (!pdfExam || String(g.exam_type || '').toLowerCase() === pdfExam.toLowerCase())
+    if (!matchesPdf) return false
     if (category === 'NECTA') {
       return ['CSEE', 'FTNA'].includes(g.exam_type) && (!selectedExam || g.exam_type === selectedExam)
     } else if (category === 'SHULE') {
