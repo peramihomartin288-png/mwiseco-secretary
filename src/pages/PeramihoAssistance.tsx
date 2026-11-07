@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import AppLayout from '../components/layout/AppLayout'
+import './PeramihoAssistance.css'
 
 type AssistantAction = { label: string; url: string }
 type ChatMessage = { role: 'user' | 'assistant'; content: string; actions?: AssistantAction[]; fast?: boolean }
@@ -108,27 +109,27 @@ export default function PeramihoAssistance() {
 
   return (
     <AppLayout>
-      <div className="mx-auto flex max-w-5xl flex-col gap-5 pb-8">
-        <section className="overflow-hidden rounded-3xl bg-slate-950 p-6 text-white shadow-xl sm:p-8">
+      <div className="pa-shell mx-auto flex max-w-5xl flex-col gap-5 pb-8">
+        <section className="pa-hero overflow-hidden rounded-3xl p-6 text-white shadow-xl sm:p-8">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <span className="inline-flex items-center gap-2 rounded-full border border-emerald-300/20 bg-emerald-300/10 px-3 py-1 text-[11px] font-semibold text-emerald-200">
+              <span className="pa-kicker inline-flex items-center gap-2 rounded-full px-3 py-1 text-[11px] font-semibold">
                 <span className="h-2 w-2 rounded-full bg-emerald-400" /> AI SECRETARY INTELLIGENCE
               </span>
-              <h1 className="mt-4 text-2xl font-bold sm:text-3xl">Peramiho Assistance</h1>
-              <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-300">
+              <h1 className="pa-title mt-4 text-2xl font-bold sm:text-3xl">Peramiho Assistance</h1>
+              <p className="pa-subtitle mt-2 max-w-2xl text-sm leading-6">
                 Msaidizi wa Secretary anayeelewa mfumo, Supabase, GitHub, matokeo, ripoti na maswali ya kawaida.
               </p>
             </div>
-            <div className="rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-sm">
-              <p className="font-semibold text-emerald-200">AI Multi-Model</p>
-              <p className="mt-1 text-xs text-slate-400">OpenRouter · Gemini · Groq · Together · Cloudflare</p>
+            <div className="pa-model rounded-2xl px-4 py-3 text-sm">
+              <p className="pa-model-title font-semibold">AI Multi-Model</p>
+              <p className="pa-model-caption mt-1 text-xs">OpenRouter · Gemini · Groq · Together · Cloudflare</p>
             </div>
           </div>
         </section>
 
         {newEvents.length > 0 && (
-          <section className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-950">
+          <section className="pa-events rounded-2xl p-4 text-sm">
             <div className="flex items-center justify-between gap-3">
               <p className="font-bold">Taarifa mpya zimeonekana Supabase</p>
               <button type="button" onClick={() => setNewEvents([])} className="text-xs font-semibold underline">Funga</button>
@@ -141,27 +142,27 @@ export default function PeramihoAssistance() {
           </section>
         )}
 
-        <section className="flex min-h-[500px] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+        <section className="pa-chat flex min-h-[500px] flex-col overflow-hidden rounded-2xl shadow-sm">
+          <div className="pa-chat-head flex items-center justify-between px-5 py-4">
             <div>
-              <h2 className="font-bold text-slate-900">Mazungumzo</h2>
-              <p className="mt-1 text-xs text-slate-500">Historia inahifadhiwa kwa kikao chako cha Secretary.</p>
+              <h2 className="pa-chat-heading font-bold">Mazungumzo</h2>
+              <p className="pa-chat-caption mt-1 text-xs">Historia inahifadhiwa kwa kikao chako cha Secretary.</p>
             </div>
-            <button type="button" onClick={clearLocalView} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50">
+            <button type="button" onClick={clearLocalView} className="pa-clear rounded-lg px-3 py-2 text-xs font-semibold">
               Ficha mazungumzo
             </button>
           </div>
 
-          <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-6" aria-live="polite">
+          <div className="pa-thread flex-1 space-y-4 overflow-y-auto p-4 sm:p-6" aria-live="polite">
             {loadingHistory && <p className="text-center text-sm text-slate-400">Inapakia historia...</p>}
             {messages.length === 0 && !loadingHistory && (
-              <div className="mx-auto max-w-xl py-8 text-center">
-                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-50 text-2xl">✦</div>
-                <h3 className="mt-4 text-lg font-bold text-slate-900">Karibu! Mimi ni Peramiho Assistance.</h3>
-                <p className="mt-2 text-sm text-slate-500">Uliza swali au niambie ukurasa unaotaka kufungua.</p>
+              <div className="pa-empty mx-auto max-w-xl py-8 text-center">
+                <div className="pa-empty-icon mx-auto flex h-14 w-14 items-center justify-center rounded-2xl text-2xl">✦</div>
+                <h3 className="pa-empty-title mt-4 text-lg font-bold">Karibu! Mimi ni Peramiho Assistance.</h3>
+                <p className="pa-empty-copy mt-2 text-sm">Uliza swali au niambie ukurasa unaotaka kufungua.</p>
                 <div className="mt-6 flex flex-col gap-2 text-left">
                   {starters.map(item => (
-                    <button key={item} type="button" onClick={() => void sendMessage(undefined, item)} className="rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-700 transition hover:border-blue-300 hover:bg-blue-50">
+                    <button key={item} type="button" onClick={() => void sendMessage(undefined, item)} className="pa-starter rounded-xl px-4 py-3 text-sm text-left transition">
                       {item}
                     </button>
                   ))}
@@ -169,15 +170,15 @@ export default function PeramihoAssistance() {
               </div>
             )}
             {messages.map((item, index) => (
-              <div key={index} className={`flex ${item.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-                <div className={`max-w-[92%] whitespace-pre-wrap rounded-2xl px-4 py-3 text-sm leading-6 sm:max-w-[82%] ${item.role === 'user' ? 'bg-blue-700 text-white' : 'border border-slate-200 bg-slate-50 text-slate-800'}`}>
-                  <div className="mb-1 flex items-center gap-2 text-[10px] font-bold uppercase tracking-wide opacity-60">
+              <div key={index} className={`pa-message-row flex ${item.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+                <div className={`pa-bubble max-w-[92%] whitespace-pre-wrap rounded-2xl px-4 py-3 text-sm leading-6 sm:max-w-[82%] ${item.role === 'user' ? 'pa-bubble-user' : 'pa-bubble-assistant'}`}>
+                  <div className="pa-message-meta mb-1 flex items-center gap-2 text-[10px] font-bold uppercase tracking-wide">
                     <span>{item.role === 'user' ? 'Secretary' : 'Peramiho Assistance'}</span>
                     {item.fast && <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-emerald-800">Fast response</span>}
                   </div>
                   {item.content}
                   {item.actions?.map(action => (
-                    <Link key={action.url} to={action.url} className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 font-semibold text-blue-800 hover:bg-blue-100">
+                    <Link key={action.url} to={action.url} className="pa-action-link mt-3 flex items-center justify-between gap-3 rounded-xl px-4 py-3 font-semibold">
                       <span>{action.label}</span><span aria-hidden="true">↗</span>
                     </Link>
                   ))}
@@ -189,7 +190,7 @@ export default function PeramihoAssistance() {
             <div ref={bottomRef} />
           </div>
 
-          <form onSubmit={sendMessage} className="border-t border-slate-100 p-3 sm:p-4">
+          <form onSubmit={sendMessage} className="pa-composer p-3 sm:p-4">
             <div className="flex items-end gap-2">
               <textarea
                 value={draft}
@@ -198,13 +199,13 @@ export default function PeramihoAssistance() {
                 rows={2}
                 maxLength={4000}
                 placeholder="Andika swali lako hapa..."
-                className="min-h-[48px] flex-1 resize-y rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
+                className="pa-input min-h-[48px] flex-1 resize-y rounded-xl px-4 py-3 text-sm outline-none transition"
               />
-              <button type="submit" disabled={sending || !draft.trim()} className="rounded-xl bg-blue-700 px-5 py-3 text-sm font-bold text-white transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50">
+              <button type="submit" disabled={sending || !draft.trim()} className="pa-send rounded-xl px-5 py-3 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-50">
                 {sending ? '...' : 'Tuma'}
               </button>
             </div>
-            <p className="mt-2 text-[11px] text-slate-400">Maswali ya kawaida hujibiwa bila kusoma database. Kwa mabadiliko ya taarifa, update/delete huhitaji uthibitisho wako wa wazi.</p>
+            <p className="pa-hint mt-2 text-[11px]">Maswali ya kawaida hujibiwa bila kusoma database. Kwa mabadiliko ya taarifa, update/delete huhitaji uthibitisho wako wa wazi.</p>
           </form>
         </section>
       </div>
