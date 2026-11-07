@@ -125,20 +125,19 @@ export default function ResultsList() {
     const key = [group.school_number, group.exam_type, group.year, group.form || ''].join('|')
     setDeletingKey(key)
     try {
-      let query = supabase.from('results_school').delete()
-        .eq('exam_type', group.exam_type)
-        .eq('year', String(group.year))
-      if (group.form) query = query.eq('form', group.form)
-      const { error } = await query
+      const { data, error } = await supabase.functions.invoke('mwiseco-admin-api', {
+        body: {
+          action: 'delete_school_results',
+          payload: {
+            exam_type: group.exam_type,
+            year: String(group.year),
+            form: group.form,
+            school_number: group.school_number,
+          },
+        },
+      })
       if (error) throw error
-
-      let summaryQuery = supabase.from('exam_centres').delete()
-        .eq('exam_type', group.exam_type)
-        .eq('year', group.year)
-      if (group.form) summaryQuery = summaryQuery.eq('form', group.form)
-      if (group.school_number) summaryQuery = summaryQuery.eq('school_number', group.school_number)
-      const { error: summaryError } = await summaryQuery
-      if (summaryError) throw summaryError
+      if (!data?.ok) throw new Error(data?.error || 'Imeshindikana kufuta matokeo.')
 
       setGroups(current => current.filter(item =>
         !(
