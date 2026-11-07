@@ -48,7 +48,10 @@ export default function ViewResultDetails() {
     if (centre) { setCentreData(centre); setEditCentre(centre) }
 
     let resultsQuery = supabase.from(tableName).select('*').eq('exam_type', examType).eq('year', year)
-    if (!isNecta && form) resultsQuery = resultsQuery.eq('form', form)
+    if (!isNecta) {
+      if (form) resultsQuery = resultsQuery.eq('form', form)
+      resultsQuery = resultsQuery.like('student_number', `${schoolNumber}/%`)
+    }
     const { data: results, error: resultsError } = await resultsQuery
       .order(isNecta ? 'exam_number' : 'student_name', { ascending: true })
     if (resultsError) showToast('Imeshindikana kupakia orodha ya wanafunzi: ' + resultsError.message, 'error')
@@ -60,11 +63,13 @@ export default function ViewResultDetails() {
 
   const handleSaveCentre = async () => {
     setIsSaving(true)
-    const { error } = await supabase.from('exam_centres').update({
+    let centreUpdate = supabase.from('exam_centres').update({
       total_passed: editCentre.total_passed,
       centre_gpa: editCentre.centre_gpa,
       div_1: editCentre.div_1, div_2: editCentre.div_2, div_3: editCentre.div_3, div_4: editCentre.div_4, div_0: editCentre.div_0
     }).eq('school_number', schoolNumber).eq('exam_type', examType).eq('year', year)
+    if (!isNecta && form) centreUpdate = centreUpdate.eq('form', form)
+    const { error } = await centreUpdate
     if (error) showToast('Kosa: ' + error.message, 'error')
     else { setIsEditing(false); fetchData(); showToast('Taarifa za kituo zimehifadhiwa!', 'success') }
     setIsSaving(false)
