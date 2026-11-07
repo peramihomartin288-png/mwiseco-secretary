@@ -159,7 +159,7 @@ export default function ReportsPage() {
             })
           })
 
-          Object.entries(combinedSubjects).forEach(([subj, item]) => {
+          Object.values(combinedSubjects).forEach((item) => {
             const avg = ((item.hasM1 ? item.m1 : 0) + (item.hasM2 ? item.m2 : 0)) / 2
             const grade = getSubjectGrade(avg)
             item.wastani = avg
