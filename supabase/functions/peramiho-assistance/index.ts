@@ -24,10 +24,10 @@ async function history(hash:string){const q=new URLSearchParams({select:"id,role
 async function events(){const q=new URLSearchParams({select:"id,table_name,operation,created_at",order:"id.desc",limit:"8"});const r=await db("peramiho_data_events?"+q);return r.ok?await r.json():[]}
 async function counts(){const names=["profiles","announcements","events","library","subjects","forms","messages","results_school","results_necta","exam_centres","result_requests","teacher_result_progress"];return await Promise.all(names.map(async table=>{const r=await fetch(base()+"/rest/v1/"+table+"?select=*&limit=0",{method:"HEAD",headers:{...headers(),Prefer:"count=exact"}});const s=r.headers.get("content-range")??"";return{table,accessible:r.ok,count:s.includes("/")?s.split("/")[1]:null}}))}
 async function resultSummary(prompt:string){
- const year=prompt.match(/\\b20\\d{2}\\b/)?.[0]
+ const year=prompt.match(/\b20\d{2}\b/)?.[0]
  if(!year)return{needs_year:true}
  const lower=prompt.toLowerCase()
- const formMatch=lower.match(/(?:kidato\\s*cha\\s*(kwanza|pili|tatu|nne|1|2|3|4)|form\\s*(1|2|3|4|one|two|three|four))/)
+ const formMatch=lower.match(/(?:kidato\s*cha\s*(kwanza|pili|tatu|nne|1|2|3|4)|form\s*(1|2|3|4|one|two|three|four))/)
  const formMap:Record<string,string>={"kwanza":"Form 1","1":"Form 1","one":"Form 1","pili":"Form 2","2":"Form 2","two":"Form 2","tatu":"Form 3","3":"Form 3","three":"Form 3","nne":"Form 4","4":"Form 4","four":"Form 4"}
  const form=formMatch?formMap[formMatch[1]??formMatch[2]]:null
  const exam=/(midterm|mid-term|midannual|nusu mwaka|nusu ya mwaka)/i.test(prompt)?"Midannual":/(mock|jaribio)/i.test(prompt)?"Mock":/(annual|mwaka mzima|mwisho wa mwaka)/i.test(prompt)?"Annual":null
