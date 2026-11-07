@@ -3,7 +3,7 @@ import { useSearchParams, useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import AppLayout from '../../components/layout/AppLayout'
 import ReportPreview from './ReportPreview'
-import { sortGirlsFirst } from '../../lib/studentSort'
+import { sortGirlsFirst, studentIdentityKey } from '../../lib/studentSort'
 
 type Student = {
   student_number: string; student_name: string; form: string; year: string; sex: string;
@@ -41,8 +41,9 @@ export default function ReportListPage() {
       else if (data) {
         const grouped = new Map<string, any[]>()
         data.forEach((s: any) => {
-          if (!grouped.has(s.student_number)) grouped.set(s.student_number, [])
-          grouped.get(s.student_number)!.push(s)
+          const key = studentIdentityKey(s)
+          if (!grouped.has(key)) grouped.set(key, [])
+          grouped.get(key)!.push(s)
         })
 
         const combinedStudents: Student[] = []
