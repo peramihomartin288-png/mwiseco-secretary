@@ -71,9 +71,10 @@ export default function ReportListPage() {
             })
             const gradePoints = Object.values(finalSubjects).map((item: any) => ({ A: 1, B: 2, C: 3, D: 4, F: 5 }[item.grade] || 5)).sort((a, b) => a - b)
             const best7 = gradePoints.slice(0, 7)
+            while (best7.length < 7) best7.push(5)
             const points = best7.reduce((sum, value) => sum + value, 0)
-            const division = points <= 17 ? 'I' : points <= 21 ? 'II' : points <= 25 ? 'III' : points <= 33 ? 'IV' : '0'
-            combinedStudents.push({ ...first, subjects: finalSubjects, points: String(points), division, gpa: best7.length ? points / best7.length : 0 })
+            const division = points <= 17 ? 'I' : points <= 21 ? 'II' : points <= 25 ? 'III' : points <= 34 ? 'IV' : '0'
+            combinedStudents.push({ ...first, subjects: finalSubjects, points: String(points), division, gpa: points / 7 })
           }
         })
 
