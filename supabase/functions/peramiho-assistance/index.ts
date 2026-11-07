@@ -1,8 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts"
 const URL = Deno.env.get("SUPABASE_URL") ?? ""
 const KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""
-const CF_TOKEN = Deno.env.get("CLOUDFLARE_API_TOKEN") ?? ""
-const CF_ACCOUNT = Deno.env.get("CLOUDFLARE_ACCOUNT_ID") ?? ""
 const MODEL = Deno.env.get("CLOUDFLARE_MODEL") || "@cf/zai-org/glm-4.7-flash"
 const GH_TOKEN = Deno.env.get("GITHUB_TOKEN") ?? ""
 const EMAIL = "mwishowashambasec07@gmail.com"
