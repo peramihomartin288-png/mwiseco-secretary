@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, react-hooks/set-state-in-effect, @typescript-eslint/no-unused-vars, no-unused-vars, prefer-const */
 import { useState, useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import AppLayout from '../../components/layout/AppLayout'
 import { sortGirlsFirst } from '../../lib/studentSort'
@@ -11,6 +11,7 @@ export default function ResultsList() {
   const [loading, setLoading] = useState(true)
   const [deletingKey, setDeletingKey] = useState<string | null>(null)
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
 
   const [category, setCategory] = useState<'NECTA' | 'SHULE' | null>(null)
   const [selectedForm, setSelectedForm] = useState<string>('')
@@ -216,6 +217,25 @@ export default function ResultsList() {
     }
     fetchGroups()
   }, [])
+
+  useEffect(() => {
+    if (loading || searchParams.get('pdf') !== '1') return
+    const year = searchParams.get('year') || ''
+    const form = searchParams.get('form') || ''
+    const exam = searchParams.get('exam') || ''
+    if (!year || !form || !exam) return
+    const group = groups.find((item: any) =>
+      String(item.year) === year &&
+      String(item.form || '') === form &&
+      String(item.exam_type || '').toLowerCase() === exam.toLowerCase()
+    )
+    if (group) {
+      void downloadGroupResults(group, 'pdf')
+    } else if (groups.length) {
+      alert(`Hakuna kundi la matokeo lililopatikana kwa ${form}, ${exam}, mwaka ${year}. Tafadhali hakikisha matokeo yamepakiwa.`)
+    }
+    setSearchParams({}, { replace: true })
+  }, [loading, groups, searchParams, setSearchParams])
 
   const filteredGroups = groups.filter(g => {
     if (category === 'NECTA') {
