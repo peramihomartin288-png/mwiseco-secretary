@@ -90,6 +90,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       label: 'Menyu Kuu',
       items: [
         { name: 'Dashibodi', path: '/dashboard', icon: Icons.dashboard },
+        { name: 'Peramiho Assistance', path: '/dashboard/peramiho-assistance', icon: Icons.messages },
         { name: 'Matangazo', path: '/dashboard/announcements', icon: Icons.announcements },
         { name: 'Matukio', path: '/dashboard/events', icon: Icons.events },
         { name: 'Maktaba', path: '/dashboard/library', icon: Icons.library },

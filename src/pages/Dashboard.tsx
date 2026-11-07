@@ -131,6 +131,7 @@ export default function Dashboard() {
     { title: 'Panga tukio', detail: 'Ongeza tukio kwenye kalenda ya shule', to: '/dashboard/events', icon: '▦', tone: 'bg-emerald-50 text-emerald-700' },
     { title: 'Tengeneza ripoti', detail: 'Andaa na pakua ripoti za shule', to: '/dashboard/reports', icon: '▤', tone: 'bg-violet-50 text-violet-700' },
     { title: 'Simamia walimu', detail: 'Fungua orodha ya walimu na akaunti', to: '/dashboard/profiles', icon: '♙', tone: 'bg-amber-50 text-amber-700' },
+    { title: 'Peramiho Assistance', detail: 'Pata msaada wa AI kuhusu Supabase na GitHub', to: '/dashboard/peramiho-assistance', icon: '✦', tone: 'bg-cyan-50 text-cyan-700' },
   ]
 
   return (
