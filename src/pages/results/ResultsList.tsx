@@ -112,6 +112,14 @@ export default function ResultsList() {
           <p class="meta">Kwenye simu: bonyeza kitufe hapa chini, kisha kwenye menyu ya printer chagua “Save as PDF / Hifadhi kama PDF”.</p>
           <button class="print" onclick="window.focus();window.print()">CHAPISHA / HIFADHI KAMA PDF</button></body></html>`)
         printWindow.document.close()
+        // Android Chrome does not automatically open its PDF/print dialog for a
+        // document written into a new tab. Trigger it after the report has rendered.
+        window.setTimeout(() => {
+          if (printWindow && !printWindow.closed) {
+            printWindow.focus()
+            printWindow.print()
+          }
+        }, 900)
       }
     } catch (error) {
       if (printWindow && !printWindow.closed) printWindow.close()
