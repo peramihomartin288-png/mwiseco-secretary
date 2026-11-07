@@ -33,7 +33,7 @@ const getDivision = (points: number) => {
   if (points <= 17) return 'I'
   if (points <= 21) return 'II'
   if (points <= 25) return 'III'
-  if (points <= 33) return 'IV'
+  if (points <= 34) return 'IV'
   return '0'
 }
 
@@ -84,7 +84,7 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
         if (!byStudent.has(key)) byStudent.set(key, [])
         byStudent.get(key)!.push(record)
       })
-      const totals: { student_key: string; average: number; division: string; points: number; hasResults: boolean }[] = []
+      const totals: { student_key: string; student_name: string; division: string; points: number; best7TotalMarks: number; hasResults: boolean }[] = []
       const subjectMarks: Record<string, { student_key: string; mark: number }[]> = {}
       byStudent.forEach((records, studentKey) => {
         const perSubject: Record<string, { first?: number; second?: number; single?: number }> = {}
@@ -96,29 +96,36 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
           else if (record.exam_type === examTypes[0]) perSubject[subject].first = mark
           else if (record.exam_type === examTypes[1]) perSubject[subject].second = mark
         }))
-        const studentAverages: number[] = []
-        const studentGradePoints: number[] = []
+
+        const subjectScores: { mark: number; points: number }[] = []
         Object.entries(perSubject).forEach(([subject, marks]) => {
           const mark = examTypes.length === 1
             ? (marks.single ?? 0)
             : ((marks.first ?? 0) + (marks.second ?? 0)) / 2
           if (examTypes.length === 1 && marks.single === undefined) return
-          studentAverages.push(mark)
-          studentGradePoints.push(GRADE_POINTS[getGrade(mark)])
+          subjectScores.push({ mark, points: GRADE_POINTS[getGrade(mark)] })
           if (!subjectMarks[subject]) subjectMarks[subject] = []
           subjectMarks[subject].push({ student_key: studentKey, mark })
         })
-        const average = studentAverages.length
-          ? studentAverages.reduce((sum, value) => sum + value, 0) / studentAverages.length
-          : 0
-        const best7Points = studentGradePoints.sort((a, b) => a - b).slice(0, 7).reduce((sum, value) => sum + value, 0)
-        totals.push({ student_key: studentKey, average, division: getDivision(best7Points), points: best7Points, hasResults: studentAverages.length > 0 })
+
+        // Seven best subjects; missing subjects count as F (5 points and 0 marks).
+        const best7 = subjectScores
+          .sort((a, b) => a.points - b.points || b.mark - a.mark)
+          .slice(0, 7)
+        while (best7.length < 7) best7.push({ mark: 0, points: GRADE_POINTS.F })
+        const best7Points = best7.reduce((sum, item) => sum + item.points, 0)
+        const best7TotalMarks = best7.reduce((sum, item) => sum + item.mark, 0)
+        totals.push({
+          student_key: studentKey,
+          student_name: String(records[0]?.student_name || records[0]?.student_number || ''),
+          division: getDivision(best7Points),
+          points: best7Points,
+          best7TotalMarks,
+          hasResults: subjectScores.length > 0,
+        })
       })
-      // Overall rank for the whole cohort:
-      // Division I, II, III, IV, then FAIL; within each Division,
-      // fewer points rank first; equal points are ordered by higher average.
-      // Students with no entered marks remain in the cohort total but must
-      // never be counted ahead of students who have actual results.
+
+      // Rank by Division, lower points, higher best-seven total marks, then alphabetical name A-Z.
       const selectedStudentKey = identityKey(student)
       const own = totals.find(item => item.student_key === selectedStudentKey)
       const divisionOrder: Record<string, number> = { I: 1, II: 2, III: 3, IV: 4, '0': 5 }
@@ -128,8 +135,9 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
           if (!item.hasResults) return false
           const itemDivisionOrder = divisionOrder[item.division] ?? 5
           if (itemDivisionOrder !== ownDivisionOrder) return itemDivisionOrder < ownDivisionOrder
-          return item.points < own.points ||
-            (item.points === own.points && item.average > own.average)
+          if (item.points !== own.points) return item.points < own.points
+          if (item.best7TotalMarks !== own.best7TotalMarks) return item.best7TotalMarks > own.best7TotalMarks
+          return item.student_name.localeCompare(own.student_name, 'en', { sensitivity: 'base' }) < 0
         }).length
         const position = studentsAhead + 1
         if (!cancelled) setRank({ position, total: totals.length })
@@ -182,14 +190,18 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
     return rows.sort((a, b) => a.name.localeCompare(b.name))
   }, [student.subjects, isTwoColumns])
 
-  const best7Points = subjectRows.map(r => r.points).sort((a, b) => a - b).slice(0, 7)
-  const totalPoints = best7Points.reduce((a, b) => a + b, 0)
+  const best7Rows = subjectRows
+    .slice()
+    .sort((a, b) => a.points - b.points || b.wastani - a.wastani)
+    .slice(0, 7)
+  while (best7Rows.length < 7) {
+    best7Rows.push({ name: 'SOMO LILILOKOSEKANA', mark1: 0, mark2: 0, wastani: 0, grade: 'F', points: GRADE_POINTS.F, hasMark1: false, hasMark2: false })
+  }
+  const totalPoints = best7Rows.reduce((sum, row) => sum + row.points, 0)
   const division = getDivision(totalPoints)
-  const overallAverage = subjectRows.length > 0
-    ? subjectRows.reduce((sum, r) => sum + r.wastani, 0) / subjectRows.length
-    : 0
-  const totalMarks = subjectRows.reduce((sum, r) => sum + r.wastani, 0)
-  const gpa = best7Points.length ? totalPoints / best7Points.length : 0
+  const totalMarks = best7Rows.reduce((sum, row) => sum + row.wastani, 0)
+  const overallAverage = totalMarks / 7
+  const gpa = totalPoints / 7
 
   const returnItems = info?.return_items ? info.return_items.split('\n') : []
 
@@ -419,8 +431,8 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
             <tr><td className="border border-black font-bold">i</td><td className="border border-black font-bold">75_100</td><td className="border border-black font-bold">A</td><td className="border border-black text-left pl-2">Vizuri sana</td><td className="border border-black font-bold">i</td><td className="border border-black font-bold">7_17</td><td className="border border-black font-bold">I</td></tr>
             <tr><td className="border border-black font-bold">ii</td><td className="border border-black font-bold">65_74</td><td className="border border-black font-bold">B</td><td className="border border-black text-left pl-2">Vizuri</td><td className="border border-black font-bold">ii</td><td className="border border-black font-bold">18_21</td><td className="border border-black font-bold">II</td></tr>
             <tr><td className="border border-black font-bold">iii</td><td className="border border-black font-bold">45_64</td><td className="border border-black font-bold">C</td><td className="border border-black text-left pl-2">Wastani</td><td className="border border-black font-bold">iii</td><td className="border border-black font-bold">22_25</td><td className="border border-black font-bold">III</td></tr>
-            <tr><td className="border border-black font-bold">iv</td><td className="border border-black font-bold">30_44</td><td className="border border-black font-bold">D</td><td className="border border-black text-left pl-2">Dhaifu</td><td className="border border-black font-bold">iv</td><td className="border border-black font-bold">26_33</td><td className="border border-black font-bold">IV</td></tr>
-            <tr><td className="border border-black font-bold">v</td><td className="border border-black font-bold">0_29</td><td className="border border-black font-bold">F</td><td className="border border-black text-left pl-2">Mbaya</td><td className="border border-black font-bold">v</td><td className="border border-black font-bold">34_35</td><td className="border border-black font-bold">FAIL</td></tr>
+            <tr><td className="border border-black font-bold">iv</td><td className="border border-black font-bold">30_44</td><td className="border border-black font-bold">D</td><td className="border border-black text-left pl-2">Dhaifu</td><td className="border border-black font-bold">iv</td><td className="border border-black font-bold">26_34</td><td className="border border-black font-bold">IV</td></tr>
+            <tr><td className="border border-black font-bold">v</td><td className="border border-black font-bold">0_29</td><td className="border border-black font-bold">F</td><td className="border border-black text-left pl-2">Mbaya</td><td className="border border-black font-bold">v</td><td className="border border-black font-bold">35</td><td className="border border-black font-bold">0</td></tr>
           </tbody>
         </table>
 
