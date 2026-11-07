@@ -193,11 +193,11 @@ Deno.serve(async(req:Request)=>{
   const approvalMatch=prompt.match(/(?:thibitisha|approve)\s+([0-9a-f-]{36})/i)
   if(approvalMatch){const reply=await approve(sessionHash,approvalMatch[1]);await save(memoryHash,"user",prompt);await save(memoryHash,"assistant",reply);return json({reply,fast:true})}
   await save(memoryHash,"user",prompt)
-  if(/\\b(table|tables|jedwali|maj jedwali|schema|columns)\\b/i.test(prompt)){
+  if(/\b(table|tables|jedwali|maj jedwali|schema|columns)\b/i.test(prompt)){
    const all=await counts()
    const selected=/(results|matokeo)/i.test(prompt)?all.filter((x:any)=>["results_school","results_necta"].includes(x.table)):all
    const lines=selected.map((x:any)=>x.table+": "+(x.count??"idadi haipatikani")+" rekodi"+(x.accessible?"":" (haipatikani)"))
-   const reply=selected.length?"Nimekagua Supabase moja kwa moja. Jedwali na idadi ya rekodi:\\n"+lines.join("\\n"):"Sijapata jedwali linalolingana kwenye orodha ya mfumo."
+   const reply=selected.length?"Nimekagua Supabase moja kwa moja. Jedwali na idadi ya rekodi:\n"+lines.join("\n"):"Sijapata jedwali linalolingana kwenye orodha ya mfumo."
    await save(memoryHash,"assistant",reply)
    return json({reply,fast:true,table_counts:selected})
   }
