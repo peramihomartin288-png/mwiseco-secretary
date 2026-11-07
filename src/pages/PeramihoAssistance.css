@@ -1,0 +1,190 @@
+/* Peramiho Assistance — design system inspired by the video’s design-system, Impeccable, Taste and Vercel UI principles. */
+.peramiho-page {
+  --pa-ink: #10233f;
+  --pa-muted: #64748b;
+  --pa-line: #e4eaf2;
+  --pa-blue: #2563eb;
+  --pa-teal: #0f9f91;
+  color: var(--pa-ink);
+  isolation: isolate;
+}
+.peramiho-hero {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  border: 1px solid rgba(148, 163, 184, .2);
+  background:
+    radial-gradient(ellipse at 82% 8%, rgba(45, 212, 191, .22), transparent 34%),
+    radial-gradient(ellipse at 8% 100%, rgba(59, 130, 246, .24), transparent 42%),
+    linear-gradient(125deg, #071a32 0%, #102d50 54%, #123e55 100%);
+  box-shadow: 0 22px 55px rgba(15, 35, 65, .16);
+}
+.peramiho-hero::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  width: 260px;
+  height: 260px;
+  right: -100px;
+  bottom: -170px;
+  border: 1px solid rgba(255,255,255,.13);
+  border-radius: 50%;
+  box-shadow: 0 0 0 28px rgba(255,255,255,.025), 0 0 0 58px rgba(255,255,255,.02);
+}
+.peramiho-hero h1 {
+  letter-spacing: -.035em;
+  line-height: 1.08;
+}
+.peramiho-hero-copy { max-width: 610px; color: #cbd8e8; }
+.peramiho-model-card {
+  min-width: min(100%, 270px);
+  background: rgba(255,255,255,.075);
+  border: 1px solid rgba(255,255,255,.16);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.08);
+  backdrop-filter: blur(14px);
+}
+.peramiho-live-dot {
+  box-shadow: 0 0 0 4px rgba(52,211,153,.13);
+}
+.peramiho-events {
+  border: 1px solid #a7f3d0;
+  box-shadow: 0 8px 24px rgba(16,185,129,.07);
+}
+.peramiho-chat {
+  min-height: 620px;
+  border-color: var(--pa-line);
+  border-radius: 24px;
+  box-shadow: 0 18px 48px rgba(15, 35, 65, .075), 0 2px 8px rgba(15,35,65,.035);
+}
+.peramiho-chat-header {
+  min-height: 78px;
+  background: linear-gradient(180deg, #fff 0%, #fbfdff 100%);
+}
+.peramiho-chat-feed {
+  background:
+    radial-gradient(circle at 1px 1px, rgba(148,163,184,.11) 1px, transparent 0);
+  background-size: 22px 22px;
+  background-color: #fbfcfe;
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+.peramiho-empty-icon {
+  color: #0f766e;
+  background: linear-gradient(145deg, #e0f2fe, #ccfbf1);
+  box-shadow: 0 8px 22px rgba(14,116,144,.12), inset 0 1px 0 #fff;
+}
+.peramiho-starter {
+  border-color: #e2e8f0;
+  background: rgba(255,255,255,.9);
+  box-shadow: 0 2px 7px rgba(15,23,42,.025);
+}
+.peramiho-starter:hover {
+  border-color: #93c5fd;
+  background: #eff6ff;
+  transform: translateY(-1px);
+  box-shadow: 0 8px 20px rgba(37,99,235,.07);
+}
+.peramiho-message-row { animation: pa-message-in .24s ease-out both; }
+.peramiho-bubble {
+  border-radius: 19px;
+  box-shadow: 0 3px 10px rgba(15,23,42,.045);
+  overflow-wrap: anywhere;
+}
+.peramiho-bubble-user {
+  color: #fff;
+  border: 1px solid rgba(255,255,255,.14);
+  border-bottom-right-radius: 6px;
+  background: linear-gradient(145deg, #1d4ed8, #2563eb 58%, #0f7bb8);
+  box-shadow: 0 8px 20px rgba(37,99,235,.16);
+}
+.peramiho-bubble-assistant {
+  color: #26364b;
+  border: 1px solid #e3eaf2;
+  border-bottom-left-radius: 6px;
+  background: #fff;
+}
+.peramiho-bubble-label { letter-spacing: .09em; }
+.peramiho-action-link {
+  border-color: #c7ddfa;
+  background: #f1f7ff;
+  transition: background .18s ease, border-color .18s ease, transform .18s ease;
+}
+.peramiho-action-link:hover {
+  background: #e5f0ff;
+  border-color: #93c5fd;
+  transform: translateY(-1px);
+}
+.peramiho-thinking {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  width: fit-content;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  background: #fff;
+  padding: 10px 14px;
+  color: #64748b;
+  box-shadow: 0 3px 10px rgba(15,23,42,.04);
+}
+.peramiho-thinking-dots { display: inline-flex; gap: 3px; }
+.peramiho-thinking-dots i {
+  width: 5px; height: 5px; border-radius: 50%; background: #0d9488;
+  animation: pa-dot 1s ease-in-out infinite;
+}
+.peramiho-thinking-dots i:nth-child(2) { animation-delay: .15s; }
+.peramiho-thinking-dots i:nth-child(3) { animation-delay: .3s; }
+.peramiho-composer {
+  background: rgba(255,255,255,.97);
+  box-shadow: 0 -8px 24px rgba(15,23,42,.025);
+}
+.peramiho-composer textarea {
+  min-height: 54px;
+  max-height: 180px;
+  border-color: #dbe4ef;
+  background: #f8fafc;
+  transition: border-color .18s ease, box-shadow .18s ease, background .18s ease;
+}
+.peramiho-composer textarea:focus {
+  border-color: #60a5fa;
+  background: #fff;
+  box-shadow: 0 0 0 4px rgba(59,130,246,.11);
+}
+.peramiho-send {
+  min-width: 92px;
+  min-height: 50px;
+  background: linear-gradient(135deg, #1d4ed8, #0f8b9d);
+  box-shadow: 0 7px 16px rgba(29,78,216,.18);
+}
+.peramiho-send:not(:disabled):hover {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 22px rgba(29,78,216,.23);
+}
+.peramiho-send:disabled { box-shadow: none; }
+.peramiho-page button:focus-visible,
+.peramiho-page a:focus-visible,
+.peramiho-page textarea:focus-visible {
+  outline: 3px solid rgba(14,165,233,.45);
+  outline-offset: 3px;
+}
+@keyframes pa-message-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes pa-dot {
+  0%, 60%, 100% { opacity: .35; transform: translateY(0); }
+  30% { opacity: 1; transform: translateY(-3px); }
+}
+@media (max-width: 640px) {
+  .peramiho-chat { min-height: 68vh; border-radius: 19px; }
+  .peramiho-hero { border-radius: 22px; }
+  .peramiho-model-card { min-width: 0; }
+  .peramiho-send { min-width: 76px; padding-inline: 15px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .peramiho-page *, .peramiho-page *::before, .peramiho-page *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: .01ms !important;
+  }
+}
