@@ -97,9 +97,12 @@ export default function UploadResults() {
       const table = category === 'NECTA' ? 'results_necta' : 'results_school'
       const storedExamType = examType || 'Mock'
       
-      const { count, error: countError } = await supabase.from(table).select('id', { count: 'exact', head: true })
+      const targetSchoolNumber = category === 'SHULE' ? 'S3375' : schoolNumber
+      let existingQuery = supabase.from(table).select('id', { count: 'exact', head: true })
         .eq('exam_type', storedExamType).eq('year', year)
-        .match(category === 'NECTA' ? { school_number: schoolNumber } : { form })
+      if (category === 'NECTA') existingQuery = existingQuery.eq('school_number', schoolNumber)
+      else existingQuery = existingQuery.eq('form', form).like('student_number', `${targetSchoolNumber}/%`)
+      const { count, error: countError } = await existingQuery
       if (countError) throw countError
 
       let replaceExisting = false
@@ -130,11 +133,12 @@ export default function UploadResults() {
       if (category === 'SHULE') {
         const token = localStorage.getItem('mwiseco_admin_session')
         if (!token) throw new Error('Kikao cha Katibu kimeisha. Ingia tena kabla ya kuhifadhi.')
-        const { data: importResult, error: importError } = await supabase.rpc('secretary_import_school_results', {
+        const { data: importResult, error: importError } = await supabase.rpc('secretary_import_school_results_v2', {
           p_token: token,
           p_exam_type: storedExamType,
           p_form: form,
           p_year: year,
+          p_school_number: targetSchoolNumber,
           p_rows: allRows,
           p_replace_existing: replaceExisting
         })
