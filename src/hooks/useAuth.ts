@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 
 const SESSION_KEY = 'mwiseco_admin_session'
-const IDLE_TIMEOUT_MS = 5 * 60 * 1000
+const IDLE_TIMEOUT_MS = 15 * 60 * 1000
 const API_URL = import.meta.env.VITE_SUPABASE_URL
 const API_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY
 
