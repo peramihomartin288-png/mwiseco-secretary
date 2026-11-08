@@ -197,10 +197,11 @@ export default function ResultsList() {
             ${genders.map(sex => '<tr><td>' + sex + '</td>' + divisions.map(div => '<td>' + count(sex, div) + '</td>').join('') + '</tr>').join('')}
             <tr><td>T</td>${divisions.map(div => '<td>' + total(div) + '</td>').join('')}</tr>
           </tbody></table>
+          <h3> </h3><table class="candidate-list"><thead><tr>${['CNO','SEX','AGCT','DIV','DETAILED SUBJECTS'].map(h => '<th>' + escapeHtml(h) + '</th>').join('')}</tr></thead><tbody>${candidateRowsHtml}</tbody></table>
           <h3>Examination Centre Overall Performance</h3><table class="summary"><tbody>${overallHtml}</tbody></table>
           <h3>Examination Centre Division Performance</h3><table class="summary"><tbody>${divisionHtml}</tbody></table>
           <h3>Examination Centre Subjects Performance</h3><table class="summary"><thead><tr>${['SUBJECT NAME','REG','SAT','NO-CA','W/HD','CLEAN','PASS','GPA','COMPETENCY LEVEL'].map(h => `<th>${escapeHtml(h)}</th>`).join('')}</tr></thead><tbody>${subjectsHtml}</tbody></table>
-          <h3> </h3><table class="candidate-list"><thead><tr>${['CNO','SEX','AGCT','DIV','DETAILED SUBJECTS'].map(h => '<th>' + escapeHtml(h) + '</th>').join('')}</tr></thead><tbody>${candidateRowsHtml}</tbody></table>
+
           <p class="meta print-help">Kwenye simu: chagua “Save as PDF / Hifadhi kama PDF” kwenye menyu ya kuchapisha.</p>
           <button class="print" onclick="window.focus();window.print()">CHAPISHA / HIFADHI KAMA PDF</button></body></html>`)
         printWindow.document.close()
