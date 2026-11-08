@@ -226,7 +226,7 @@ export default function ReportPreview({ student, exam, form, year, onBack, bulkM
 
   useEffect(() => {
     if (!loading && rank && bulkMode) onReady?.()
-  }, [loading, rank, bulkMode, onReady])
+  }, [loading, rank, bulkMode])
 
   if (loading) return <div className={bulkMode ? 'hidden' : 'p-8 text-center print:hidden'}>Inatafuta taarifa za ripoti...</div>
 
