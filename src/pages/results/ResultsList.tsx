@@ -156,24 +156,23 @@ export default function ResultsList() {
           <style>
             @page{size:A4 portrait;margin:8mm 7mm}
             *{box-sizing:border-box}
-            body{margin:0;padding:8px;font-family:'Times New Roman',Times,serif;color:#321044;font-size:10px;line-height:1.2;background:#fff}
-            .report-head{padding:8px 0 12px;margin-bottom:22px;text-align:left}
-            .school-name{font-size:18px;font-weight:700;color:#6b087b;margin:0 0 18px}
+            body{margin:0;padding:20px;font-family:'Times New Roman',Times,serif;color:#321044;font-size:18px;line-height:1.25;background:#add8e6}
+            .report-head{padding:8px 0 12px;margin-bottom:78px;text-align:left}
+            .school-name{font-size:36px;font-weight:700;color:#6b087b;margin:0 0 18px}
             .school-subtitle{display:none}
-            .exam-title{display:block;background:transparent;color:#6b087b;padding:0;font-family:'Times New Roman',Times,serif;font-size:24px;font-weight:700;letter-spacing:0;margin:0 0 20px}
+            .exam-title{display:block;background:transparent;color:#6b087b;padding:0;font-family:'Times New Roman',Times,serif;font-size:32px;font-weight:700;letter-spacing:0;margin:0 0 20px}
             .meta-strip{display:none}
-            h3{font-size:12px;font-weight:400;text-transform:uppercase;margin:15px 0 4px;color:#6b087b;border:0;padding:0}
+            h3{font-size:28px;font-weight:400;text-transform:uppercase;margin:15px 0 4px;color:#6b087b;border:0;padding:0}
             table{width:100%;border-collapse:collapse;table-layout:auto}
             .summary{margin:0 0 34px}
             .division-performance{width:100%;table-layout:fixed}
-            .division-summary{width:100%;table-layout:fixed}
-            .division-summary th,.division-summary td{width:auto;padding:4px 3px;text-align:left;vertical-align:middle;white-space:nowrap;font-size:9px;font-variant-numeric:tabular-nums}
-            .division-summary th:first-child,.division-summary td:first-child{font-weight:700;text-align:left}
-            .division-summary tbody tr:nth-child(n+3) td{text-align:center}
+            .division-summary{width:62%;table-layout:fixed}
+            .division-summary th,.division-summary td{width:16.666%;padding:8px 6px;text-align:center;vertical-align:middle;white-space:nowrap;font-size:25px;line-height:1.15;font-variant-numeric:tabular-nums;border:2px solid #625d80}
+            .division-summary th:first-child,.division-summary td:first-child{font-weight:700;text-align:center}
             .division-performance th,.division-performance td{width:9.09%;padding:3px 1px;font-size:8px;line-height:1.15;text-align:center;white-space:normal;overflow-wrap:anywhere}
             .division-performance th{font-weight:700}
             .division-performance td{font-weight:400;font-variant-numeric:tabular-nums}
-            th,td{border:1px solid #57527d;padding:3px 2px;text-align:center;vertical-align:middle;font-weight:400}
+            th,td{border:1px solid #57527d;padding:5px 4px;text-align:center;vertical-align:middle;font-weight:400}
             th{background:#f7f5df;color:#241b38}
             .summary th,.summary td{padding:3px 4px}
             .summary tr:first-child th{background:#f7f5df;color:#241b38;text-align:left;font-size:10px}
@@ -193,14 +192,14 @@ export default function ResultsList() {
             .candidate-list .detailed-subjects{text-align:left;font-size:8.5px;overflow-wrap:anywhere}
             .meta{text-align:center;margin:8px 0 12px;color:#321044;font-size:8px}
             .print{margin:14px auto;display:block;padding:11px 22px;background:#6b087b;color:#fff;border:0;border-radius:0;font-weight:700;font-size:12px}
-            @media screen{body{padding:8px 10px;background:#fff}.report-head,.summary,.candidate-list{background:#fff}}
-            @media print{.print,.print-help{display:none!important}body{background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+            @media screen{body{padding:20px;background:#add8e6}.report-head,.summary,.candidate-list{background:#add8e6}}
+            @media print{.print,.print-help{display:none!important}body{background:#add8e6;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
           </style></head><body>
           <header class="report-head">
             <h1 class="exam-title">${escapeHtml(String(group.exam_type).toUpperCase())} ${escapeHtml(group.year)} EXAMINATION RESULTS</h1>
             <h2 class="school-name">${escapeHtml(group.school_number)} MWISHO WA SHAMBA SECONDARY SCHOOL</h2>
           </header>
-          <h3>DIVISION PERFORMANCE SUMMARY</h3><table class="summary division-summary"><colgroup><col style="width:22%"><col style="width:12%"><col style="width:13%"><col style="width:16%"><col style="width:21%"><col style="width:16%"></colgroup><tbody>
+          <h3>DIVISION PERFORMANCE SUMMARY</h3><table class="summary division-summary"><colgroup><col style="width:16.666%"><col style="width:16.666%"><col style="width:16.666%"><col style="width:16.666%"><col style="width:16.666%"><col style="width:16.666%"></colgroup><tbody>
             <tr><th>SEX</th><th>I</th><th>II</th><th>III</th><th>IV</th><th>0</th></tr>
             ${genders.map(sex => '<tr><td>' + sex + '</td>' + divisions.map(div => '<td>' + count(sex, div) + '</td>').join('') + '</tr>').join('')}
             <tr><td>T</td>${divisions.map(div => '<td>' + total(div) + '</td>').join('')}</tr>
