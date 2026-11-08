@@ -221,8 +221,6 @@ export default function ViewResultDetails() {
 
         {/* Header Banner */}
         <div className="relative overflow-hidden rounded-2xl bg-black p-6 sm:p-8 shadow-xl shadow-blue-950/40">
-          <div className="absolute -top-20 -right-20 w-64 h-64 bg-purple-400/20 rounded-full blur-3xl"></div>
-          <div className="absolute -bottom-20 -left-10 w-56 h-56 bg-indigo-400/20 rounded-full blur-3xl"></div>
 
           <div className="relative">
             <div className="flex items-center justify-between mb-4">
@@ -265,13 +263,13 @@ export default function ViewResultDetails() {
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
               <div>
                 <div className="flex items-center gap-2 mb-2.5">
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-purple-500/20 border border-purple-400/30 text-[10px] font-bold text-purple-300 uppercase tracking-wider backdrop-blur-sm">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/10 border border-white/30 text-[10px] font-bold text-white uppercase tracking-wider backdrop-blur-sm">
                     <span className="w-1.5 h-1.5 rounded-full bg-purple-400 animate-pulse"></span>
                     {isEditing ? 'Hali ya Kuedit' : isNecta ? 'Matokeo ya NECTA' : 'Matokeo ya Shule'}
                   </span>
                 </div>
                 <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight">
-                  Matokeo ya {year}
+                  {isNecta ? `${examType} ${year} EXAMINATION RESULTS` : `Matokeo ya ${year}`}
                 </h1>
                 <p className="text-neutral-300 text-sm mt-1.5 font-medium flex flex-wrap items-center gap-2">
                   <span className="inline-flex items-center gap-1">
@@ -296,7 +294,7 @@ export default function ViewResultDetails() {
                   <p className="text-[10px] text-indigo-200 uppercase tracking-wider font-semibold">Wanafunzi</p>
                 </div>
                 <div className="text-center px-3">
-                  <p className="text-2xl font-bold text-emerald-300">{centreData?.total_passed || 0}</p>
+                  <p className="text-2xl font-bold text-white">{isNecta ? nectaPassed : (centreData?.total_passed || 0)}</p>
                   <p className="text-[10px] text-indigo-200 uppercase tracking-wider font-semibold">Waliofaulu</p>
                 </div>
               </div>
