@@ -139,9 +139,9 @@ export default function ResultsList() {
           return '<article class="candidate">' +
             '<div class="candidate-number">' + escapeHtml(number) + '</div>' +
             '<div class="candidate-name">' + escapeHtml(name) + '</div>' +
-            '<div class="candidate-meta"><span>' + escapeHtml(sex) + '</span>' +
-            '<span>DIVISION: ' + escapeHtml(division) + '</span>' +
-            '<span>POINTS: ' + escapeHtml(points) + '</span></div>' +
+            '<div class="candidate-meta"><div>' + escapeHtml(sex) + '</div>' +
+            '<div>' + escapeHtml(division) + '</div>' +
+            '<div>' + escapeHtml(points) + '</div></div>' +
             '<div class="candidate-subjects">' + escapeHtml(gradeList || 'Hakuna madaraja ya masomo') + '</div>' +
             '</article>'
         }).join('')
@@ -186,7 +186,7 @@ export default function ResultsList() {
             .candidate:nth-child(even){background:#eee}
             .candidate-number{font-size:10px;font-weight:900;letter-spacing:.3px;margin-bottom:3px}
             .candidate-name{font-size:10px;font-weight:800;text-transform:uppercase;margin-bottom:5px}
-            .candidate-meta{display:flex;gap:22px;flex-wrap:wrap;font-size:9px;font-weight:800;margin-bottom:5px}
+            .candidate-meta{display:block;font-size:9px;font-weight:800;line-height:1.45;margin-bottom:5px}
             .candidate-subjects{font-size:9px;font-weight:700;line-height:1.5;overflow-wrap:anywhere;border-top:1px solid #777;padding-top:4px}
             .meta{text-align:center;margin:8px 0 12px;color:#222;font-size:8px}
             .print{margin:14px auto;display:block;padding:11px 22px;background:#123e70;color:#fff;border:0;border-radius:6px;font-weight:700;font-size:12px}
