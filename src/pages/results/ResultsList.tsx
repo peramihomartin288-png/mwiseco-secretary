@@ -114,9 +114,37 @@ export default function ResultsList() {
         const summaryHtml = summaryRows.map((row, index) =>
           `<tr>${row.map(cell => `<${index === 0 || index === 2 ? 'th' : 'td'}>${escapeHtml(cell)}</${index === 0 || index === 2 ? 'th' : 'td'}>`).join('')}</tr>`
         ).join('')
-        const tableHtml = studentRows.map(row =>
-          `<tr>${row.map(cell => `<td>${escapeHtml(cell)}</td>`).join('')}</tr>`
-        ).join('')
+        const subjectShortName = (subject: string) => {
+          const key = subject.trim().toLowerCase().replace(/[_-]+/g, ' ').replace(/\s+/g, ' ')
+          const aliases: Record<string, string> = {
+            'civics': 'CIV', 'history': 'HIST', 'historia': 'HIST',
+            'geography': 'GEO', 'elimu ya dini ya kiislamu': 'ED/KIISLAMU',
+            'kiswahili': 'KISW', 'english language': 'ENGL',
+            'literature in english': 'LIT ENG', 'physics': 'PHY',
+            'chemistry': 'CHEM', 'biology': 'BIO',
+            'basic mathematics': 'B/MATH', 'historia ya tanzania': 'H/TZ'
+          }
+          return aliases[key] || subjectDisplayName(subject).slice(0, 8).toUpperCase()
+        }
+        const candidateHtml = rows.map((r: any) => {
+          const number = String(r.student_number || '—').replace(/^S(\d{4})/i, 'S.$1')
+          const name = String(r.student_name || '—').toUpperCase()
+          const sex = String(r.sex || '—').toUpperCase()
+          const division = String(r.division || 'ABS').toUpperCase()
+          const points = r.points == null || r.points === '' ? '—' : String(r.points)
+          const gradeList = subjects.map(subject => {
+            const grade = r.subjects?.[subject]
+            return grade == null || grade === '' ? null : subjectShortName(subject) + ' - ' + String(grade).split('|')[0].trim().toUpperCase()
+          }).filter(Boolean).join(', ')
+          return '<article class="candidate">' +
+            '<div class="candidate-number">' + escapeHtml(number) + '</div>' +
+            '<div class="candidate-name">' + escapeHtml(name) + '</div>' +
+            '<div class="candidate-meta"><span>' + escapeHtml(sex) + '</span>' +
+            '<span>DIVISION: ' + escapeHtml(division) + '</span>' +
+            '<span>POINTS: ' + escapeHtml(points) + '</span></div>' +
+            '<div class="candidate-subjects">' + escapeHtml(gradeList || 'Hakuna madaraja ya masomo') + '</div>' +
+            '</article>'
+        }).join('')
         const overallHtml = [
           ['EXAMINATION CENTRE', group.school_number],
           ['TOTAL REGISTERED CANDIDATES', rows.length],
@@ -154,18 +182,15 @@ export default function ResultsList() {
             .summary tr:nth-child(2) td{background:#fff;color:#000;font-weight:700;text-align:left}
             .summary tr:nth-child(3) th{background:#000;color:#fff}
             .summary tr:last-child td{background:#e5e5e5;font-weight:800;color:#000}
-            .results{font-size:8px}
-            .results thead{display:table-header-group}
-            .results thead th{position:static;padding:7px 3px;font-size:7.5px;letter-spacing:.15px;line-height:1.2}
-            .results tbody tr:nth-child(even){background:#eee}
-            .results tbody tr:nth-child(odd){background:#fff}
-            .results td{padding:5px 3px;overflow-wrap:anywhere}
-            .results td:first-child,.results td:nth-child(2){font-weight:800;color:#000}
-            .results td:nth-child(2){text-align:left}
-            .results tbody tr{page-break-inside:avoid;break-inside:avoid}
+            .candidate{border:1px solid #000;padding:8px 10px;margin:0 0 7px;page-break-inside:avoid;break-inside:avoid;background:#fff}
+            .candidate:nth-child(even){background:#eee}
+            .candidate-number{font-size:10px;font-weight:900;letter-spacing:.3px;margin-bottom:3px}
+            .candidate-name{font-size:10px;font-weight:800;text-transform:uppercase;margin-bottom:5px}
+            .candidate-meta{display:flex;gap:22px;flex-wrap:wrap;font-size:9px;font-weight:800;margin-bottom:5px}
+            .candidate-subjects{font-size:9px;font-weight:700;line-height:1.5;overflow-wrap:anywhere;border-top:1px solid #777;padding-top:4px}
             .meta{text-align:center;margin:8px 0 12px;color:#222;font-size:8px}
             .print{margin:14px auto;display:block;padding:11px 22px;background:#123e70;color:#fff;border:0;border-radius:6px;font-weight:700;font-size:12px}
-            @media screen{body{padding:22px;background:#eef2f7}.report-head,.summary,.results{background:#fff}.report-head{padding:18px 14px 12px;border-radius:8px 8px 0 0}.summary,.results{box-shadow:0 1px 4px #0f172a12}}
+            @media screen{body{padding:22px;background:#eef2f7}.report-head,.summary,.candidate{background:#fff}.report-head{padding:18px 14px 12px;border-radius:8px 8px 0 0}.summary,.results{box-shadow:0 1px 4px #0f172a12}}
             @media print{.print,.print-help{display:none!important}body{background:#fff}.results thead{display:table-header-group}}
           </style></head><body>
           <header class="report-head">
@@ -182,7 +207,7 @@ export default function ResultsList() {
           <h3>Examination Centre Overall Performance</h3><table class="summary"><tbody>${overallHtml}</tbody></table>
           <h3>Examination Centre Division Performance</h3><table class="summary"><tbody>${divisionHtml}</tbody></table>
           <h3>Examination Centre Subjects Performance</h3><table class="summary"><thead><tr>${['SUBJECT NAME','REG','SAT','NO-CA','W/HD','CLEAN','PASS','GPA','COMPETENCY LEVEL'].map(h => `<th>${escapeHtml(h)}</th>`).join('')}</tr></thead><tbody>${subjectsHtml}</tbody></table>
-          <h3>Orodha ya matokeo ya wanafunzi</h3><table class="results"><thead><tr>${headers.map(h => `<th>${escapeHtml(h)}</th>`).join('')}</tr></thead><tbody>${tableHtml}</tbody></table>
+          <h3>Orodha ya matokeo ya wanafunzi</h3><section class="candidate-list">${candidateHtml}</section>
           <p class="meta print-help">Kwenye simu: chagua “Save as PDF / Hifadhi kama PDF” kwenye menyu ya kuchapisha.</p>
           <button class="print" onclick="window.focus();window.print()">CHAPISHA / HIFADHI KAMA PDF</button></body></html>`)
         printWindow.document.close()
