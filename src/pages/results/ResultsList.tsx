@@ -156,7 +156,7 @@ export default function ResultsList() {
           <style>
             @page{size:A4 portrait;margin:8mm 7mm}
             *{box-sizing:border-box}
-            body{margin:0;padding:8px;font-family:'Times New Roman',Times,serif;color:#321044;font-size:10px;line-height:1.2;background:#add8e6}
+            body{margin:0;padding:8px;font-family:'Times New Roman',Times,serif;color:#321044;font-size:10px;line-height:1.2;background:#fff}
             .report-head{padding:8px 0 12px;margin-bottom:22px;text-align:left}
             .school-name{font-size:18px;font-weight:700;color:#6b087b;margin:0 0 18px}
             .school-subtitle{display:none}
@@ -192,8 +192,8 @@ export default function ResultsList() {
             .candidate-list .detailed-subjects{text-align:left;font-size:8.5px;overflow-wrap:anywhere}
             .meta{text-align:center;margin:8px 0 12px;color:#321044;font-size:8px}
             .print{margin:14px auto;display:block;padding:11px 22px;background:#6b087b;color:#fff;border:0;border-radius:0;font-weight:700;font-size:12px}
-            @media screen{body{padding:8px 10px;background:#add8e6}.report-head,.summary,.candidate-list{background:#add8e6}}
-            @media print{.print,.print-help{display:none!important}body{background:#add8e6;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+            @media screen{body{padding:8px 10px;background:#fff}.report-head,.summary,.candidate-list{background:#fff}}
+            @media print{.print,.print-help{display:none!important}body{background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
           </style></head><body>
           <header class="report-head">
             <h1 class="exam-title">${escapeHtml(String(group.exam_type).toUpperCase())} ${escapeHtml(group.year)} EXAMINATION RESULTS</h1>
