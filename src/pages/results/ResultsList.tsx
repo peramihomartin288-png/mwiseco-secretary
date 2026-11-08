@@ -111,9 +111,6 @@ export default function ResultsList() {
         XLSX.utils.book_append_sheet(book, sheet, 'Matokeo')
         XLSX.writeFile(book, `${fileBase}.xlsx`)
       } else if (printWindow) {
-        const summaryHtml = summaryRows.map((row, index) =>
-          `<tr>${row.map(cell => `<${index === 0 || index === 2 ? 'th' : 'td'}>${escapeHtml(cell)}</${index === 0 || index === 2 ? 'th' : 'td'}>`).join('')}</tr>`
-        ).join('')
         const subjectShortName = (subject: string) => {
           const key = subject.trim().toLowerCase().replace(/[_-]+/g, ' ').replace(/\s+/g, ' ')
           const aliases: Record<string, string> = {
