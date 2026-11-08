@@ -47,7 +47,7 @@ export default function ResultsList() {
       const gpa = group.centre_gpa != null ? Number(group.centre_gpa).toFixed(2) :
         (rows.length ? (pointsTotal / rows.length / 7).toFixed(2) : '0.00')
       const subjectDisplayName = (subject: string) => {
-        const normalized = subject.trim().toLowerCase().replace(/[_-]+/g, ' ').replace(/\\s+/g, ' ')
+        const normalized = subject.trim().toLowerCase().replace(/[_-]+/g, ' ').replace(/\s+/g, ' ')
         if (normalized === 'history' || normalized === 'historia') return 'HISTORY'
         if (normalized === 'history of tanzania') return 'HISTORIA YA TANZANIA NA MAADILI'
         return subject.toUpperCase()
@@ -122,12 +122,12 @@ export default function ResultsList() {
             'kiswahili': 'KISW', 'english language': 'ENGL',
             'literature in english': 'LIT ENG', 'physics': 'PHY',
             'chemistry': 'CHEM', 'biology': 'BIO',
-            'basic mathematics': 'B/MATH', 'historia ya tanzania': 'H/TZ'
+            'basic mathematics': 'B/MATH', 'historia ya tanzania': 'H/TZ', 'historia ya tanzania na maadili': 'H/TZ'
           }
           return aliases[key] || subjectDisplayName(subject).slice(0, 8).toUpperCase()
         }
         const candidateRowsHtml = rows.map((r: any) => {
-          const number = String(r.student_number || '—').replace(/^S(\\d{4})/i, 'S.$1')
+          const number = String(r.student_number || '—').replace(/^S(\d{4})/i, 'S.$1')
           const name = String(r.student_name || '—').toUpperCase()
           const sex = String(r.sex || '—').toUpperCase()
           const division = String(r.division || 'ABS').toUpperCase()
