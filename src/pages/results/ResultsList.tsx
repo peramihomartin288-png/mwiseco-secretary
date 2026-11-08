@@ -126,8 +126,8 @@ export default function ResultsList() {
           }
           return aliases[key] || subjectDisplayName(subject).slice(0, 8).toUpperCase()
         }
-        const candidateHtml = rows.map((r: any) => {
-          const number = String(r.student_number || '—').replace(/^S(\d{4})/i, 'S.$1')
+        const candidateRowsHtml = rows.map((r: any) => {
+          const number = String(r.student_number || '—').replace(/^S(\\d{4})/i, 'S.$1')
           const name = String(r.student_name || '—').toUpperCase()
           const sex = String(r.sex || '—').toUpperCase()
           const division = String(r.division || 'ABS').toUpperCase()
@@ -136,14 +136,9 @@ export default function ResultsList() {
             const grade = r.subjects?.[subject]
             return grade == null || grade === '' ? null : subjectShortName(subject) + ' - ' + String(grade).split('|')[0].trim().toUpperCase()
           }).filter(Boolean).join(', ')
-          return '<article class="candidate">' +
-            '<div class="candidate-number">' + escapeHtml(number) + '</div>' +
-            '<div class="candidate-name">' + escapeHtml(name) + '</div>' +
-            '<div class="candidate-meta"><div>' + escapeHtml(sex) + '</div>' +
-            '<div>' + escapeHtml(division) + '</div>' +
-            '<div>' + escapeHtml(points) + '</div></div>' +
-            '<div class="candidate-subjects">' + escapeHtml(gradeList || 'Hakuna madaraja ya masomo') + '</div>' +
-            '</article>'
+          return '<tr><td class="cno"><strong>' + escapeHtml(number) + '</strong><span>' + escapeHtml(name) + '</span></td>' +
+            '<td>' + escapeHtml(sex) + '</td><td>' + escapeHtml(points) + '</td>' +
+            '<td>' + escapeHtml(division) + '</td><td class="detailed-subjects">' + escapeHtml(gradeList || '—') + '</td></tr>'
         }).join('')
         const overallHtml = [
           ['EXAMINATION CENTRE', group.school_number],
@@ -162,52 +157,53 @@ export default function ResultsList() {
         printWindow.document.open()
         printWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(fileBase)}</title>
           <style>
-            @page{size:A4 landscape;margin:12mm 9mm 13mm}
+            @page{size:A4 portrait;margin:8mm 7mm}
             *{box-sizing:border-box}
-            body{font-family:Arial,Helvetica,sans-serif;color:#000;font-size:9px;line-height:1.35;background:#fff}
-            .report-head{border-bottom:3px solid #000;padding:0 0 10px;margin-bottom:14px;text-align:center}
-            .school-name{font-size:20px;letter-spacing:.7px;font-weight:900;color:#000;margin:0 0 5px}
-            .school-subtitle{font-size:9px;color:#222;letter-spacing:1.5px;text-transform:uppercase;margin:0 0 8px}
-            .exam-title{display:inline-block;background:#000;color:#fff;border-radius:3px;padding:8px 20px;font-size:12px;font-weight:900;letter-spacing:.5px;margin:0}
-            .meta-strip{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin:10px 0 0}
-            .meta-chip{display:inline-block;background:#fff;border:1px solid #000;border-radius:4px;padding:5px 10px;color:#000;font-size:9px}
-            .meta-chip strong{color:#000}
-            h3{font-size:10px;letter-spacing:.55px;text-transform:uppercase;margin:15px 0 7px;color:#000;border-left:3px solid #000;padding:4px 0 4px 8px}
+            body{margin:0;padding:8px;font-family:'Times New Roman',Times,serif;color:#321044;font-size:10px;line-height:1.2;background:#add8e6}
+            .report-head{padding:8px 0 12px;margin-bottom:22px;text-align:left}
+            .school-name{font-size:18px;font-weight:700;color:#6b087b;margin:0 0 18px}
+            .school-subtitle{display:none}
+            .exam-title{display:block;background:transparent;color:#6b087b;padding:0;font-family:'Times New Roman',Times,serif;font-size:24px;font-weight:700;letter-spacing:0;margin:0 0 20px}
+            .meta-strip{display:none}
+            h3{font-size:12px;font-weight:400;text-transform:uppercase;margin:15px 0 4px;color:#6b087b;border:0;padding:0}
             table{width:100%;border-collapse:collapse;table-layout:auto}
-            .summary{margin:0 0 13px}
-            th{background:#000;color:#fff;font-weight:900}
-            th,td{border:1px solid #000;padding:5px 4px;text-align:center;vertical-align:middle}
-            .summary th,.summary td{padding:6px 5px}
-            .summary tr:first-child th{background:#e5e5e5;color:#000;text-align:left;font-size:9px}
-            .summary tr:nth-child(2) td{background:#fff;color:#000;font-weight:700;text-align:left}
-            .summary tr:nth-child(3) th{background:#000;color:#fff}
-            .summary tr:last-child td{background:#e5e5e5;font-weight:800;color:#000}
-            .candidate{border:1px solid #000;padding:8px 10px;margin:0 0 7px;page-break-inside:avoid;break-inside:avoid;background:#fff}
-            .candidate:nth-child(even){background:#eee}
-            .candidate-number{font-size:10px;font-weight:900;letter-spacing:.3px;margin-bottom:3px}
-            .candidate-name{font-size:10px;font-weight:800;text-transform:uppercase;margin-bottom:5px}
-            .candidate-meta{display:block;font-size:9px;font-weight:800;line-height:1.45;margin-bottom:5px}
-            .candidate-subjects{font-size:9px;font-weight:700;line-height:1.5;overflow-wrap:anywhere;border-top:1px solid #777;padding-top:4px}
-            .meta{text-align:center;margin:8px 0 12px;color:#222;font-size:8px}
-            .print{margin:14px auto;display:block;padding:11px 22px;background:#123e70;color:#fff;border:0;border-radius:6px;font-weight:700;font-size:12px}
-            @media screen{body{padding:22px;background:#eef2f7}.report-head,.summary,.candidate{background:#fff}.report-head{padding:18px 14px 12px;border-radius:8px 8px 0 0}.summary,.results{box-shadow:0 1px 4px #0f172a12}}
-            @media print{.print,.print-help{display:none!important}body{background:#fff}.results thead{display:table-header-group}}
+            .summary{margin:0 0 34px}
+            th,td{border:1px solid #57527d;padding:3px 2px;text-align:center;vertical-align:middle;font-weight:400}
+            th{background:#f7f5df;color:#241b38}
+            .summary th,.summary td{padding:3px 4px}
+            .summary tr:first-child th{background:#f7f5df;color:#241b38;text-align:left;font-size:10px}
+            .summary tr:nth-child(2) td{background:#f7f5df;color:#241b38;font-weight:400;text-align:left}
+            .summary tr:nth-child(3) th{background:#f7f5df;color:#241b38}
+            .summary tr:last-child td{background:#f7f5df;font-weight:400;color:#241b38}
+            .candidate-list{width:100%}
+            .candidate-list th{background:#f7f5df;color:#241b38;font-size:10px;font-weight:400}
+            .candidate-list td{background:#fffde8;color:#241b38;font-size:9px;padding:2px 3px}
+            .candidate-list tr:nth-child(even) td{background:#f8f5dc}
+            .candidate-list .cno{width:13%;text-align:left;white-space:nowrap}
+            .candidate-list .cno strong,.candidate-list .cno span{display:block;font-weight:400}
+            .candidate-list .cno span{font-size:8px;text-transform:uppercase}
+            .candidate-list td:nth-child(2){width:5%}
+            .candidate-list td:nth-child(3){width:7%}
+            .candidate-list td:nth-child(4){width:6%}
+            .candidate-list .detailed-subjects{text-align:left;font-size:8.5px;overflow-wrap:anywhere}
+            .meta{text-align:center;margin:8px 0 12px;color:#321044;font-size:8px}
+            .print{margin:14px auto;display:block;padding:11px 22px;background:#6b087b;color:#fff;border:0;border-radius:0;font-weight:700;font-size:12px}
+            @media screen{body{padding:8px 10px;background:#add8e6}.report-head,.summary,.candidate-list{background:#add8e6}}
+            @media print{.print,.print-help{display:none!important}body{background:#add8e6;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
           </style></head><body>
           <header class="report-head">
-            <p class="school-subtitle">Ripoti rasmi ya matokeo ya shule</p>
-            <h1 class="school-name">MWISHO WA SHAMBA SECONDARY SCHOOL</h1>
-            <h2 class="exam-title">MATOKEO YA ${escapeHtml(String(group.exam_type).toUpperCase())} — ${escapeHtml(group.form)} — ${escapeHtml(group.year)}</h2>
-            <div class="meta-strip">
-              <span class="meta-chip">Kituo: <strong>${escapeHtml(group.school_number)}</strong></span>
-              <span class="meta-chip">Wanafunzi: <strong>${rows.length}</strong></span>
-              <span class="meta-chip">GPA ya jumla: <strong>${gpa}</strong></span>
-            </div>
+            <h1 class="exam-title">${escapeHtml(String(group.exam_type).toUpperCase())} ${escapeHtml(group.year)} EXAMINATION RESULTS</h1>
+            <h2 class="school-name">${escapeHtml(group.school_number)} MWISHO WA SHAMBA SECONDARY SCHOOL</h2>
           </header>
-          <h3>Muhtasari wa GPA na Division</h3><table class="summary"><tbody>${summaryHtml}</tbody></table>
+          <h3>DIVISION PERFORMANCE SUMMARY</h3><table class="summary"><tbody>
+            <tr><th>SEX</th><th>I</th><th>II</th><th>III</th><th>IV</th><th>0</th></tr>
+            ${genders.map(sex => '<tr><td>' + sex + '</td>' + divisions.map(div => '<td>' + count(sex, div) + '</td>').join('') + '</tr>').join('')}
+            <tr><td>T</td>${divisions.map(div => '<td>' + total(div) + '</td>').join('')}</tr>
+          </tbody></table>
           <h3>Examination Centre Overall Performance</h3><table class="summary"><tbody>${overallHtml}</tbody></table>
           <h3>Examination Centre Division Performance</h3><table class="summary"><tbody>${divisionHtml}</tbody></table>
           <h3>Examination Centre Subjects Performance</h3><table class="summary"><thead><tr>${['SUBJECT NAME','REG','SAT','NO-CA','W/HD','CLEAN','PASS','GPA','COMPETENCY LEVEL'].map(h => `<th>${escapeHtml(h)}</th>`).join('')}</tr></thead><tbody>${subjectsHtml}</tbody></table>
-          <h3>Orodha ya matokeo ya wanafunzi</h3><section class="candidate-list">${candidateHtml}</section>
+          <h3> </h3><table class="candidate-list"><thead><tr>${['CNO','SEX','AGCT','DIV','DETAILED SUBJECTS'].map(h => '<th>' + escapeHtml(h) + '</th>').join('')}</tr></thead><tbody>${candidateRowsHtml}</tbody></table>
           <p class="meta print-help">Kwenye simu: chagua “Save as PDF / Hifadhi kama PDF” kwenye menyu ya kuchapisha.</p>
           <button class="print" onclick="window.focus();window.print()">CHAPISHA / HIFADHI KAMA PDF</button></body></html>`)
         printWindow.document.close()
