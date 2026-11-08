@@ -169,6 +169,7 @@ export default function ResultsList() {
             .division-summary{width:100%;table-layout:fixed}
             .division-summary th,.division-summary td{width:auto;padding:4px 2px;text-align:center;vertical-align:middle;white-space:nowrap;font-size:9px;font-variant-numeric:tabular-nums}
             .division-summary th:first-child,.division-summary td:first-child{font-weight:700;text-align:center}
+            .summary.division-summary th,.summary.division-summary td{text-align:center!important}
             .division-performance th,.division-performance td{width:9.09%;padding:3px 1px;font-size:8px;line-height:1.15;text-align:center;white-space:normal;overflow-wrap:anywhere}
             .division-performance th{font-weight:700}
             .division-performance td{font-weight:400;font-variant-numeric:tabular-nums}
