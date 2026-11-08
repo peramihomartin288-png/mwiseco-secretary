@@ -136,7 +136,7 @@ export default function ViewResultDetails() {
     II: students.filter(s => String(s.division || '').toUpperCase() === 'II').length,
     III: students.filter(s => String(s.division || '').toUpperCase() === 'III').length,
     IV: students.filter(s => String(s.division || '').toUpperCase() === 'IV').length,
-    '0': students.filter(s => ['0', 'ABS', 'ABSENT'].includes(String(s.division || '').toUpperCase())).length,
+    '0': students.filter(s => String(s.division || '').toUpperCase() === '0').length,
   }
   const nectaPassed = nectaDivisions.I + nectaDivisions.II + nectaDivisions.III + nectaDivisions.IV
   const nectaGpa = students.length
@@ -318,6 +318,7 @@ export default function ViewResultDetails() {
           </div>
         ) : (
           <>
+            {!isNecta && <>
             {/* 1. OVERVIEW CARDS */}
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
               <div className="relative bg-white rounded-2xl p-4 border border-slate-100 shadow-sm overflow-hidden">
@@ -399,6 +400,7 @@ export default function ViewResultDetails() {
                 </div>
               </div>
             </div>
+            </>}
 
             {/* Save Button wakati wa kuedit */}
             {isEditing && (
@@ -743,7 +745,7 @@ export default function ViewResultDetails() {
                 <h3 className="mt-1 bg-black px-2 py-1 font-bold text-white">Examination Centre Division Performance</h3>
                 <table className="w-full border-collapse text-center text-xs">
                   <thead><tr className="bg-neutral-200">{['REGIST', 'ABSENT', 'SAT', 'WITHHELD', 'NO-CA', 'CLEAN', 'DIV I', 'DIV II', 'DIV III', 'DIV IV', 'DIV 0'].map(label => <th key={label} className="border border-black px-1 py-1">{label}</th>)}</tr></thead>
-                  <tbody><tr>{[students.length, nectaDivisions['0'], students.length - nectaDivisions['0'], '—', '—', students.length - nectaDivisions['0'], nectaDivisions.I, nectaDivisions.II, nectaDivisions.III, nectaDivisions.IV, nectaDivisions['0']].map((value, index) => <td key={index} className="border border-black px-1 py-1">{value}</td>)}</tr></tbody>
+                  <tbody><tr>{[students.length, '—', students.length, '—', '—', students.length, nectaDivisions.I, nectaDivisions.II, nectaDivisions.III, nectaDivisions.IV, nectaDivisions['0']].map((value, index) => <td key={index} className="border border-black px-1 py-1">{value}</td>)}</tr></tbody>
                 </table>
                 <h3 className="mt-1 bg-black px-2 py-1 font-bold text-white">Examination Centre Subjects Performance</h3>
                 <table className="w-full border-collapse text-xs">
