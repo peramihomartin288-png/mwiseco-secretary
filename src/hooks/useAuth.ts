@@ -40,6 +40,7 @@ export function useAuth() {
       // Clear local state even if the network is unavailable.
     } finally {
       localStorage.removeItem(SESSION_KEY)
+      localStorage.removeItem(AWAY_SINCE_KEY)
       clearLegacySession()
       setIsLoggedIn(false)
     }
