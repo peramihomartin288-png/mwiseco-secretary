@@ -46,6 +46,12 @@ export default function ResultsList() {
       const pointsTotal = rows.reduce((sum: number, r: any) => sum + (Number(r.points) || 0), 0)
       const gpa = group.centre_gpa != null ? Number(group.centre_gpa).toFixed(2) :
         (rows.length ? (pointsTotal / rows.length / 7).toFixed(2) : '0.00')
+      const subjectDisplayName = (subject: string) => {
+        const normalized = subject.trim().toLowerCase().replace(/[_-]+/g, ' ').replace(/\\s+/g, ' ')
+        if (normalized === 'history' || normalized === 'historia') return 'HISTORY'
+        if (normalized === 'history of tanzania') return 'HISTORIA YA TANZANIA NA MAADILI'
+        return subject.toUpperCase()
+      }
       const subjects: string[] = Array.from(new Set<string>(rows.flatMap((r: any): string[] =>
         r.subjects && typeof r.subjects === 'object' && !Array.isArray(r.subjects) ? Object.keys(r.subjects) : []
       ))).sort()
@@ -86,12 +92,6 @@ export default function ResultsList() {
         ['JUMLA', ...divisions.map(total),
           rows.filter((r: any) => !r.division || String(r.division).toUpperCase() === 'ABS').length, rows.length]
       ]
-      const subjectDisplayName = (subject: string) => {
-        const normalized = subject.trim().toLowerCase().replace(/[_-]+/g, ' ').replace(/\\s+/g, ' ')
-        if (normalized === 'history' || normalized === 'historia') return 'HISTORY'
-        if (normalized === 'history of tanzania') return 'HISTORIA YA TANZANIA NA MAADILI'
-        return subject.toUpperCase()
-      }
       const headers = ['NAMBA', 'JINA', 'JINSIA', 'DIVISION', 'POINTI', ...subjects.map(subjectDisplayName)]
       const studentRows = rows.map((r: any) => [
         r.student_number || '—', r.student_name || '—', r.sex || '—', r.division || 'ABS',
@@ -122,14 +122,14 @@ export default function ResultsList() {
           ['TOTAL REGISTERED CANDIDATES', rows.length],
           ['TOTAL PASSED CANDIDATES', passedCandidates],
           ['EXAMINATION CENTRE GPA', gpa]
-        ].map(row => \`<tr><th>\${escapeHtml(row[0])}</th><td>\${escapeHtml(row[1])}</td></tr>\`).join('')
+        ].map(row => `<tr><th>${escapeHtml(row[0])}</th><td>${escapeHtml(row[1])}</td></tr>`).join('')
         const divisionHtml = [
           ['REGIST', 'ABSENT', 'SAT', 'WITHHELD', 'NO-CA', 'CLEAN', 'DIV I', 'DIV II', 'DIV III', 'DIV IV', 'DIV 0'],
           [rows.length, absentCandidates, rows.length - absentCandidates, '—', '—', rows.length - absentCandidates,
             total('I'), total('II'), total('III'), total('IV'), total('0')]
-        ].map((row, index) => \`<tr>\${row.map(cell => \`<\${index === 0 ? 'th' : 'td'}>\${escapeHtml(cell)}</\${index === 0 ? 'th' : 'td'}>\`).join('')}</tr>\`).join('')
+        ].map((row, index) => `<tr>${row.map(cell => `<${index === 0 ? 'th' : 'td'}>${escapeHtml(cell)}</${index === 0 ? 'th' : 'td'}>`).join('')}</tr>`).join('')
         const subjectsHtml = subjectPerformance.map(subject =>
-          \`<tr><td>\${escapeHtml(subject.name)}</td><td>\${subject.registered}</td><td>\${subject.sat}</td><td>—</td><td>—</td><td>\${subject.sat}</td><td>\${subject.pass}</td><td>\${subject.gpa}</td><td>\${escapeHtml(subject.competency)}</td></tr>\`
+          `<tr><td>${escapeHtml(subject.name)}</td><td>${subject.registered}</td><td>${subject.sat}</td><td>—</td><td>—</td><td>${subject.sat}</td><td>${subject.pass}</td><td>${subject.gpa}</td><td>${escapeHtml(subject.competency)}</td></tr>`
         ).join('')
         printWindow.document.open()
         printWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(fileBase)}</title>
