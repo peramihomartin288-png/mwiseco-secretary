@@ -45,6 +45,21 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
 
   const isTwoColumns = exam === 'Terminal' || exam === 'Annual'
 
+  // Browser print-to-PDF uses document.title as the suggested PDF filename.
+  useEffect(() => {
+    const previousTitle = document.title
+    const safeName = String(student?.student_name || 'Mwanafunzi')
+      .normalize('NFKD')
+      .replace(/[\\u0300-\\u036f]/g, '')
+      .replace(/[^a-zA-Z0-9 _-]/g, '')
+      .trim()
+      .replace(/\\s+/g, '_')
+    const safeNumber = String(student?.student_number || 'Bila_Namba')
+      .replace(/[^a-zA-Z0-9_-]/g, '')
+    document.title = `Ripoti_${safeName}_${safeNumber}`
+    return () => { document.title = previousTitle }
+  }, [student?.student_name, student?.student_number])
+
   useEffect(() => {
     const fetchInfo = async () => {
       const { data } = await supabase
