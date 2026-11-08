@@ -532,19 +532,19 @@ export default function ViewResultDetails() {
                     <thead className="bg-blue-800 border-b-2 border-yellow-400">
                       <tr>
                         <th className="px-4 py-3 text-[10px] font-black text-white uppercase tracking-widest text-left">#</th>
-                        <th className="px-4 py-3 text-[10px] font-bold text-slate-500 uppercase tracking-widest text-left">
+                        <th className="px-4 py-3 text-[10px] font-black text-white uppercase tracking-widest text-left">
                           {isNecta ? 'Namba ya Mtihani' : 'Namba'}
                         </th>
                         {!isNecta && <th className="px-4 py-3 text-[10px] font-black text-white uppercase tracking-widest text-left">Jina la Mwanafunzi</th>}
                         <th className="px-4 py-3 text-[10px] font-black text-white uppercase tracking-widest">Jinsia</th>
                         <th className="px-4 py-3 text-[10px] font-black text-white uppercase tracking-widest">Points</th>
                         <th className="px-4 py-3 text-[10px] font-black text-white uppercase tracking-widest">Division</th>
-                        <th className="px-4 py-3 text-[10px] font-bold text-slate-500 uppercase tracking-widest text-right">
+                        <th className="px-4 py-3 text-[10px] font-black text-white uppercase tracking-widest text-right">
                           {isEditing ? 'Vitendo' : 'Masomo'}
                         </th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100">
+                    <tbody className="divide-y divide-blue-200 bg-white">
                       {filteredStudents.map((s, idx) => {
                         const isRowEditing = editingStudentId === s.id
                         return (
@@ -553,7 +553,7 @@ export default function ViewResultDetails() {
                             className={`transition-colors ${
                               isRowEditing 
                                 ? 'bg-amber-50/60' 
-                                : 'hover:bg-indigo-50/30 group cursor-pointer'
+                                : 'odd:bg-white even:bg-blue-50 hover:bg-blue-100 group cursor-pointer'
                             }`}
                             onClick={() => !isEditing && !isRowEditing && setSelectedStudent(s)}
                           >
