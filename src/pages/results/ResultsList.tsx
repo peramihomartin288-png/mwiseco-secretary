@@ -64,13 +64,13 @@ export default function ResultsList() {
       ]
       const subjectDisplayName = (subject: string) => {
         const normalized = subject.trim().toLowerCase().replace(/[_-]+/g, ' ').replace(/\\s+/g, ' ')
-        if (normalized === 'history') return 'HISTORIA'
+        if (normalized === 'history' || normalized === 'historia') return 'HISTORY'
         if (normalized === 'history of tanzania') return 'HISTORIA YA TANZANIA NA MAADILI'
         return subject.toUpperCase()
       }
-      const headers = ['JINA', 'NAMBA', 'JINSIA', 'DIVISION', 'POINTI', ...subjects.map(subjectDisplayName)]
+      const headers = ['NAMBA', 'JINA', 'JINSIA', 'DIVISION', 'POINTI', ...subjects.map(subjectDisplayName)]
       const studentRows = rows.map((r: any) => [
-        r.student_name || '—', r.student_number || '—', r.sex || '—', r.division || 'ABS',
+        r.student_number || '—', r.student_name || '—', r.sex || '—', r.division || 'ABS',
         r.points == null || r.points === '' ? '—' : String(r.points),
         ...subjects.map(s => r.subjects?.[s] == null ? '—' : String(r.subjects[s]))
       ])
@@ -98,32 +98,32 @@ export default function ResultsList() {
           <style>
             @page{size:A4 landscape;margin:12mm 9mm 13mm}
             *{box-sizing:border-box}
-            body{font-family:Arial,Helvetica,sans-serif;color:#172033;font-size:9px;line-height:1.35;background:#fff}
-            .report-head{border-bottom:3px solid #d6a943;padding:0 0 10px;margin-bottom:14px;text-align:center}
-            .school-name{font-size:20px;letter-spacing:.7px;font-weight:800;color:#12345a;margin:0 0 5px}
+            body{font-family:Arial,Helvetica,sans-serif;color:#071a3d;font-size:9px;line-height:1.35;background:#fff}
+            .report-head{border-bottom:5px solid #f2b705;padding:0 0 10px;margin-bottom:14px;text-align:center}
+            .school-name{font-size:20px;letter-spacing:.7px;font-weight:900;color:#061b49;margin:0 0 5px}
             .school-subtitle{font-size:9px;color:#64748b;letter-spacing:1.5px;text-transform:uppercase;margin:0 0 8px}
-            .exam-title{display:inline-block;background:#123e70;color:#fff;border-radius:4px;padding:7px 18px;font-size:12px;font-weight:700;letter-spacing:.35px;margin:0}
+            .exam-title{display:inline-block;background:#073b9a;color:#fff;border-radius:3px;padding:8px 20px;font-size:12px;font-weight:900;letter-spacing:.5px;margin:0}
             .meta-strip{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin:10px 0 0}
             .meta-chip{display:inline-block;background:#eef3f8;border:1px solid #d8e2ed;border-radius:4px;padding:5px 10px;color:#334155;font-size:9px}
             .meta-chip strong{color:#123e70}
             h3{font-size:10px;letter-spacing:.55px;text-transform:uppercase;margin:15px 0 7px;color:#123e70;border-left:4px solid #d6a943;padding:4px 0 4px 8px}
             table{width:100%;border-collapse:collapse;table-layout:auto}
             .summary{margin:0 0 13px}
-            th{background:#123e70;color:#fff;font-weight:700}
+            th{background:#073b9a;color:#fff;font-weight:900}
             th,td{border:1px solid #d5dee8;padding:5px 4px;text-align:center;vertical-align:middle}
             .summary th,.summary td{padding:6px 5px}
             .summary tr:first-child th{background:#eaf0f6;color:#123e70;text-align:left;font-size:9px}
             .summary tr:nth-child(2) td{background:#f8fafc;color:#123e70;font-weight:700;text-align:left}
-            .summary tr:nth-child(3) th{background:#31577d}
+            .summary tr:nth-child(3) th{background:#0756bd;color:#fff}
             .summary tr:last-child td{background:#eaf0f6;font-weight:800;color:#12345a}
             .results{font-size:8px}
             .results thead{display:table-header-group}
             .results thead th{position:static;padding:7px 3px;font-size:7.5px;letter-spacing:.15px;line-height:1.2}
-            .results tbody tr:nth-child(even){background:#f1f5f9}
-            .results tbody tr:nth-child(odd){background:#fff}
+            .results tbody tr:nth-child(even){background:#dceafe}
+            .results tbody tr:nth-child(odd){background:#f4f8ff}
             .results td{padding:5px 3px;overflow-wrap:anywhere}
-            .results td:first-child,.results td:nth-child(2){font-weight:600}
-            .results td:first-child{text-align:left}
+            .results td:first-child,.results td:nth-child(2){font-weight:800;color:#071f52}
+            .results td:nth-child(2){text-align:left}
             .results tbody tr{page-break-inside:avoid;break-inside:avoid}
             .meta{text-align:center;margin:8px 0 12px;color:#64748b;font-size:8px}
             .print{margin:14px auto;display:block;padding:11px 22px;background:#123e70;color:#fff;border:0;border-radius:6px;font-weight:700;font-size:12px}
