@@ -195,6 +195,22 @@ export default function ResultsList() {
             .print{margin:14px auto;display:block;padding:11px 22px;background:#6b087b;color:#fff;border:0;border-radius:0;font-weight:700;font-size:12px}
             @media screen{body{padding:8px 10px;background:#add8e6}.report-head,.summary,.candidate-list{background:#add8e6}}
             @media print{.print,.print-help{display:none!important}body{background:#add8e6;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+
+            /* High-contrast monochrome print for notice-board display */
+            html,body{background:#fff!important;color:#000!important}
+            body{font-weight:600}
+            .report-head,.summary,.candidate-list{background:#fff!important}
+            .school-name,.exam-title,h3,.meta{color:#000!important;font-weight:700}
+            th,td{color:#000!important;background:#fff!important;border:1.5px solid #000!important}
+            .summary th,.summary td,.candidate-list th,.candidate-list td{color:#000!important;background:#fff!important}
+            .summary tr:first-child th,.summary tr:nth-child(2) td,.summary tr:nth-child(3) th,.summary tr:last-child td{color:#000!important;background:#fff!important}
+            .candidate-list tr:nth-child(even) td{background:#fff!important}
+            .candidate-list th,.division-summary th,.division-performance th{font-weight:900!important}
+            .candidate-list td,.division-summary td,.division-performance td{font-weight:700!important}
+            .candidate-list .cno strong,.candidate-list .cno span{font-weight:700!important}
+            .print{background:#000!important;color:#fff!important}
+            @media screen{body{background:#fff!important}.report-head,.summary,.candidate-list{background:#fff!important}}
+            @media print{html,body{background:#fff!important;color:#000!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}*{box-shadow:none!important}}
           </style></head><body>
           <header class="report-head">
             <h1 class="exam-title">${escapeHtml(String(group.exam_type).toUpperCase())} ${escapeHtml(group.year)} EXAMINATION RESULTS</h1>
