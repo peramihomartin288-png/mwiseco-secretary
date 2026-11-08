@@ -166,6 +166,9 @@ export default function ResultsList() {
             table{width:100%;border-collapse:collapse;table-layout:auto}
             .summary{margin:0 0 34px}
             .division-performance{width:100%;table-layout:fixed}
+            .division-summary{width:100%;table-layout:fixed}
+            .division-summary th,.division-summary td{width:auto;padding:4px 2px;text-align:center;vertical-align:middle;white-space:nowrap;font-size:9px;font-variant-numeric:tabular-nums}
+            .division-summary th:first-child,.division-summary td:first-child{font-weight:700;text-align:center}
             .division-performance th,.division-performance td{width:9.09%;padding:3px 1px;font-size:8px;line-height:1.15;text-align:center;white-space:normal;overflow-wrap:anywhere}
             .division-performance th{font-weight:700}
             .division-performance td{font-weight:400;font-variant-numeric:tabular-nums}
@@ -196,7 +199,7 @@ export default function ResultsList() {
             <h1 class="exam-title">${escapeHtml(String(group.exam_type).toUpperCase())} ${escapeHtml(group.year)} EXAMINATION RESULTS</h1>
             <h2 class="school-name">${escapeHtml(group.school_number)} MWISHO WA SHAMBA SECONDARY SCHOOL</h2>
           </header>
-          <h3>DIVISION PERFORMANCE SUMMARY</h3><table class="summary"><tbody>
+          <h3>DIVISION PERFORMANCE SUMMARY</h3><table class="summary division-summary"><colgroup><col style="width:18%"><col style="width:16.4%"><col style="width:16.4%"><col style="width:16.4%"><col style="width:16.4%"><col style="width:16.4%"></colgroup><tbody>
             <tr><th>SEX</th><th>I</th><th>II</th><th>III</th><th>IV</th><th>0</th></tr>
             ${genders.map(sex => '<tr><td>' + sex + '</td>' + divisions.map(div => '<td>' + count(sex, div) + '</td>').join('') + '</tr>').join('')}
             <tr><td>T</td>${divisions.map(div => '<td>' + total(div) + '</td>').join('')}</tr>
