@@ -70,15 +70,6 @@ export default function ReportsPage() {
   const [isInfoSaved, setIsInfoSaved] = useState(false)
   const [selectedStudent, setSelectedStudent] = useState<Student | null>(null)
   const [step, setStep] = useState<'exams' | 'students' | 'info' | 'report'>('exams')
-  const [bulkPrinting, setBulkPrinting] = useState(false)
-  const [bulkReady, setBulkReady] = useState(0)
-
-  useEffect(() => {
-    if (!bulkPrinting || bulkReady !== students.length || students.length === 0) return
-    const timer = window.setTimeout(() => window.print(), 700)
-    return () => window.clearTimeout(timer)
-  }, [bulkPrinting, bulkReady, students.length])
-
   useEffect(() => {
     const fetchExams = async () => {
       setLoadingGroups(true)
@@ -222,7 +213,7 @@ export default function ReportsPage() {
 
   return (
     <AppLayout>
-      <div className="mx-auto max-w-6xl space-y-5 p-4">\n        <style>{`@media print { body:has(.bulk-report-print) * { visibility: hidden !important; } .bulk-report-print, .bulk-report-print * { visibility: visible !important; } .bulk-report-print { position: absolute; left: 0; top: 0; width: 100%; } .bulk-report-print .report-print-root { break-after: page !important; page-break-after: always !important; } .bulk-report-print .report-back-page { display: none !important; } }`}</style>
+      <div className="mx-auto max-w-6xl space-y-5 p-4">
         <div className="rounded-2xl bg-gradient-to-r from-slate-900 via-indigo-900 to-blue-900 p-6 text-white shadow-lg print:hidden">
           <p className="text-xs font-bold uppercase tracking-widest text-blue-200">MWISECO · Secretary</p>
           <h1 className="mt-2 text-2xl font-bold sm:text-3xl">Tengeneza Ripoti</h1>
@@ -309,14 +300,7 @@ export default function ReportsPage() {
                   </label>
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    disabled={!isInfoSaved || loadingStudents || visibleStudents.length === 0 || bulkPrinting}
-                    onClick={() => { setBulkReady(0); setBulkPrinting(true) }}
-                    className="rounded-lg bg-emerald-700 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-40"
-                  >
-                    {bulkPrinting ? 'Inaandaa ripoti zote...' : '↓ Download Reports Zote (PDF)'}
-                  </button>
+                  
                   <p className="text-xs text-slate-500">Mpangilio: Division bora → Points chache → jumla kubwa ya alama saba bora → alfabeti A–Z.</p>
                   <p className="text-xs text-slate-500">Mpangilio: Division bora → Points chache → jumla kubwa ya alama saba bora → alfabeti A–Z.</p>
                   <button type="button" onClick={() => { setStudentSearch(''); setDivisionFilter('ALL'); setGpaFilter('ALL') }} className="rounded-lg border bg-white px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100">Ondoa filter zote</button>
@@ -362,26 +346,6 @@ export default function ReportsPage() {
               year={year} 
               onSaved={onInfoSaved} 
             />
-          </div>
-        )}
-
-        {bulkPrinting && selectedExam && (
-          <div className="bulk-report-print">
-            <div className="print:hidden flex justify-end p-2">
-              <button onClick={() => { setBulkPrinting(false); setBulkReady(0) }} className="rounded-lg border px-3 py-2 text-sm">Ghairi</button>
-            </div>
-            {visibleStudents.map(student => (
-              <ReportPreview
-                key={student.student_number}
-                student={student}
-                exam={selectedExam.exam_type}
-                form={selectedExam.form}
-                year={year}
-                onBack={() => {}}
-                bulkMode
-                onReady={() => setBulkReady(value => value + 1)}
-              />
-            ))}
           </div>
         )}
 
