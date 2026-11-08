@@ -142,9 +142,6 @@ export default function ViewResultDetails() {
   const nectaGpa = students.length
     ? (students.reduce((sum, student) => sum + (Number(student.points) || 0), 0) / students.length / 7).toFixed(4)
     : '0.0000'
-  const sexDivisionCount = (sex: string, division: keyof typeof nectaDivisions) =>
-    students.filter(s => String(s.sex || '').toUpperCase() === sex &&
-      String(s.division || '').toUpperCase() === division).length
   const gradePoints = (value: unknown) => {
     const grade = String(value ?? '').split('|')[0].trim().toUpperCase()
     return ({ A: 1, B: 2, C: 3, D: 4, F: 5 } as Record<string, number>)[grade] ?? null
@@ -504,7 +501,7 @@ export default function ViewResultDetails() {
                   <tbody>
                     {(['F', 'M'] as const).map(sex => <tr key={sex}>
                       <th className="border border-black px-2 py-1">{sex}</th>
-                      {(['I', 'II', 'III', 'IV', '0'] as const).map(div => <td key={div} className="border border-black px-2 py-1">{sexDivisionCount(sex, div)}</td>)}
+                      {(['I', 'II', 'III', 'IV', '0'] as const).map(div => <td key={div} className="border border-black px-2 py-1">{students.filter(s => String(s.sex || '').toUpperCase() === sex && String(s.division || '').toUpperCase() === div).length}</td>)}
                     </tr>)}
                     <tr className="bg-neutral-200 font-bold"><th className="border border-black px-2 py-1">T</th>
                       {(['I', 'II', 'III', 'IV', '0'] as const).map(div => <td key={div} className="border border-black px-2 py-1">{nectaDivisions[div]}</td>)}
