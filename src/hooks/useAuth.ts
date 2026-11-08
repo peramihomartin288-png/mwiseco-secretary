@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback } from 'react'
 
 const SESSION_KEY = 'mwiseco_admin_session'
-const IDLE_TIMEOUT_MS = 15 * 60 * 1000
+const AWAY_SINCE_KEY = 'mwiseco_away_since'
+const AWAY_TIMEOUT_MS = 15 * 60 * 1000
 const API_URL = import.meta.env.VITE_SUPABASE_URL
 const API_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY
 
@@ -58,12 +59,24 @@ export function useAuth() {
         return
       }
 
+      const awaySince = Number(localStorage.getItem(AWAY_SINCE_KEY) || 0)
+      if (awaySince && Date.now() - awaySince >= AWAY_TIMEOUT_MS) {
+        localStorage.removeItem(SESSION_KEY)
+        localStorage.removeItem(AWAY_SINCE_KEY)
+        if (active) {
+          setIsLoggedIn(false)
+          setLoading(false)
+        }
+        return
+      }
+
       try {
         await authRequest({ action: 'verify', token })
-        localStorage.setItem('mwiseco_last_active', String(Date.now()))
+        if (awaySince) localStorage.removeItem(AWAY_SINCE_KEY)
         if (active) setIsLoggedIn(true)
       } catch {
         localStorage.removeItem(SESSION_KEY)
+        localStorage.removeItem(AWAY_SINCE_KEY)
         if (active) setIsLoggedIn(false)
       } finally {
         if (active) setLoading(false)
@@ -87,26 +100,46 @@ export function useAuth() {
         await authRequest({ action: 'verify', token })
       } catch {
         localStorage.removeItem(SESSION_KEY)
+        localStorage.removeItem(AWAY_SINCE_KEY)
         setIsLoggedIn(false)
       }
     }
 
-    const markActivity = () => localStorage.setItem('mwiseco_last_active', String(Date.now()))
-    const events: (keyof WindowEventMap)[] = ['pointerdown', 'keydown', 'touchstart', 'scroll']
-    events.forEach(event => window.addEventListener(event, markActivity, { passive: true }))
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        if (!localStorage.getItem(AWAY_SINCE_KEY)) {
+          localStorage.setItem(AWAY_SINCE_KEY, String(Date.now()))
+        }
+        return
+      }
 
-    const interval = window.setInterval(() => {
-      const last = Number(localStorage.getItem('mwiseco_last_active') || 0)
-      if (!last || Date.now() - last > IDLE_TIMEOUT_MS) {
+      const awaySince = Number(localStorage.getItem(AWAY_SINCE_KEY) || 0)
+      if (awaySince && Date.now() - awaySince >= AWAY_TIMEOUT_MS) {
         void endSession()
         return
       }
+
+      localStorage.removeItem(AWAY_SINCE_KEY)
       void verifySession()
+    }
+
+    const handlePageHide = () => {
+      if (!localStorage.getItem(AWAY_SINCE_KEY)) {
+        localStorage.setItem(AWAY_SINCE_KEY, String(Date.now()))
+      }
+    }
+
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+    window.addEventListener('pagehide', handlePageHide)
+
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void verifySession()
     }, 30_000)
 
     return () => {
       window.clearInterval(interval)
-      events.forEach(event => window.removeEventListener(event, markActivity))
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+      window.removeEventListener('pagehide', handlePageHide)
     }
   }, [isLoggedIn, endSession])
 
@@ -114,6 +147,7 @@ export function useAuth() {
     const result = await authRequest({ action: 'login', email, password })
     if (!result?.token) throw new Error('Seva haikuanzisha kikao salama')
     localStorage.setItem(SESSION_KEY, result.token)
+    localStorage.removeItem(AWAY_SINCE_KEY)
     clearLegacySession()
     localStorage.setItem('mwiseco_last_active', String(Date.now()))
     setIsLoggedIn(true)
