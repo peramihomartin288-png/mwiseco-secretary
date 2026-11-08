@@ -165,6 +165,10 @@ export default function ResultsList() {
             h3{font-size:12px;font-weight:400;text-transform:uppercase;margin:15px 0 4px;color:#6b087b;border:0;padding:0}
             table{width:100%;border-collapse:collapse;table-layout:auto}
             .summary{margin:0 0 34px}
+            .division-performance{width:100%;table-layout:fixed}
+            .division-performance th,.division-performance td{width:9.09%;padding:3px 1px;font-size:8px;line-height:1.15;text-align:center;white-space:normal;overflow-wrap:anywhere}
+            .division-performance th{font-weight:700}
+            .division-performance td{font-weight:400;font-variant-numeric:tabular-nums}
             th,td{border:1px solid #57527d;padding:3px 2px;text-align:center;vertical-align:middle;font-weight:400}
             th{background:#f7f5df;color:#241b38}
             .summary th,.summary td{padding:3px 4px}
@@ -199,7 +203,7 @@ export default function ResultsList() {
           </tbody></table>
           <h3> </h3><table class="candidate-list"><thead><tr>${['CNO','SEX','AGCT','DIV','DETAILED SUBJECTS'].map(h => '<th>' + escapeHtml(h) + '</th>').join('')}</tr></thead><tbody>${candidateRowsHtml}</tbody></table>
           <h3>Examination Centre Overall Performance</h3><table class="summary"><tbody>${overallHtml}</tbody></table>
-          <h3>Examination Centre Division Performance</h3><table class="summary"><tbody>${divisionHtml}</tbody></table>
+          <h3>Examination Centre Division Performance</h3><table class="summary division-performance"><colgroup>${Array.from({length:11}, () => '<col>').join('')}</colgroup><tbody>${divisionHtml}</tbody></table>
           <h3>Examination Centre Subjects Performance</h3><table class="summary"><thead><tr>${['SUBJECT NAME','REG','SAT','NO-CA','W/HD','CLEAN','PASS','GPA','COMPETENCY LEVEL'].map(h => `<th>${escapeHtml(h)}</th>`).join('')}</tr></thead><tbody>${subjectsHtml}</tbody></table>
 
           <p class="meta print-help">Kwenye simu: chagua “Save as PDF / Hifadhi kama PDF” kwenye menyu ya kuchapisha.</p>
