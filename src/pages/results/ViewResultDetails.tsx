@@ -130,6 +130,47 @@ export default function ViewResultDetails() {
   }
   const totalDivisions = Object.values(divisionCounts).reduce((a, b) => a + b, 0)
 
+  // Derive NECTA centre totals directly from the stored candidate results.
+  const nectaDivisions = {
+    I: students.filter(s => String(s.division || '').toUpperCase() === 'I').length,
+    II: students.filter(s => String(s.division || '').toUpperCase() === 'II').length,
+    III: students.filter(s => String(s.division || '').toUpperCase() === 'III').length,
+    IV: students.filter(s => String(s.division || '').toUpperCase() === 'IV').length,
+    '0': students.filter(s => ['0', 'ABS', 'ABSENT'].includes(String(s.division || '').toUpperCase())).length,
+  }
+  const nectaPassed = nectaDivisions.I + nectaDivisions.II + nectaDivisions.III + nectaDivisions.IV
+  const nectaGpa = students.length
+    ? (students.reduce((sum, student) => sum + (Number(student.points) || 0), 0) / students.length / 7).toFixed(4)
+    : '0.0000'
+  const sexDivisionCount = (sex: string, division: keyof typeof nectaDivisions) =>
+    students.filter(s => String(s.sex || '').toUpperCase() === sex &&
+      String(s.division || '').toUpperCase() === division).length
+  const gradePoints = (value: unknown) => {
+    const grade = String(value ?? '').split('|')[0].trim().toUpperCase()
+    return ({ A: 1, B: 2, C: 3, D: 4, F: 5 } as Record<string, number>)[grade] ?? null
+  }
+  const nectaSubjects = Array.from(new Set<string>(students.flatMap(student =>
+    student.subjects && typeof student.subjects === 'object' && !Array.isArray(student.subjects)
+      ? Object.keys(student.subjects) : []
+  ))).sort().map(subject => {
+    const grades = students.map(student => gradePoints(student.subjects?.[subject]))
+      .filter((point): point is number => point !== null)
+    const average = grades.length ? grades.reduce((sum, point) => sum + point, 0) / grades.length : null
+    const competency = average === null ? '—'
+      : average <= 1.5 ? 'Grade A (Excellent)'
+      : average <= 2.5 ? 'Grade B (Very Good)'
+      : average <= 3.5 ? 'Grade C (Good)'
+      : average <= 4.5 ? 'Grade D (Satisfactory)' : 'Grade F (Fail)'
+    return {
+      name: displaySubjectName(subject),
+      registered: students.filter(student => student.subjects && Object.prototype.hasOwnProperty.call(student.subjects, subject)).length,
+      sat: grades.length,
+      pass: students.filter(student => ['A', 'B', 'C', 'D'].includes(String(student.subjects?.[subject] ?? '').split('|')[0].trim().toUpperCase())).length,
+      gpa: average === null ? '—' : average.toFixed(4),
+      competency,
+    }
+  })
+
   const divisionConfig: any = {
     I: { bg: 'bg-emerald-500', light: 'bg-emerald-100 text-emerald-700 border-emerald-200' },
     II: { bg: 'bg-blue-500', light: 'bg-blue-100 text-blue-700 border-blue-200' },
@@ -529,7 +570,7 @@ export default function ViewResultDetails() {
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm">
-                    <thead className="bg-blue-800 border-b-2 border-yellow-400">
+                    <thead className="bg-black border-b-2 border-black">
                       <tr>
                         <th className="px-4 py-3 text-[10px] font-black text-white uppercase tracking-widest text-left">#</th>
                         <th className="px-4 py-3 text-[10px] font-black text-white uppercase tracking-widest text-left">
@@ -553,12 +594,12 @@ export default function ViewResultDetails() {
                             className={`transition-colors ${
                               isRowEditing 
                                 ? 'bg-amber-50/60' 
-                                : 'odd:bg-white even:bg-blue-50 hover:bg-blue-100 group cursor-pointer'
+                                : 'odd:bg-white even:bg-neutral-100 hover:bg-neutral-200 group cursor-pointer'
                             }`}
                             onClick={() => !isEditing && !isRowEditing && setSelectedStudent(s)}
                           >
                             <td className="px-4 py-3 text-xs font-mono text-slate-400">{idx + 1}</td>
-                            <td className="px-4 py-3 font-mono font-bold text-blue-950 text-xs whitespace-nowrap">
+                            <td className="px-4 py-3 font-mono font-bold text-black text-xs whitespace-nowrap">
                               {isNecta ? (s.exam_number || s.student_number || '—') : (s.student_number || '—')}
                             </td>
                             {!isNecta && <td className="px-4 py-3 font-semibold text-slate-800 text-xs">
@@ -668,6 +709,40 @@ export default function ViewResultDetails() {
                   </table>
                 </div>
               )}
+
+            {isNecta && (
+              <section className="mt-5 overflow-x-auto border-2 border-black bg-white text-black">
+                <h2 className="bg-black px-2 py-1 text-sm font-bold uppercase text-white">Examination Centre Overall Performance</h2>
+                <table className="w-full border-collapse text-xs"><tbody>
+                  <tr><td className="border border-black px-2 py-1 font-semibold">EXAMINATION CENTRE</td><td className="border border-black px-2 py-1">{schoolNumber}</td></tr>
+                  <tr><td className="border border-black px-2 py-1 font-semibold">TOTAL REGISTERED CANDIDATES</td><td className="border border-black px-2 py-1">{students.length}</td></tr>
+                  <tr><td className="border border-black px-2 py-1 font-semibold">TOTAL PASSED CANDIDATES</td><td className="border border-black px-2 py-1">{nectaPassed}</td></tr>
+                  <tr><td className="border border-black px-2 py-1 font-semibold">EXAMINATION CENTRE GPA</td><td className="border border-black px-2 py-1">{nectaGpa}</td></tr>
+                </tbody></table>
+                <h3 className="mt-1 bg-black px-2 py-1 font-bold text-white">Examination Centre Division Performance</h3>
+                <table className="w-full border-collapse text-center text-xs">
+                  <thead><tr className="bg-neutral-200">{['REGIST', 'ABSENT', 'SAT', 'WITHHELD', 'NO-CA', 'CLEAN', 'DIV I', 'DIV II', 'DIV III', 'DIV IV', 'DIV 0'].map(label => <th key={label} className="border border-black px-1 py-1">{label}</th>)}</tr></thead>
+                  <tbody><tr>{[students.length, nectaDivisions['0'], students.length - nectaDivisions['0'], '—', '—', students.length - nectaDivisions['0'], nectaDivisions.I, nectaDivisions.II, nectaDivisions.III, nectaDivisions.IV, nectaDivisions['0']].map((value, index) => <td key={index} className="border border-black px-1 py-1">{value}</td>)}</tr></tbody>
+                </table>
+                <h3 className="mt-1 bg-black px-2 py-1 font-bold text-white">Examination Centre Subjects Performance</h3>
+                <table className="w-full border-collapse text-xs">
+                  <thead><tr className="bg-neutral-200">{['SUBJECT NAME', 'REG', 'SAT', 'NO-CA', 'W/HD', 'CLEAN', 'PASS', 'GPA', 'COMPETENCY LEVEL'].map(label => <th key={label} className="border border-black px-1 py-1">{label}</th>)}</tr></thead>
+                  <tbody>{nectaSubjects.map(subject => <tr key={subject.name} className="odd:bg-white even:bg-neutral-100">
+                    <td className="border border-black px-1 py-1 font-semibold">{subject.name}</td>
+                    <td className="border border-black px-1 py-1 text-center">{subject.registered}</td>
+                    <td className="border border-black px-1 py-1 text-center">{subject.sat}</td>
+                    <td className="border border-black px-1 py-1 text-center">—</td>
+                    <td className="border border-black px-1 py-1 text-center">—</td>
+                    <td className="border border-black px-1 py-1 text-center">{subject.sat}</td>
+                    <td className="border border-black px-1 py-1 text-center">{subject.pass}</td>
+                    <td className="border border-black px-1 py-1 text-center">{subject.gpa}</td>
+                    <td className="border border-black px-1 py-1">{subject.competency}</td>
+                  </tr>)}</tbody>
+                </table>
+                <p className="px-2 py-1 text-[10px]">NO-CA na WITHHELD huonyeshwa kama — kwa kuwa hali hizo hazipo kwenye data iliyohifadhiwa.</p>
+                <p className="px-2 py-1 text-[10px]">Takwimu zimehesabiwa na MWISECO Secretary; huu si ukurasa rasmi wa NECTA.</p>
+              </section>
+            )}
 
               {/* EDIT MODE: Masomo textarea kwa row inayorekebishwa */}
               {editingStudentId && (
