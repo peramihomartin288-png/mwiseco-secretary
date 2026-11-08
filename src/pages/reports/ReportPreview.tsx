@@ -48,17 +48,20 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
   // Browser print-to-PDF uses document.title as the suggested PDF filename.
   useEffect(() => {
     const previousTitle = document.title
-    const safeName = String(student?.student_name || 'Mwanafunzi')
+    const safePart = (value: unknown, fallback: string) => String(value ?? fallback)
       .normalize('NFKD')
       .replace(/[\\u0300-\\u036f]/g, '')
-      .replace(/[^a-zA-Z0-9 _-]/g, '')
       .trim()
+      .replace(/[^a-zA-Z0-9 _-]/g, '_')
       .replace(/\\s+/g, '_')
-    const safeNumber = String(student?.student_number || 'Bila_Namba')
-      .replace(/[^a-zA-Z0-9_-]/g, '')
-    document.title = `Ripoti_${safeName}_${safeNumber}`
+      .replace(/_+/g, '_')
+      .replace(/^_|_$/g, '')
+    const studentName = safePart(student?.student_name, 'Mwanafunzi')
+    const studentNumber = safePart(student?.student_number, 'Bila_Namba')
+    const className = safePart(form, 'Kidato')
+    document.title = `Repoti_${studentName}_${studentNumber}_${className}`
     return () => { document.title = previousTitle }
-  }, [student?.student_name, student?.student_number])
+  }, [student?.student_name, student?.student_number, form])
 
   useEffect(() => {
     const fetchInfo = async () => {
