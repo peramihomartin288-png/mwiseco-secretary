@@ -148,6 +148,8 @@ export default function ViewResultDetails() {
     return Object.entries(subjects).map(([key, val]) => ({ subject: key, grade: val as string }))
   }
 
+  const displaySubjectName = (subject: string) => subject.trim().toUpperCase() === 'HISTORIA' ? 'HISTORY' : subject.toUpperCase()
+
   const getGradeColor = (grade: string) => {
     const g = grade?.split('|')[0].trim().toUpperCase()
     if (g === 'A') return 'bg-emerald-100 text-emerald-700 border-emerald-200'
@@ -177,7 +179,7 @@ export default function ViewResultDetails() {
         )}
 
         {/* Header Banner */}
-        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-indigo-900 via-indigo-800 to-purple-900 p-6 sm:p-8 shadow-lg shadow-indigo-900/20">
+        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-blue-950 via-blue-800 to-indigo-950 p-6 sm:p-8 shadow-xl shadow-blue-950/40">
           <div className="absolute -top-20 -right-20 w-64 h-64 bg-purple-400/20 rounded-full blur-3xl"></div>
           <div className="absolute -bottom-20 -left-10 w-56 h-56 bg-indigo-400/20 rounded-full blur-3xl"></div>
 
@@ -527,15 +529,16 @@ export default function ViewResultDetails() {
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm">
-                    <thead className="bg-slate-50 border-b border-slate-100">
+                    <thead className="bg-blue-800 border-b-2 border-yellow-400">
                       <tr>
-                        <th className="px-4 py-3 text-[10px] font-bold text-slate-500 uppercase tracking-widest text-left">#</th>
+                        <th className="px-4 py-3 text-[10px] font-black text-white uppercase tracking-widest text-left">#</th>
                         <th className="px-4 py-3 text-[10px] font-bold text-slate-500 uppercase tracking-widest text-left">
-                          {isNecta ? 'Namba' : 'Jina la Mwanafunzi'}
+                          {isNecta ? 'Namba ya Mtihani' : 'Namba'}
                         </th>
-                        <th className="px-4 py-3 text-[10px] font-bold text-slate-500 uppercase tracking-widest">Jinsia</th>
-                        <th className="px-4 py-3 text-[10px] font-bold text-slate-500 uppercase tracking-widest">Points</th>
-                        <th className="px-4 py-3 text-[10px] font-bold text-slate-500 uppercase tracking-widest">Division</th>
+                        {!isNecta && <th className="px-4 py-3 text-[10px] font-black text-white uppercase tracking-widest text-left">Jina la Mwanafunzi</th>}
+                        <th className="px-4 py-3 text-[10px] font-black text-white uppercase tracking-widest">Jinsia</th>
+                        <th className="px-4 py-3 text-[10px] font-black text-white uppercase tracking-widest">Points</th>
+                        <th className="px-4 py-3 text-[10px] font-black text-white uppercase tracking-widest">Division</th>
                         <th className="px-4 py-3 text-[10px] font-bold text-slate-500 uppercase tracking-widest text-right">
                           {isEditing ? 'Vitendo' : 'Masomo'}
                         </th>
@@ -555,8 +558,11 @@ export default function ViewResultDetails() {
                             onClick={() => !isEditing && !isRowEditing && setSelectedStudent(s)}
                           >
                             <td className="px-4 py-3 text-xs font-mono text-slate-400">{idx + 1}</td>
-                            <td className="px-4 py-3 font-semibold text-slate-800 text-xs">
-                              {isRowEditing && !isNecta ? (
+                            <td className="px-4 py-3 font-mono font-bold text-blue-950 text-xs whitespace-nowrap">
+                              {isNecta ? (s.exam_number || s.student_number || '—') : (s.student_number || '—')}
+                            </td>
+                            {!isNecta && <td className="px-4 py-3 font-semibold text-slate-800 text-xs">
+                              {isRowEditing ? (
                                 <input 
                                   type="text" 
                                   value={studentForm.student_name} 
@@ -564,9 +570,9 @@ export default function ViewResultDetails() {
                                   className="w-full text-xs bg-white border border-slate-200 rounded-md px-2 py-1 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-400 outline-none"
                                 />
                               ) : (
-                                isNecta ? s.exam_number : s.student_name
+                                s.student_name || '—'
                               )}
-                            </td>
+                            </td>}
                             <td className="px-4 py-3">
                               {isRowEditing ? (
                                 <select 
@@ -736,7 +742,7 @@ export default function ViewResultDetails() {
                 <div className="grid grid-cols-2 gap-2">
                   {parseSubjects(selectedStudent.subjects).map((s, i) => (
                     <div key={i} className="flex items-center justify-between p-3 bg-slate-50 border border-slate-100 rounded-xl">
-                      <span className="text-xs font-semibold text-slate-700 uppercase">{s.subject}</span>
+                      <span className="text-xs font-semibold text-slate-700 uppercase">{displaySubjectName(s.subject)}</span>
                       <span className={`inline-flex items-center justify-center w-8 h-8 rounded-lg text-xs font-bold border ${getGradeColor(s.grade)}`}>
                         {s.grade}
                       </span>
