@@ -229,14 +229,28 @@ export default function ResultsList() {
           <p class="meta print-help">Kwenye simu: chagua “Save as PDF / Hifadhi kama PDF” kwenye menyu ya kuchapisha.</p>
           <button class="print" onclick="window.focus();window.print()">CHAPISHA / HIFADHI KAMA PDF</button></body></html>`)
         printWindow.document.close()
-        // Android Chrome does not automatically open its PDF/print dialog for a
-        // document written into a new tab. Trigger it after the report has rendered.
-        window.setTimeout(() => {
-          if (printWindow && !printWindow.closed) {
-            printWindow.focus()
-            printWindow.print()
+        // Wait until the generated report is fully laid out before opening
+        // Android/Chrome's print-to-PDF flow. Printing too early can produce a 0-byte PDF.
+        const openPrintDialog = async () => {
+          if (!printWindow || printWindow.closed) return
+          try {
+            await printWindow.document.fonts.ready
+          } catch {
+            // Font readiness is best-effort; continue with the system fonts.
           }
-        }, 900)
+          await new Promise<void>(resolve => {
+            printWindow.requestAnimationFrame(() => {
+              printWindow.requestAnimationFrame(() => resolve())
+            })
+          })
+          window.setTimeout(() => {
+            if (!printWindow.closed) {
+              printWindow.focus()
+              printWindow.print()
+            }
+          }, 500)
+        }
+        void openPrintDialog()
       }
     } catch (error) {
       if (printWindow && !printWindow.closed) printWindow.close()
