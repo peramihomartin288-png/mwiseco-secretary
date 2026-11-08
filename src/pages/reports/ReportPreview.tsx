@@ -45,23 +45,24 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
 
   const isTwoColumns = exam === 'Terminal' || exam === 'Annual'
 
-  // Browser print-to-PDF uses document.title as the suggested PDF filename.
-  useEffect(() => {
-    const previousTitle = document.title
-    const safePart = (value: unknown, fallback: string) => String(value ?? fallback)
-      .normalize('NFKD')
-      .replace(/[\\u0300-\\u036f]/g, '')
-      .trim()
-      .replace(/[^a-zA-Z0-9 _-]/g, '_')
-      .replace(/\\s+/g, '_')
-      .replace(/_+/g, '_')
-      .replace(/^_|_$/g, '')
-    const studentName = safePart(student?.student_name, 'Mwanafunzi')
-    const studentNumber = safePart(student?.student_number, 'Bila_Namba')
-    const className = safePart(form, 'Kidato')
+  const makeSafeFilenamePart = (value: unknown, fallback: string) =>
+    String(value ?? '').trim() || fallback
+
+  const handlePrintReport = () => {
+    const clean = (value: unknown, fallback: string) =>
+      makeSafeFilenamePart(value, fallback)
+        .normalize('NFKD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-zA-Z0-9 _()/-]/g, '')
+        .trim()
+        .replace(/\s+/g, '_')
+    const studentName = clean(student?.student_name ?? student?.name ?? student?.candidate_name, 'Mwanafunzi')
+    const studentNumber = clean(student?.student_number ?? student?.exam_number, 'Bila_Namba')
+    const className = clean(form ?? student?.form, 'Kidato')
     document.title = `Repoti_${studentName}_${studentNumber}_${className}`
-    return () => { document.title = previousTitle }
-  }, [student?.student_name, student?.student_number, form])
+    window.setTimeout(() => window.print(), 100)
+  }
+
 
   useEffect(() => {
     const fetchInfo = async () => {
@@ -315,7 +316,7 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
         
         <div className="flex justify-between mb-4 print:hidden">
           <button onClick={onBack} className="px-4 py-2 border rounded-lg text-sm font-bold bg-white hover:bg-slate-50">← Rudi kwenye Orodha</button>
-          <button onClick={() => window.print()} className="px-4 py-2 bg-indigo-700 text-white rounded-lg text-sm font-bold hover:bg-indigo-800">Chapisha / Pakua PDF</button>
+          <button onClick={handlePrintReport} className="px-4 py-2 bg-indigo-700 text-white rounded-lg text-sm font-bold hover:bg-indigo-800">Chapisha / Pakua PDF</button>
         </div>
 
         <div className="text-center mb-2">
