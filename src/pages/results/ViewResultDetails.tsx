@@ -437,6 +437,7 @@ export default function ViewResultDetails() {
             )}
 
             {/* 2. DIVISION DISTRIBUTION */}
+            {!isNecta && <>
             <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
               <div className="p-5 border-b border-slate-100 bg-slate-50/50 flex items-center justify-between">
                 <div className="flex items-center gap-2">
@@ -492,6 +493,7 @@ export default function ViewResultDetails() {
                 })}
               </div>
             </div>
+            </>}
 
             {isNecta && (
               <section className="overflow-x-auto border-2 border-black bg-white text-black">
