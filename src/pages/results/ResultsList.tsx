@@ -49,6 +49,30 @@ export default function ResultsList() {
       const subjects: string[] = Array.from(new Set<string>(rows.flatMap((r: any): string[] =>
         r.subjects && typeof r.subjects === 'object' && !Array.isArray(r.subjects) ? Object.keys(r.subjects) : []
       ))).sort()
+      const gradePoint = (value: unknown) => {
+        const grade = String(value ?? '').split('|')[0].trim().toUpperCase()
+        return ({ A: 1, B: 2, C: 3, D: 4, F: 5 } as Record<string, number>)[grade] ?? null
+      }
+      const subjectPerformance = subjects.map(subject => {
+        const grades = rows.map((row: any) => gradePoint(row.subjects?.[subject]))
+          .filter((point: number | null): point is number => point !== null)
+        const average = grades.length ? grades.reduce((sum: number, point: number) => sum + point, 0) / grades.length : null
+        const pass = rows.filter((row: any) =>
+          ['A', 'B', 'C', 'D'].includes(String(row.subjects?.[subject] ?? '').split('|')[0].trim().toUpperCase())
+        ).length
+        const competency = average === null ? '—'
+          : average <= 1.5 ? 'Grade A (Excellent)'
+          : average <= 2.5 ? 'Grade B (Very Good)'
+          : average <= 3.5 ? 'Grade C (Good)'
+          : average <= 4.5 ? 'Grade D (Satisfactory)' : 'Grade F (Fail)'
+        return { name: subjectDisplayName(subject), registered: rows.filter((row: any) =>
+          row.subjects && Object.prototype.hasOwnProperty.call(row.subjects, subject)).length,
+          sat: grades.length, pass, gpa: average === null ? '—' : average.toFixed(4), competency }
+      })
+      const passedCandidates = total('I') + total('II') + total('III') + total('IV')
+      const absentCandidates = rows.filter((row: any) =>
+        !row.division || String(row.division).toUpperCase() === 'ABS'
+      ).length
       const summaryRows = [
         ['MUHTASARI WA GPA NA DIVISION', '', '', '', '', '', '', ''],
         [`GPA ya Jumla: ${gpa}`, '', '', '', '', '', '', ''],
@@ -93,39 +117,53 @@ export default function ResultsList() {
         const tableHtml = studentRows.map(row =>
           `<tr>${row.map(cell => `<td>${escapeHtml(cell)}</td>`).join('')}</tr>`
         ).join('')
+        const overallHtml = [
+          ['EXAMINATION CENTRE', group.school_number],
+          ['TOTAL REGISTERED CANDIDATES', rows.length],
+          ['TOTAL PASSED CANDIDATES', passedCandidates],
+          ['EXAMINATION CENTRE GPA', gpa]
+        ].map(row => \`<tr><th>\${escapeHtml(row[0])}</th><td>\${escapeHtml(row[1])}</td></tr>\`).join('')
+        const divisionHtml = [
+          ['REGIST', 'ABSENT', 'SAT', 'WITHHELD', 'NO-CA', 'CLEAN', 'DIV I', 'DIV II', 'DIV III', 'DIV IV', 'DIV 0'],
+          [rows.length, absentCandidates, rows.length - absentCandidates, '—', '—', rows.length - absentCandidates,
+            total('I'), total('II'), total('III'), total('IV'), total('0')]
+        ].map((row, index) => \`<tr>\${row.map(cell => \`<\${index === 0 ? 'th' : 'td'}>\${escapeHtml(cell)}</\${index === 0 ? 'th' : 'td'}>\`).join('')}</tr>\`).join('')
+        const subjectsHtml = subjectPerformance.map(subject =>
+          \`<tr><td>\${escapeHtml(subject.name)}</td><td>\${subject.registered}</td><td>\${subject.sat}</td><td>—</td><td>—</td><td>\${subject.sat}</td><td>\${subject.pass}</td><td>\${subject.gpa}</td><td>\${escapeHtml(subject.competency)}</td></tr>\`
+        ).join('')
         printWindow.document.open()
         printWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(fileBase)}</title>
           <style>
             @page{size:A4 landscape;margin:12mm 9mm 13mm}
             *{box-sizing:border-box}
-            body{font-family:Arial,Helvetica,sans-serif;color:#071a3d;font-size:9px;line-height:1.35;background:#fff}
-            .report-head{border-bottom:5px solid #f2b705;padding:0 0 10px;margin-bottom:14px;text-align:center}
-            .school-name{font-size:20px;letter-spacing:.7px;font-weight:900;color:#061b49;margin:0 0 5px}
-            .school-subtitle{font-size:9px;color:#64748b;letter-spacing:1.5px;text-transform:uppercase;margin:0 0 8px}
-            .exam-title{display:inline-block;background:#073b9a;color:#fff;border-radius:3px;padding:8px 20px;font-size:12px;font-weight:900;letter-spacing:.5px;margin:0}
+            body{font-family:Arial,Helvetica,sans-serif;color:#000;font-size:9px;line-height:1.35;background:#fff}
+            .report-head{border-bottom:3px solid #000;padding:0 0 10px;margin-bottom:14px;text-align:center}
+            .school-name{font-size:20px;letter-spacing:.7px;font-weight:900;color:#000;margin:0 0 5px}
+            .school-subtitle{font-size:9px;color:#222;letter-spacing:1.5px;text-transform:uppercase;margin:0 0 8px}
+            .exam-title{display:inline-block;background:#000;color:#fff;border-radius:3px;padding:8px 20px;font-size:12px;font-weight:900;letter-spacing:.5px;margin:0}
             .meta-strip{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin:10px 0 0}
-            .meta-chip{display:inline-block;background:#eef3f8;border:1px solid #d8e2ed;border-radius:4px;padding:5px 10px;color:#334155;font-size:9px}
-            .meta-chip strong{color:#123e70}
-            h3{font-size:10px;letter-spacing:.55px;text-transform:uppercase;margin:15px 0 7px;color:#123e70;border-left:4px solid #d6a943;padding:4px 0 4px 8px}
+            .meta-chip{display:inline-block;background:#fff;border:1px solid #000;border-radius:4px;padding:5px 10px;color:#000;font-size:9px}
+            .meta-chip strong{color:#000}
+            h3{font-size:10px;letter-spacing:.55px;text-transform:uppercase;margin:15px 0 7px;color:#000;border-left:3px solid #000;padding:4px 0 4px 8px}
             table{width:100%;border-collapse:collapse;table-layout:auto}
             .summary{margin:0 0 13px}
-            th{background:#073b9a;color:#fff;font-weight:900}
-            th,td{border:1px solid #d5dee8;padding:5px 4px;text-align:center;vertical-align:middle}
+            th{background:#000;color:#fff;font-weight:900}
+            th,td{border:1px solid #000;padding:5px 4px;text-align:center;vertical-align:middle}
             .summary th,.summary td{padding:6px 5px}
-            .summary tr:first-child th{background:#eaf0f6;color:#123e70;text-align:left;font-size:9px}
-            .summary tr:nth-child(2) td{background:#f8fafc;color:#123e70;font-weight:700;text-align:left}
-            .summary tr:nth-child(3) th{background:#0756bd;color:#fff}
-            .summary tr:last-child td{background:#eaf0f6;font-weight:800;color:#12345a}
+            .summary tr:first-child th{background:#e5e5e5;color:#000;text-align:left;font-size:9px}
+            .summary tr:nth-child(2) td{background:#fff;color:#000;font-weight:700;text-align:left}
+            .summary tr:nth-child(3) th{background:#000;color:#fff}
+            .summary tr:last-child td{background:#e5e5e5;font-weight:800;color:#000}
             .results{font-size:8px}
             .results thead{display:table-header-group}
             .results thead th{position:static;padding:7px 3px;font-size:7.5px;letter-spacing:.15px;line-height:1.2}
-            .results tbody tr:nth-child(even){background:#dceafe}
-            .results tbody tr:nth-child(odd){background:#f4f8ff}
+            .results tbody tr:nth-child(even){background:#eee}
+            .results tbody tr:nth-child(odd){background:#fff}
             .results td{padding:5px 3px;overflow-wrap:anywhere}
-            .results td:first-child,.results td:nth-child(2){font-weight:800;color:#071f52}
+            .results td:first-child,.results td:nth-child(2){font-weight:800;color:#000}
             .results td:nth-child(2){text-align:left}
             .results tbody tr{page-break-inside:avoid;break-inside:avoid}
-            .meta{text-align:center;margin:8px 0 12px;color:#64748b;font-size:8px}
+            .meta{text-align:center;margin:8px 0 12px;color:#222;font-size:8px}
             .print{margin:14px auto;display:block;padding:11px 22px;background:#123e70;color:#fff;border:0;border-radius:6px;font-weight:700;font-size:12px}
             @media screen{body{padding:22px;background:#eef2f7}.report-head,.summary,.results{background:#fff}.report-head{padding:18px 14px 12px;border-radius:8px 8px 0 0}.summary,.results{box-shadow:0 1px 4px #0f172a12}}
             @media print{.print,.print-help{display:none!important}body{background:#fff}.results thead{display:table-header-group}}
@@ -141,6 +179,9 @@ export default function ResultsList() {
             </div>
           </header>
           <h3>Muhtasari wa GPA na Division</h3><table class="summary"><tbody>${summaryHtml}</tbody></table>
+          <h3>Examination Centre Overall Performance</h3><table class="summary"><tbody>${overallHtml}</tbody></table>
+          <h3>Examination Centre Division Performance</h3><table class="summary"><tbody>${divisionHtml}</tbody></table>
+          <h3>Examination Centre Subjects Performance</h3><table class="summary"><thead><tr>${['SUBJECT NAME','REG','SAT','NO-CA','W/HD','CLEAN','PASS','GPA','COMPETENCY LEVEL'].map(h => `<th>${escapeHtml(h)}</th>`).join('')}</tr></thead><tbody>${subjectsHtml}</tbody></table>
           <h3>Orodha ya matokeo ya wanafunzi</h3><table class="results"><thead><tr>${headers.map(h => `<th>${escapeHtml(h)}</th>`).join('')}</tr></thead><tbody>${tableHtml}</tbody></table>
           <p class="meta print-help">Kwenye simu: chagua “Save as PDF / Hifadhi kama PDF” kwenye menyu ya kuchapisha.</p>
           <button class="print" onclick="window.focus();window.print()">CHAPISHA / HIFADHI KAMA PDF</button></body></html>`)
