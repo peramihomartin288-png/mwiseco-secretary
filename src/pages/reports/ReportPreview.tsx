@@ -37,7 +37,7 @@ const getDivision = (points: number) => {
   return '0'
 }
 
-export default function ReportPreview({ student, exam, form, year, onBack, bulkMode = false, onReady }: any) {
+export default function ReportPreview({ student, exam, form, year, onBack }: any) {
   const [info, setInfo] = useState<any>(null)
   const [loading, setLoading] = useState(true)
   const [rank, setRank] = useState<{ position: number; total: number } | null>(null)
@@ -224,11 +224,7 @@ export default function ReportPreview({ student, exam, form, year, onBack, bulkM
 
   const returnItems = info?.return_items ? info.return_items.split('\n') : []
 
-  useEffect(() => {
-    if (!loading && rank && bulkMode) onReady?.()
-  }, [loading, rank, bulkMode])
-
-  if (loading) return <div className={bulkMode ? 'hidden' : 'p-8 text-center print:hidden'}>Inatafuta taarifa za ripoti...</div>
+  if (loading) return <div className="p-8 text-center print:hidden">Inatafuta taarifa za ripoti...</div>
 
   return (
     <div className="report-print-root bg-slate-100 min-h-screen text-black p-2 sm:p-4 print:p-0 print:m-0 print:bg-white font-serif flex justify-center">
