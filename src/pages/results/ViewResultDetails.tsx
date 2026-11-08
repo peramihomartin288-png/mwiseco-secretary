@@ -649,7 +649,7 @@ export default function ViewResultDetails() {
                                 </select>
                               ) : (
                                 <span className={`inline-flex items-center justify-center w-6 h-6 rounded-full text-[10px] font-bold ${
-                                  s.sex === 'M' ? 'bg-blue-100 text-blue-700' : 'bg-pink-100 text-pink-700'
+                                  isNecta ? 'bg-white text-black border border-black' : (s.sex === 'M' ? 'bg-blue-100 text-blue-700' : 'bg-pink-100 text-pink-700')
                                 }`}>
                                   {s.sex}
                                 </span>
@@ -681,7 +681,7 @@ export default function ViewResultDetails() {
                                   <option value="0">0</option>
                                 </select>
                               ) : (
-                                <span className={`inline-flex items-center px-2.5 py-1 rounded-lg text-[10px] font-bold border ${getDivConfig(s.division).light}`}>
+                                <span className={`inline-flex items-center px-2.5 py-1 rounded-lg text-[10px] font-bold border ${isNecta ? 'border-black bg-white text-black' : getDivConfig(s.division).light}`}>
                                   Div {s.division}
                                 </span>
                               )}
