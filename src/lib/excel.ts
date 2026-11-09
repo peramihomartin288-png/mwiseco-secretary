@@ -22,9 +22,54 @@ export function downloadExcelTemplate(headers: string[], sample: string[], filen
 
 export async function readExcelRows(file: File): Promise<any[][]> {
   const buffer = await file.arrayBuffer()
-  const wb = XLSX.read(buffer, { type: 'array' })
-  const sheet = wb.Sheets[wb.SheetNames[0]]
-  return XLSX.utils.sheet_to_json<any[]>(sheet, { header: 1, defval: '', raw: false })
+  const wb = XLSX.read(buffer, { type: 'array', cellDates: false })
+
+  // Excel files may contain a cover/summary sheet before the actual marks sheet.
+  // Test every worksheet and select the one that the results parser can read,
+  // preferring the sheet with the largest number of detected students.
+  const candidates: { rows: any[][]; students: number; subjects: number; index: number }[] = []
+
+  wb.SheetNames.forEach((sheetName, index) => {
+    const sheet = wb.Sheets[sheetName]
+    if (!sheet) return
+
+    const rows = XLSX.utils.sheet_to_json<any[]>(sheet, {
+      header: 1,
+      defval: '',
+      raw: false,
+      blankrows: false,
+    })
+    if (!rows.length) return
+
+    try {
+      const parsed = parseResultsWorkbook(rows)
+      if (parsed.length) {
+        const subjects = Math.max(0, ...parsed.map(student => Object.keys(student.subjects || {}).length))
+        candidates.push({ rows, students: parsed.length, subjects, index })
+      }
+    } catch {
+      // This worksheet is not a valid results sheet; inspect the next one.
+    }
+  })
+
+  if (candidates.length) {
+    candidates.sort((a, b) =>
+      b.students - a.students ||
+      b.subjects - a.subjects ||
+      a.index - b.index
+    )
+    return candidates[0].rows
+  }
+
+  // Preserve the original parser error for workbooks with no recognizable sheet.
+  const firstSheet = wb.SheetNames[0]
+  if (!firstSheet || !wb.Sheets[firstSheet]) return []
+  return XLSX.utils.sheet_to_json<any[]>(wb.Sheets[firstSheet], {
+    header: 1,
+    defval: '',
+    raw: false,
+    blankrows: false,
+  })
 }
 
 export function gradeFromMarks(marks: number): string {
