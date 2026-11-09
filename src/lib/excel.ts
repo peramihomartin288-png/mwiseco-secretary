@@ -62,6 +62,7 @@ const SUBJECT_ALIASES: Record<string, string> = {
   'lit in english': 'LITERATURE IN ENGLISH',
   'lit eng': 'LITERATURE IN ENGLISH',
   'lit': 'LITERATURE IN ENGLISH',
+  'lt': 'LITERATURE IN ENGLISH',
   'edk': 'EDK',
   'physics': 'PHYSICS',
   'chemistry': 'CHEMISTRY',
