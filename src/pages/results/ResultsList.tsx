@@ -117,7 +117,7 @@ export default function ResultsList() {
             'civics': 'CIV', 'history': 'HIST', 'historia': 'HIST',
             'geography': 'GEO', 'elimu ya dini ya kiislamu': 'ED/KIISLAMU',
             'kiswahili': 'KISW', 'english language': 'ENGL',
-            'literature in english': 'LIT', 'literature': 'LIT', 'lit eng': 'LIT', 'lit': 'LIT', 'physics': 'PHY',
+            'literature in english': 'LIT', 'literature': 'LIT', 'lit eng': 'LIT', 'lit': 'LIT', 'lt': 'LIT', 'physics': 'PHY',
             'chemistry': 'CHEM', 'biology': 'BIO',
             'basic mathematics': 'B/MATH', 'historia ya tanzania': 'H/TZ', 'historia ya tanzania na maadili': 'H/TZ'
           }
