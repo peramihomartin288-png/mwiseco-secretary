@@ -5,6 +5,7 @@ const normalizeReportSubjectName = (subject: string): string => {
   const key = String(subject || '').trim().toUpperCase().replace(/\\s+/g, ' ')
   if (['HISTORY (YA KAWAIDA)', 'HISTORIA YA KAWAIDA', 'HISTORIA', 'HISTORY'].includes(key)) return 'HISTORY'
   if (['HISTORY OF TANZANIA', 'HISTORIA YA TANZANIA', 'HISTORIA YA TANZANIA NA MAADILI', 'H. TANZANIA', 'H TANZANIA'].includes(key)) return 'HISTORIA YA TANZANIA NA MAADILI'
+  if (['LIT', 'LIT ENG', 'LIT IN ENGLISH', 'LITERATURE', 'LITERATURE IN ENGLISH'].includes(key)) return 'LITERATURE IN ENGLISH'
   return key
 }
 
