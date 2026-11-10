@@ -24,7 +24,7 @@ async function history(hash:string){const q=new URLSearchParams({select:"id,role
 async function events(){const q=new URLSearchParams({select:"id,table_name,operation,created_at",order:"id.desc",limit:"8"});const r=await db("peramiho_data_events?"+q);return r.ok?await r.json():[]}
 async function counts(){const names=["profiles","announcements","events","library","subjects","forms","messages","results_school","results_necta","exam_centres","result_requests","teacher_result_progress"];return await Promise.all(names.map(async table=>{const r=await fetch(base()+"/rest/v1/"+table+"?select=*&limit=0",{method:"HEAD",headers:{...headers(),Prefer:"count=exact"}});const s=r.headers.get("content-range")??"";return{table,accessible:r.ok,count:s.includes("/")?s.split("/")[1]:null}}))}
 async function findStudent(prompt:string, prior:any[]=[]){
- const combined=[prompt,...prior.filter((m:any)=>m.role==="user").map((m:any)=>String(m.content??""))].join("\n")
+ const combined=prompt
  const named=combined.match(/(?:mwanafunzi\s+(?:anayeitwa|aitwaye|jina lake ni)|student\s+(?:named|called))\s+([a-z][a-z .'-]{1,55})/i)
  let name=named?.[1]?.trim()??""
  if(!name){
@@ -233,7 +233,7 @@ Deno.serve(async(req:Request)=>{
   }
   if(/(mwanafunzi|student|umeona huyu|yupo\\??$|tafuta.*hidaya|hidaya)/i.test(prompt)){
    const prior=await history(memoryHash)
-   const found=await findStudent(prompt,prior.slice(0,-1))
+   const found=await findStudent(prompt)
    if(!found && /(mwanafunzi|student)/i.test(prompt)){
     const reply="Tafadhali taja jina la mwanafunzi na kidato chake. Nitatumia jedwali results_school kuthibitisha rekodi halisi; sitabuni taarifa kutoka profiles au kukisia kama mwanafunzi yupo."
     await save(memoryHash,"assistant",reply);return json({reply,fast:true,student_lookup:{needs_name:true}})
@@ -257,8 +257,8 @@ Deno.serve(async(req:Request)=>{
   const priorMessages=await history(memoryHash)
   const priorUserText=priorMessages.filter((m:any)=>m.role==="user").map((m:any)=>String(m.content??"")).join("\n")
   const conversation=priorUserText+"\n"+prompt
-  const pdfIntent=/(pdf|hifadhi kama pdf|pakua.*(matokeo|results)|download.*(results|matokeo))/i.test(conversation)
-  const currentYear=prompt.match(/\b20\d{2}\b/)?.[0]??conversation.match(/\b20\d{2}\b/)?.[0]
+  const pdfIntent=/(pdf|hifadhi kama pdf|pakua.*(matokeo|results)|download.*(results|matokeo))/i.test(prompt)
+  const currentYear=prompt.match(/\b20\d{2}\b/)?.[0]
   if(pdfIntent && (currentYear || /(matokeo|results)/i.test(prompt))){
    const lower=conversation.toLowerCase()
    const fm=lower.match(/(?:kidato\s*cha\s*(kwanza|pili|tatu|nne|1|2|3|4)|form\s*(one|two|three|four|1|2|3|4))/)
