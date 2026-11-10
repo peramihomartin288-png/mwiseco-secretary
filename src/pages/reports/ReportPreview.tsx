@@ -128,7 +128,7 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
           subjectMarks[subject].push({ student_key: studentKey, mark })
         })
 
-        // Division is assigned only when seven valid subject results are available.
+        // Missing Best Seven slots are counted as F; no submitted subjects remain ABS.
         const best7 = subjectScores
           .sort((a, b) => a.points - b.points || b.mark - a.mark)
           .slice(0, 7)
