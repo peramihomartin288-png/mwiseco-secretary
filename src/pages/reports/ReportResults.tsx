@@ -125,7 +125,14 @@ export default function ReportResults() {
           
           const best7 = pointsArr.slice(0, 7)
           if (best7.length === 0) {
-            return { ...student, points: '0', division: 'ABS', gpa: 0 }
+            combinedStudents.push({
+              ...first,
+              subjects: finalSubjects,
+              points: '0',
+              division: 'ABS',
+              gpa: 0,
+            })
+            return
           }
           while (best7.length < 7) best7.push(5)
           const points = best7.reduce((a,b)=>a+b,0)
