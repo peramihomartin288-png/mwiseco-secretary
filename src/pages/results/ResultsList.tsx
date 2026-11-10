@@ -34,7 +34,19 @@ export default function ResultsList() {
         .like('student_number', `${group.school_number}/%`)
         .order('student_name', { ascending: true })
       if (error) throw error
-      const rows = sortGirlsFirst(data || [])
+      const rows = sortGirlsFirst(data || []).map((row: any) => {
+        const rawPoints = row.points
+        const points = rawPoints == null || rawPoints === '' ? null : Number(rawPoints)
+        // Keep ABS/INC or incomplete records as stored; classify valid seven-subject totals consistently.
+        const division = points === null || !Number.isFinite(points) || points < 7
+          ? (row.division || 'ABS')
+          : points <= 17 ? 'I'
+          : points <= 21 ? 'II'
+          : points <= 25 ? 'III'
+          : points <= 33 ? 'IV'
+          : '0'
+        return { ...row, division }
+      })
       if (!rows.length) throw new Error('Hakuna matokeo ya kundi hili yaliyopatikana.')
 
       const divisions = ['I', 'II', 'III', 'IV', '0']
