@@ -190,14 +190,27 @@ function nav(p:string){const s=p.toLowerCase();if(!/(nenda|nataka kwenda|fungua|
 function liveNeeded(p:string){return /(supabase|database|rekodi|idadi|wangapi|ngapi|matokeo|results|wanafunzi|walimu|github|repository|repo|code|commit|build|workflow|deployment|edge function|table|jedwali|taarifa mpya|imeongezwa|new data)/i.test(p)}
 const writable:Record<string,string[]>={announcements:["title","content","attachment_url"],events:["title","description","event_date","image_url"],library:["title","form","subject","file_type","file_url"],subjects:["name"],forms:["name"],exam_centres:["school_number","year","region","total_passed","centre_gpa","div_1","div_2","div_3","div_4","div_0","exam_type","form"],results_school:["student_number","student_name","exam_type","form","year","sex","points","division","subjects","total_average"]}
 function valid(a:any){if(!a||!["insert","update","delete"].includes(a.operation)||!writable[a.table]||typeof a.summary!=="string"||!a.summary.trim())return false;if(a.values&&Object.keys(a.values).some(k=>!writable[a.table].includes(k)))return false;const required:Record<string,string[]>={announcements:["title","content"],events:["title","event_date"],library:["title","form","subject","file_type","file_url"],subjects:["name"],forms:["name"],exam_centres:["school_number","year","exam_type"],results_school:["exam_type","form","year","sex"]};if(a.operation==="insert"&&required[a.table].some(k=>a.values?.[k]===undefined||a.values?.[k]===null||a.values?.[k]===""))return false;if(a.operation!=="delete"&&(!a.values||typeof a.values!=="object"||Array.isArray(a.values)||Object.keys(a.values).length===0))return false;if(a.operation!=="insert"&&(!a.filters||!Object.keys(a.filters).length||!["id","student_number","school_number","title"].some(k=>Object.prototype.hasOwnProperty.call(a.filters,k))))return false;if(a.filters&&Object.keys(a.filters).some(k=>!["id","student_number","school_number","title","year","form","exam_type"].includes(k)))return false;if(a.table==="results_school"&&a.operation==="delete")return false;if(a.table==="results_school"&&a.operation==="update"&&["student_number","year","form","exam_type"].some(k=>!Object.prototype.hasOwnProperty.call(a.filters??{},k)))return false;return true}
-async function createApproval(hash:string,a:any){const r=await db("peramiho_action_approvals",{method:"POST",headers:{Prefer:"return=representation"},body:JSON.stringify({session_hash:hash,operation:a.operation,table_name:a.table,filters:a.filters,values_json:a.values??{},summary:a.summary})});if(!r.ok)throw new Error("Ombi la uthibitisho halikuweza kuhifadhiwa");return(await r.json())[0]}
+async function createApproval(hash:string,a:any){const r=await db("peramiho_action_approvals",{method:"POST",headers:{Prefer:"return=representation"},body:JSON.stringify({session_hash:hash,operation:a.operation,table_name:a.table,filters:a.operation==="insert"?{}:(a.filters??{}),values_json:a.values??{},summary:a.summary})});if(!r.ok)throw new Error("Ombi la uthibitisho halikuweza kuhifadhiwa");return(await r.json())[0]}
 async function approve(hash:string,id:string){
  const q=new URLSearchParams({select:"*",id:"eq."+id,session_hash:"eq."+hash,status:"eq.pending",expires_at:"gt."+new Date().toISOString(),limit:"1"})
  const r=await db("peramiho_action_approvals?"+q);if(!r.ok)throw new Error("Imeshindikana kusoma ombi");const rows=await r.json();if(!rows.length)return"Ombi halipo, limeisha muda au limeshatumika."
- const a=rows[0];const filtersCheck=new URLSearchParams({select:"id",limit:"2"});Object.entries(a.filters??{}).forEach(([k,v])=>filtersCheck.set(k,"eq."+String(v)));const targetRows=await db(a.table_name+"?"+filtersCheck);if(!targetRows.ok)throw new Error("Imeshindikana kuthibitisha rekodi lengwa.");const matches=await targetRows.json();if(matches.length!==1)return"Ombi limesitishwa kwa usalama: vigezo vimepata rekodi "+matches.length+". Hakuna data iliyobadilishwa.";const claim=await db("peramiho_action_approvals?id=eq."+id+"&session_hash=eq."+hash+"&status=eq.pending",{method:"PATCH",headers:{Prefer:"return=representation"},body:JSON.stringify({status:"approved",completed_at:new Date().toISOString()})});if(!claim.ok||(await claim.json()).length!==1)return"Ombi tayari limeshughulikiwa. Hakuna kitendo kingine kilichofanyika."
+ const a=rows[0]
+ if(!["insert","update","delete"].includes(a.operation)||!writable[a.table_name])return"Ombi limekataliwa kwa sababu aina ya kitendo au jedwali si halali."
+ if(a.operation!=="insert"){
+  const filtersCheck=new URLSearchParams({select:"id",limit:"2"});Object.entries(a.filters??{}).forEach(([k,v])=>filtersCheck.set(k,"eq."+String(v)))
+  const targetRows=await db(a.table_name+"?"+filtersCheck);if(!targetRows.ok)throw new Error("Imeshindikana kuthibitisha rekodi lengwa.")
+  const matches=await targetRows.json();if(matches.length!==1)return"Ombi limesitishwa kwa usalama: vigezo vimepata rekodi "+matches.length+". Hakuna data iliyobadilishwa."
+ }
+ const claim=await db("peramiho_action_approvals?id=eq."+id+"&session_hash=eq."+hash+"&status=eq.pending&expires_at=gt."+new Date().toISOString(),{method:"PATCH",headers:{Prefer:"return=representation"},body:JSON.stringify({status:"approved"})})
+ if(!claim.ok||(await claim.json()).length!==1)return"Ombi tayari limeshughulikiwa. Hakuna kitendo kingine kilichofanyika."
  const f=new URLSearchParams();Object.entries(a.filters??{}).forEach(([k,v])=>f.set(k,"eq."+String(v)))
- const result=a.operation==="delete"?await db(a.table_name+"?"+f,{method:"DELETE",headers:{Prefer:"return=minimal"}}):await db(a.table_name+"?"+f,{method:"PATCH",headers:{Prefer:"return=representation"},body:JSON.stringify(a.values_json)})
- if(!result.ok){await db("peramiho_action_approvals?id=eq."+id,{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({status:"failed"})});throw new Error("Database imekataa mabadiliko; ombi limewekwa failed.")}
+ const result=a.operation==="insert"
+  ?await db(a.table_name,{method:"POST",headers:{Prefer:"return=representation"},body:JSON.stringify(a.values_json)})
+  :a.operation==="delete"
+   ?await db(a.table_name+"?"+f,{method:"DELETE",headers:{Prefer:"return=minimal"}})
+   :await db(a.table_name+"?"+f,{method:"PATCH",headers:{Prefer:"return=representation"},body:JSON.stringify(a.values_json)})
+ if(!result.ok){await db("peramiho_action_approvals?id=eq."+id+"&session_hash=eq."+hash,{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({status:"failed"})});throw new Error("Database imekataa mabadiliko; ombi limewekwa failed.")}
+ await db("peramiho_action_approvals?id=eq."+id+"&session_hash=eq."+hash+"&status=eq.approved",{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({completed_at:new Date().toISOString()})})
  return"Uthibitisho umekamilika: "+a.summary
 }
 Deno.serve(async(req:Request)=>{
@@ -294,7 +307,7 @@ Deno.serve(async(req:Request)=>{
    const raw=await model([{role:"system",content:instruction},{role:"user",content:prompt}],350,prompt);let a:any;try{a=JSON.parse(raw.replace(/^```(?:json)?\s*/i,"").replace(/\s*```$/,"").trim())}catch{a=null}
    if(a?.operation==="clarify")return json({reply:a.question??"Tafadhali fafanua rekodi na taarifa husika."})
    if(!valid(a))return json({reply:"Tafadhali taja jedwali, rekodi lengwa na taarifa kamili. Sijabadilisha chochote."})
-   if(a.operation==="insert"){const r=await db(a.table,{method:"POST",headers:{Prefer:"return=representation"},body:JSON.stringify(a.values)});if(!r.ok)throw new Error("Database imekataa kuongeza rekodi.");const reply="Taarifa mpya imeongezwa kwenye "+a.table+".";await save(memoryHash,"assistant",reply);return json({reply})}
+   
    const pending=await createApproval(sessionHash,a),reply="Ombi limeandaliwa; bado sijabadilisha wala kufuta data. "+a.summary+". Ili kuruhusu, andika THIBITISHA "+pending.id+" ndani ya dakika 10."
    await save(memoryHash,"assistant",reply);return json({reply,approval:{id:pending.id,expires_at:pending.expires_at}})
   }
