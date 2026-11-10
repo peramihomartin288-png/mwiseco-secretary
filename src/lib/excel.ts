@@ -136,7 +136,7 @@ function normalizeSubject(header: string): string | null {
 
 function calculateDivision(pointsArr: number[]): string {
   if (pointsArr.length === 0) return 'ABS'
-  if (pointsArr.length < 7) return '0'
+  if (pointsArr.length < 7) return 'INC'
   const total = pointsArr.slice(0, 7).reduce((a, b) => a + b, 0)
   if (total <= 17) return 'I'
   if (total <= 21) return 'II'
