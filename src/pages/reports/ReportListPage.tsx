@@ -50,11 +50,10 @@ function getBestSeven(subjects: Record<string, any>) {
     return { name, mark, points: GRADE_POINTS[grade] ?? GRADE_POINTS[getGrade(mark)] }
   }).sort((a, b) => a.points - b.points || b.mark - a.mark)
   const best = entries.slice(0, 7)
-  while (best.length < 7) best.push({ name: 'SOMO LILILOKOSEKANA', mark: 0, points: 5 })
-  return {
-    points: best.reduce((sum, item) => sum + item.points, 0),
-    totalMarks: best.reduce((sum, item) => sum + item.mark, 0),
-  }
+  const points = best.reduce((sum, item) => sum + item.points, 0)
+  const totalMarks = best.reduce((sum, item) => sum + item.mark, 0)
+  const division = best.length < 7 ? 'INC' : getDivision(points)
+  return { points, totalMarks, division }
 }
 
 function getGpa(student: Student): number {
@@ -144,7 +143,7 @@ export default function ReportListPage() {
           }
 
           const best7 = getBestSeven(finalSubjects)
-          const division = getDivision(best7.points)
+          const division = best7.division
           combinedStudents.push({
             ...first,
             subjects: finalSubjects,
