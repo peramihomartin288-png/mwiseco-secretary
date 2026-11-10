@@ -126,7 +126,7 @@ export default function ReportResults() {
           const best7 = pointsArr.slice(0, 7)
           while (best7.length < 7) best7.push(5)
           const points = best7.reduce((a,b)=>a+b,0)
-          const division = points <= 17 ? 'I' : points <= 21 ? 'II' : points <= 25 ? 'III' : points <= 34 ? 'IV' : '0'
+          const division = points <= 17 ? 'I' : points <= 21 ? 'II' : points <= 25 ? 'III' : points <= 33 ? 'IV' : '0'
 
           combinedStudents.push({
             ...first,
