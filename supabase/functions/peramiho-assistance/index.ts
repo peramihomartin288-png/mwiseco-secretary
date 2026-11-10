@@ -260,7 +260,7 @@ Deno.serve(async(req:Request)=>{
   const pdfIntent=/(pdf|hifadhi kama pdf|pakua.*(matokeo|results)|download.*(results|matokeo))/i.test(prompt)
   const currentYear=prompt.match(/\b20\d{2}\b/)?.[0]
   if(pdfIntent && (currentYear || /(matokeo|results)/i.test(prompt))){
-   const lower=conversation.toLowerCase()
+   const lower=prompt.toLowerCase()
    const fm=lower.match(/(?:kidato\s*cha\s*(kwanza|pili|tatu|nne|1|2|3|4)|form\s*(one|two|three|four|1|2|3|4))/)
    const fmap:Record<string,string>={kwanza:"Form 1",one:"Form 1","1":"Form 1",pili:"Form 2",two:"Form 2","2":"Form 2",tatu:"Form 3",three:"Form 3","3":"Form 3",nne:"Form 4",four:"Form 4","4":"Form 4"}
    const selectedForm=fm?fmap[fm[1]??fm[2]]:null
