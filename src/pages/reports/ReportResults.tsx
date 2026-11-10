@@ -124,15 +124,19 @@ export default function ReportResults() {
           }).sort((a,b) => a-b)
           
           const best7 = pointsArr.slice(0, 7)
+          if (best7.length === 0) {
+            return { ...student, points: '0', division: 'ABS', gpa: 0 }
+          }
+          while (best7.length < 7) best7.push(5)
           const points = best7.reduce((a,b)=>a+b,0)
-          const division = best7.length < 7 ? 'INC' : points <= 17 ? 'I' : points <= 21 ? 'II' : points <= 25 ? 'III' : points <= 33 ? 'IV' : '0'
+          const division = points <= 17 ? 'I' : points <= 21 ? 'II' : points <= 25 ? 'III' : points <= 33 ? 'IV' : '0'
 
           combinedStudents.push({
             ...first,
             subjects: finalSubjects,
             points: String(points),
             division,
-            gpa: best7.length < 7 ? 0 : points / 7
+            gpa: points / 7
           })
         }
       })
