@@ -40,7 +40,7 @@ function getGrade(mark: number): string {
 }
 
 function getDivision(points: number): string {
-  return points <= 17 ? 'I' : points <= 21 ? 'II' : points <= 25 ? 'III' : points <= 34 ? 'IV' : '0'
+  return points <= 17 ? 'I' : points <= 21 ? 'II' : points <= 25 ? 'III' : points <= 33 ? 'IV' : '0'
 }
 
 function getBestSeven(subjects: Record<string, any>) {
