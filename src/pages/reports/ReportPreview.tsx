@@ -213,14 +213,15 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
     .slice()
     .sort((a, b) => a.points - b.points || b.wastani - a.wastani)
     .slice(0, 7)
+  const validBest7Count = best7Rows.length
+  const totalPoints = best7Rows.reduce((sum, row) => sum + row.points, 0)
+  const totalMarks = best7Rows.reduce((sum, row) => sum + row.wastani, 0)
+  const division = validBest7Count < 7 ? 'INC' : getDivision(totalPoints)
+  const overallAverage = validBest7Count ? totalMarks / validBest7Count : 0
+  const gpa = validBest7Count < 7 ? 0 : totalPoints / 7
   while (best7Rows.length < 7) {
     best7Rows.push({ name: 'SOMO LILILOKOSEKANA', mark1: 0, mark2: 0, wastani: 0, grade: 'F', points: GRADE_POINTS.F, hasMark1: false, hasMark2: false })
   }
-  const totalPoints = best7Rows.reduce((sum, row) => sum + row.points, 0)
-  const division = getDivision(totalPoints)
-  const totalMarks = best7Rows.reduce((sum, row) => sum + row.wastani, 0)
-  const overallAverage = totalMarks / 7
-  const gpa = totalPoints / 7
 
   const returnItems = info?.return_items ? info.return_items.split('\n') : []
 
