@@ -295,7 +295,7 @@ Deno.serve(async(req:Request)=>{
    await save(memoryHash,"assistant",reply)
    return json({reply,fast:true,result_summary:summary})
   }
-  if(/^(habari|hello|hi|mambo|shikamoo|salama|asante|thanks)[!.?\s]*$/i.test(prompt)){const reply=/asante|thanks/i.test(prompt)?"Karibu! Nipo tayari kukusaidia.":"Habari! Karibu kwa Peramiho Assistance. Nikusaidie nini leo?";await save(memoryHash,"assistant",reply);return json({reply,fast:true})}
+  if(/^(habari|hello|hi|mambo|shikamoo|salama|wewe|asante|thanks)[!.?\s]*$/i.test(prompt)){const reply=/asante|thanks/i.test(prompt)?"Karibu! Nipo tayari kukusaidia.":/wewe/i.test(prompt)?"Mimi ni Peramiho Assistance, msaidizi wa MWISECO Secretary. Nikusaidie nini leo?":"Habari! Karibu kwa Peramiho Assistance. Nikusaidie nini leo?";await save(memoryHash,"assistant",reply);return json({reply,fast:true})}
   if(/^(fundisha|teach:|fundisha kuhusu)\s*/i.test(prompt)){
    const lesson=prompt.replace(/^(fundisha|teach:|fundisha kuhusu)\s*/i,"").trim(),parts=lesson.split(/\s*[|:]\s*/),title=(parts.length>1?parts.shift():lesson.slice(0,90)).trim(),content=(parts.length>1?parts.join(" — "):lesson)
    if(content.length<12)return json({reply:"Tafadhali eleza somo kwa undani zaidi. Mfano: Fundisha: Kichwa | Maelezo."})
