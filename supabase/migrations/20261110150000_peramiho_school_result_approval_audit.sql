@@ -96,8 +96,14 @@ begin
       where case
         when jsonb_typeof(s.value) = 'number'
           then (s.value #>> '{}')::numeric < 0 or (s.value #>> '{}')::numeric > 100
-        when jsonb_typeof(s.value) = 'string'
-          then (s.value #>> '{}') !~ '^[A-Z][+-]?\\s*\\|\\s*(100|[0-9]{1,2})(\\.[0-9]+)?
+        when jsonb_typeof(s.value) = 'string' then
+          case
+            when (s.value #>> '{}') ~ '^[A-Z][+-]?[[:space:]]*[|][[:space:]]*(100|[0-9]{1,2})([.][0-9]+)?$'
+              then substring(s.value #>> '{}' from '[|][[:space:]]*([0-9]+([.][0-9]+)?)$')::numeric > 100
+            else true
+          end
+        else true
+      end
     ) then
       raise exception 'Kila alama ya somo lazima iwe namba kati ya 0 na 100' using errcode = '22023';
     end if;
