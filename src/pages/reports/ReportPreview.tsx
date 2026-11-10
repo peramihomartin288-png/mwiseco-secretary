@@ -128,17 +128,16 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
           subjectMarks[subject].push({ student_key: studentKey, mark })
         })
 
-        // Seven best subjects; missing subjects count as F (5 points and 0 marks).
+        // Division is assigned only when seven valid subject results are available.
         const best7 = subjectScores
           .sort((a, b) => a.points - b.points || b.mark - a.mark)
           .slice(0, 7)
-        while (best7.length < 7) best7.push({ mark: 0, points: GRADE_POINTS.F })
         const best7Points = best7.reduce((sum, item) => sum + item.points, 0)
         const best7TotalMarks = best7.reduce((sum, item) => sum + item.mark, 0)
         totals.push({
           student_key: studentKey,
           student_name: String(records[0]?.student_name || records[0]?.student_number || ''),
-          division: getDivision(best7Points),
+          division: best7.length < 7 ? 'INC' : getDivision(best7Points),
           points: best7Points,
           best7TotalMarks,
           hasResults: subjectScores.length > 0,
