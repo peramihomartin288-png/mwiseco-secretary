@@ -35,6 +35,7 @@ declare
   v_edit jsonb;
   v_row public.results_school%rowtype;
   v_count integer := 0;
+  v_matches integer := 0;
   v_edits jsonb;
   v_reason text;
 begin
@@ -69,9 +70,10 @@ begin
   end if;
 
   v_edits := v_approval.values_json -> 'edits';
-  if jsonb_typeof(v_edits) <> 'array'
-     or jsonb_array_length(v_edits) < 1
-     or jsonb_array_length(v_edits) > 500 then
+  if jsonb_typeof(v_edits) is distinct from 'array' then
+    raise exception 'Orodha ya marekebisho lazima iwe JSON array' using errcode = '22023';
+  end if;
+  if jsonb_array_length(v_edits) < 1 or jsonb_array_length(v_edits) > 500 then
     raise exception 'Orodha ya marekebisho lazima iwe na wanafunzi 1 hadi 500' using errcode = '22023';
   end if;
   v_reason := nullif(btrim(v_approval.summary), '');
@@ -86,7 +88,7 @@ begin
        or nullif(btrim(v_edit->>'form'), '') is null
        or nullif(btrim(v_edit->>'year'), '') is null
        or nullif(btrim(v_edit->>'exam_type'), '') is null
-       or jsonb_typeof(v_edit->'subjects') <> 'object' then
+       or jsonb_typeof(v_edit->'subjects') is distinct from 'object' then
       raise exception 'Kila marekebisho lazima liwe na namba ya mwanafunzi, kidato, mwaka, mtihani na subjects' using errcode = '22023';
     end if;
     if exists (
@@ -98,17 +100,23 @@ begin
       raise exception 'Kila alama ya somo lazima iwe namba kati ya 0 na 100' using errcode = '22023';
     end if;
 
-    select * into v_row
+    select count(*) into v_matches
+    from public.results_school r
+    where r.student_number = btrim(v_edit->>'student_number')
+      and r.form = btrim(v_edit->>'form')
+      and r.year = btrim(v_edit->>'year')
+      and r.exam_type = btrim(v_edit->>'exam_type');
+    if v_matches <> 1 then
+      raise exception 'Rekodi ya mwanafunzi % lazima ilingane na rekodi moja tu; zilizopatikana: %', v_edit->>'student_number', v_matches using errcode = 'P0002';
+    end if;
+
+    select * into strict v_row
     from public.results_school r
     where r.student_number = btrim(v_edit->>'student_number')
       and r.form = btrim(v_edit->>'form')
       and r.year = btrim(v_edit->>'year')
       and r.exam_type = btrim(v_edit->>'exam_type')
     for update;
-
-    if not found then
-      raise exception 'Rekodi ya mwanafunzi % haikupatikana', v_edit->>'student_number' using errcode = 'P0002';
-    end if;
 
     if exists (
       select 1 from public.peramiho_school_result_audit a
