@@ -34,7 +34,7 @@ const getDivision = (points: number) => {
   if (points <= 17) return 'I'
   if (points <= 21) return 'II'
   if (points <= 25) return 'III'
-  if (points <= 34) return 'IV'
+  if (points <= 33) return 'IV'
   return '0'
 }
 
@@ -451,8 +451,8 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
             <tr><td className="border border-black font-bold">i</td><td className="border border-black font-bold">75_100</td><td className="border border-black font-bold">A</td><td className="border border-black text-left pl-2">Vizuri sana</td><td className="border border-black font-bold">i</td><td className="border border-black font-bold">7_17</td><td className="border border-black font-bold">I</td></tr>
             <tr><td className="border border-black font-bold">ii</td><td className="border border-black font-bold">65_74</td><td className="border border-black font-bold">B</td><td className="border border-black text-left pl-2">Vizuri</td><td className="border border-black font-bold">ii</td><td className="border border-black font-bold">18_21</td><td className="border border-black font-bold">II</td></tr>
             <tr><td className="border border-black font-bold">iii</td><td className="border border-black font-bold">45_64</td><td className="border border-black font-bold">C</td><td className="border border-black text-left pl-2">Wastani</td><td className="border border-black font-bold">iii</td><td className="border border-black font-bold">22_25</td><td className="border border-black font-bold">III</td></tr>
-            <tr><td className="border border-black font-bold">iv</td><td className="border border-black font-bold">30_44</td><td className="border border-black font-bold">D</td><td className="border border-black text-left pl-2">Dhaifu</td><td className="border border-black font-bold">iv</td><td className="border border-black font-bold">26_34</td><td className="border border-black font-bold">IV</td></tr>
-            <tr><td className="border border-black font-bold">v</td><td className="border border-black font-bold">0_29</td><td className="border border-black font-bold">F</td><td className="border border-black text-left pl-2">Mbaya</td><td className="border border-black font-bold">v</td><td className="border border-black font-bold">35</td><td className="border border-black font-bold">0</td></tr>
+            <tr><td className="border border-black font-bold">iv</td><td className="border border-black font-bold">30_44</td><td className="border border-black font-bold">D</td><td className="border border-black text-left pl-2">Dhaifu</td><td className="border border-black font-bold">iv</td><td className="border border-black font-bold">26_33</td><td className="border border-black font-bold">IV</td></tr>
+            <tr><td className="border border-black font-bold">v</td><td className="border border-black font-bold">0_29</td><td className="border border-black font-bold">F</td><td className="border border-black text-left pl-2">Mbaya</td><td className="border border-black font-bold">v</td><td className="border border-black font-bold">34+</td><td className="border border-black font-bold">0</td></tr>
           </tbody>
         </table>
 
