@@ -136,8 +136,9 @@ function normalizeSubject(header: string): string | null {
 
 function calculateDivision(pointsArr: number[]): string {
   if (pointsArr.length === 0) return 'ABS'
-  if (pointsArr.length < 7) return 'INC'
-  const total = pointsArr.slice(0, 7).reduce((a, b) => a + b, 0)
+  const best7 = pointsArr.slice(0, 7)
+  while (best7.length < 7) best7.push(5)
+  const total = best7.reduce((a, b) => a + b, 0)
   if (total <= 17) return 'I'
   if (total <= 21) return 'II'
   if (total <= 25) return 'III'
@@ -264,7 +265,12 @@ export function parseResultsWorkbook(rows: any[][]): ParsedStudent[] {
     pointsArr.sort((a, b) => a - b)
 
     const best7 = pointsArr.slice(0, 7)
-    points = best7.length === 7 ? best7.reduce((a, b) => a + b, 0).toString() : '--'
+    if (best7.length > 0) {
+      while (best7.length < 7) best7.push(5)
+      points = best7.reduce((a, b) => a + b, 0).toString()
+    } else {
+      points = '--'
+    }
     
     division = calculateDivision(pointsArr)
     
