@@ -132,12 +132,14 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
         const best7 = subjectScores
           .sort((a, b) => a.points - b.points || b.mark - a.mark)
           .slice(0, 7)
-        const best7Points = best7.reduce((sum, item) => sum + item.points, 0)
+        const hasResults = best7.length > 0
         const best7TotalMarks = best7.reduce((sum, item) => sum + item.mark, 0)
+        while (best7.length > 0 && best7.length < 7) best7.push({ mark: 0, points: GRADE_POINTS.F })
+        const best7Points = best7.reduce((sum, item) => sum + item.points, 0)
         totals.push({
           student_key: studentKey,
           student_name: String(records[0]?.student_name || records[0]?.student_number || ''),
-          division: best7.length < 7 ? 'INC' : getDivision(best7Points),
+          division: !hasResults ? 'ABS' : getDivision(best7Points),
           points: best7Points,
           best7TotalMarks,
           hasResults: subjectScores.length > 0,
@@ -214,15 +216,15 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
     .sort((a, b) => a.points - b.points || b.wastani - a.wastani)
     .slice(0, 7)
   const validBest7Count = best7Rows.length
-  const totalPoints = best7Rows.reduce((sum, row) => sum + row.points, 0)
   const totalMarks = best7Rows.reduce((sum, row) => sum + row.wastani, 0)
-  const division = validBest7Count < 7 ? 'INC' : getDivision(totalPoints)
-  const overallAverage = validBest7Count ? totalMarks / validBest7Count : 0
-  const gpa = validBest7Count < 7 ? 0 : totalPoints / 7
-  while (best7Rows.length < 7) {
+  const hasResults = validBest7Count > 0
+  while (best7Rows.length > 0 && best7Rows.length < 7) {
     best7Rows.push({ name: 'SOMO LILILOKOSEKANA', mark1: 0, mark2: 0, wastani: 0, grade: 'F', points: GRADE_POINTS.F, hasMark1: false, hasMark2: false })
   }
-
+  const totalPoints = best7Rows.reduce((sum, row) => sum + row.points, 0)
+  const division = !hasResults ? 'ABS' : getDivision(totalPoints)
+  const overallAverage = hasResults ? totalMarks / 7 : 0
+  const gpa = hasResults ? totalPoints / 7 : 0
   const returnItems = info?.return_items ? info.return_items.split('\n') : []
 
   if (loading) return <div className="p-8 text-center print:hidden">Inatafuta taarifa za ripoti...</div>
