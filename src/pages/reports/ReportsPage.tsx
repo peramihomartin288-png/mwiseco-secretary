@@ -37,11 +37,10 @@ function calculateBestSeven(subjects: Record<string, any>) {
     const grade = getSubjectGrade(mark, value?.grade)
     return { mark, points: GRADE_POINTS[grade] }
   }).sort((a, b) => a.points - b.points || b.mark - a.mark).slice(0, 7)
-  while (best.length < 7) best.push({ mark: 0, points: GRADE_POINTS.F })
   const points = best.reduce((sum, item) => sum + item.points, 0)
   const totalMarks = best.reduce((sum, item) => sum + item.mark, 0)
-  const division = points <= 17 ? 'I' : points <= 21 ? 'II' : points <= 25 ? 'III' : points <= 33 ? 'IV' : '0'
-  return { points, totalMarks, division, gpa: points / 7 }
+  const division = best.length < 7 ? 'INC' : points <= 17 ? 'I' : points <= 21 ? 'II' : points <= 25 ? 'III' : points <= 33 ? 'IV' : '0'
+  return { points, totalMarks, division, gpa: best.length < 7 ? 0 : points / 7 }
 }
 
 function compareReportStudents(a: Student, b: Student): number {
