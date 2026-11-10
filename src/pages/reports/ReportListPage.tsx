@@ -50,9 +50,10 @@ function getBestSeven(subjects: Record<string, any>) {
     return { name, mark, points: GRADE_POINTS[grade] ?? GRADE_POINTS[getGrade(mark)] }
   }).sort((a, b) => a.points - b.points || b.mark - a.mark)
   const best = entries.slice(0, 7)
-  const points = best.reduce((sum, item) => sum + item.points, 0)
   const totalMarks = best.reduce((sum, item) => sum + item.mark, 0)
-  const division = best.length < 7 ? 'INC' : getDivision(points)
+  if (best.length === 0) return { points: 0, totalMarks: 0, division: 'ABS' }
+  const points = best.reduce((sum, item) => sum + item.points, 0) + (7 - best.length) * GRADE_POINTS.F
+  const division = getDivision(points)
   return { points, totalMarks, division }
 }
 
