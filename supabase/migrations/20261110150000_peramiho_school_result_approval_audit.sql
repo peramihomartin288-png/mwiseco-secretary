@@ -91,9 +91,11 @@ begin
     end if;
     if exists (
       select 1 from jsonb_each(v_edit->'subjects') s
-      where jsonb_typeof(s.value) not in ('number','object')
+      where jsonb_typeof(s.value) <> 'number'
+         or (s.value #>> '{}')::numeric < 0
+         or (s.value #>> '{}')::numeric > 100
     ) then
-      raise exception 'Alama za masomo lazima ziwe namba au muundo wa alama unaotumika tayari' using errcode = '22023';
+      raise exception 'Kila alama ya somo lazima iwe namba kati ya 0 na 100' using errcode = '22023';
     end if;
 
     select * into v_row
