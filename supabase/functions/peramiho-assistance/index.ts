@@ -48,8 +48,8 @@ const readable:Record<string,string[]> = {
 }
 const protectedTables = new Set(["admin_settings","mwiseco_admin_credentials","mwiseco_admin_sessions","mwiseco_admin_login_attempts","teacher_credentials","teacher_sessions","teacher_login_attempts","peramiho_action_approvals","peramiho_chat_messages"])
 function isDatabaseReadRequest(p:string){
- const action=/(onyesha|tafuta|pata|angalia|orodhesha|soma|show|list|search|find|count|wangapi|ngapi|how many|rekodi|taarifa|database|jedwali|table|wote|yote|all)/i.test(p)
- const domain=/(wanafunzi|mwanafunzi|walimu|mwalimu|matokeo|results|form|kidato|subjects|masomo|events|matukio|announcements|matangazo|library|maktaba|messages|ujumbe|ripoti|report|profiles|registration|usajili|request|maombi|settings|mipangilio|NECTA|database|jedwali|table|schema|school|shule|users|akaunti|data)/i.test(p)
+ const action=/(nionyeshe|onyesha|nipe|tafuta|pata|angalia|orodhesha|soma|display|get|retrieve|fetch|show|list|search|find|count|wangapi|ngapi|how many|rekodi|taarifa|database|jedwali|table|wote|yote|all)/i.test(p)
+ const domain=/(wanafunzi|mwanafunzi|students?|walimu|mwalimu|teachers?|staff|matokeo|results|form|kidato|subjects|masomo|events|matukio|announcements|matangazo|library|maktaba|messages|ujumbe|ripoti|report|profiles|registration|usajili|request|maombi|settings|mipangilio|NECTA|database|jedwali|table|schema|school|shule|users|akaunti|data)/i.test(p)
  return action && domain && !/(github|repository|repo|commit|workflow|deployment)/i.test(p)
 }
 function parseJsonModel(raw:string){
