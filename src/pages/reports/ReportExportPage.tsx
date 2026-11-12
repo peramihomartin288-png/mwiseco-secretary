@@ -54,6 +54,9 @@ function safeFilePart(value: unknown): string {
 }
 
 const wait = (ms: number) => new Promise(resolve => window.setTimeout(resolve, ms))
+const yieldToBrowser = () => new Promise<void>(resolve => {
+  window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve()))
+})
 
 export default function ReportExportPage() {
   const location = useLocation()
@@ -88,9 +91,10 @@ export default function ReportExportPage() {
 
         for (let i = 0; i < students.length; i++) {
           if (cancelled) return
+          setStatus(`Inaandaa ripoti ya ${students[i].student_name || students[i].student_number} (${i + 1}/${students.length})...`)
           setIndex(i)
-          await wait(180)
-          setStatus(`Inaandaa ripoti ya ${students[i].student_name || students[i].student_number}...`)
+          await yieldToBrowser()
+          await wait(120)
 
           let element: HTMLElement | null = null
           const deadline = Date.now() + 90000
@@ -103,7 +107,7 @@ export default function ReportExportPage() {
           if (!element) throw new Error(`Ripoti ya ${students[i].student_name || students[i].student_number} haijakamilika. Jaribu tena.`)
 
           const canvas = await window.html2canvas(element, {
-            scale: 1.35, useCORS: true, backgroundColor: '#ffffff',
+            scale: 0.9, useCORS: true, backgroundColor: '#ffffff',
             logging: false, windowWidth: 1000,
           })
           const image = canvas.toDataURL('image/jpeg', 0.88)
@@ -118,7 +122,8 @@ export default function ReportExportPage() {
           canvas.width = 1
           canvas.height = 1
           setCompleted(i + 1)
-          if (i < students.length - 1) await wait(80)
+          await yieldToBrowser()
+          if (i < students.length - 1) await wait(120)
         }
 
         if (cancelled) return
@@ -207,7 +212,7 @@ export default function ReportExportPage() {
           <p className="mt-4 text-xs text-slate-500">Kila mwanafunzi atakuwa na PDF yake ndani ya ZIP. Pia ZIP itakuwa na PDF moja ya darasa zima. Usifunge ukurasa huu hadi maandalizi yakamilike.</p>
         </section>
       </main>
-      <div className="fixed -left-[20000px] top-0 pointer-events-none" aria-hidden="true">
+      <div className="fixed left-[-1100px] top-0 z-[-1] w-[1000px] pointer-events-none" aria-hidden="true">
         {students[index] && <ReportPreview key={students[index].student_number || index} student={students[index]} exam={payload.exam} form={payload.form} year={payload.year} onBack={() => undefined} batchMode />}
       </div>
     </AppLayout>
