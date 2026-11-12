@@ -52,7 +52,7 @@ function compareReportStudents(a: Student, b: Student): number {
   if (pointsDifference) return pointsDifference
   const marksDifference = (b.rankMarks ?? 0) - (a.rankMarks ?? 0)
   if (marksDifference) return marksDifference
-  return a.student_name.localeCompare(b.student_name, 'en', { sensitivity: 'base' })
+  return String(a.student_name || '').localeCompare(String(b.student_name || ''), 'en', { sensitivity: 'base' })
 }
 
 export default function ReportsPage() {
@@ -78,9 +78,13 @@ export default function ReportsPage() {
   useEffect(() => {
     const fetchExams = async () => {
       setLoadingGroups(true)
-      const { data } = await supabase.from('results_school').select('exam_type, form, student_number').eq('year', year)
+      const { data, error: examsError } = await supabase.from('results_school').select('exam_type, form, student_number').eq('year', year)
       
-      if (data) {
+      if (examsError) {
+        setError(`Imeshindikana kupata orodha ya mitihani: ${examsError.message}`)
+        setExamGroups([])
+      } else if (data) {
+        setError('')
         const groups = new Map<string, { exam_type: string, form: string, studentNumbers: Set<string> }>()
         data.forEach((d: any) => {
           let displayExam = d.exam_type
@@ -105,10 +109,11 @@ export default function ReportsPage() {
     setError('')
     setStudents([])
 
-    // Kagua kama Report Info ipo
-    const { data: infoData } = await supabase.from('report_info')
+    // Kagua kama Report Info ipo na onyesha kosa la database badala ya kuzima ZIP kimya.
+    const { data: infoData, error: infoError } = await supabase.from('report_info')
       .select('id').eq('form', group.form).eq('exam_type', group.exam_type).eq('year', year).limit(1)
-    setIsInfoSaved(!!infoData && infoData.length > 0)
+    setIsInfoSaved(!infoError && !!infoData && infoData.length > 0)
+    if (infoError) setError(`Imeshindikana kuthibitisha taarifa za ripoti: ${infoError.message}`)
 
     let examTypes: string[] = []
     if (group.exam_type === 'Terminal') examTypes = ['March', 'June']
@@ -193,7 +198,7 @@ export default function ReportsPage() {
     const query = studentSearch.trim().toLocaleLowerCase()
     return rankedStudents.filter(student => {
       const matchesSearch = !query ||
-        student.student_name.toLocaleLowerCase().includes(query) ||
+        String(student.student_name || '').toLocaleLowerCase().includes(query) ||
         String(student.student_number || '').toLocaleLowerCase().includes(query)
       const matchesDivision = divisionFilter === 'ALL' || (student.division || '0') === divisionFilter
       const gpa = Number(student.gpa ?? 0)
@@ -273,6 +278,8 @@ export default function ReportsPage() {
             </div>
             {loadingGroups ? (
               <div className="p-8 text-center text-slate-500">Inatafuta mitihani...</div>
+            ) : error ? (
+              <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-5 text-sm text-red-800">{error}</div>
             ) : examGroups.length === 0 ? (
               <div className="p-8 text-center text-slate-500 bg-white rounded-2xl border">Hakuna matokeo yaliyowekwa kwa mwaka huu.</div>
             ) : (
