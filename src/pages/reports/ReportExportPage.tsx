@@ -100,17 +100,19 @@ export default function ReportExportPage() {
           const deadline = Date.now() + 90000
           while (Date.now() < deadline) {
             if (cancelled) return
-            element = document.querySelector<HTMLElement>('[data-report-ready="true"]')
+            const expectedStudent = String(students[i].student_number || students[i].student_name || '')
+            element = Array.from(document.querySelectorAll<HTMLElement>('[data-report-ready="true"]'))
+              .find(node => node.getAttribute('data-report-student') === expectedStudent) ?? null
             if (element) break
             await wait(250)
           }
           if (!element) throw new Error(`Ripoti ya ${students[i].student_name || students[i].student_number} haijakamilika. Jaribu tena.`)
 
           const canvas = await window.html2canvas(element, {
-            scale: 0.9, useCORS: true, backgroundColor: '#ffffff',
+            scale: 0.8, useCORS: true, backgroundColor: '#ffffff',
             logging: false, windowWidth: 1000,
           })
-          const image = canvas.toDataURL('image/jpeg', 0.88)
+          const image = canvas.toDataURL('image/jpeg', 0.8)
           const pdf = new JsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true })
           pdf.addImage(image, 'JPEG', 0, 0, 210, 297, undefined, 'FAST')
           if (i > 0) combined.addPage()
