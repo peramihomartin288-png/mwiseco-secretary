@@ -1,22 +1,40 @@
+import { lazy, Suspense } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { useAuth } from './hooks/useAuth'
-import Login from './pages/Login'
-import Dashboard from './pages/Dashboard'
-import PeramihoAssistance from './pages/PeramihoAssistance'
-import AnnouncementsList from './pages/announcements/AnnouncementsList'
-import EventsList from './pages/events/EventsList'
-import LibraryList from './pages/library/LibraryList'
-import MessagesList from './pages/messages/MessagesList'
-import SettingsForm from './pages/settings/SettingsForm'
-import ResultsList from './pages/results/ResultsList'
-import ViewResultDetails from './pages/results/ViewResultDetails'
-import UploadResults from './pages/results/UploadResults'
-import ProfilesList from './pages/profiles/ProfilesList'
-import ExamCentresList from './pages/exam_centres/ExamCentresList'
-import ReportsPage from './pages/reports/ReportsPage'
-import ReportExportPage from './pages/reports/ReportExportPage'
-import ReportListPage from './pages/reports/ReportListPage'
-import BackupPage from './pages/BackupPage'
+
+const Login = lazy(() => import('./pages/Login'))
+const Dashboard = lazy(() => import('./pages/Dashboard'))
+const PeramihoAssistance = lazy(() => import('./pages/PeramihoAssistance'))
+const AnnouncementsList = lazy(() => import('./pages/announcements/AnnouncementsList'))
+const EventsList = lazy(() => import('./pages/events/EventsList'))
+const LibraryList = lazy(() => import('./pages/library/LibraryList'))
+const MessagesList = lazy(() => import('./pages/messages/MessagesList'))
+const SettingsForm = lazy(() => import('./pages/settings/SettingsForm'))
+const ResultsList = lazy(() => import('./pages/results/ResultsList'))
+const ViewResultDetails = lazy(() => import('./pages/results/ViewResultDetails'))
+const UploadResults = lazy(() => import('./pages/results/UploadResults'))
+const ProfilesList = lazy(() => import('./pages/profiles/ProfilesList'))
+const ExamCentresList = lazy(() => import('./pages/exam_centres/ExamCentresList'))
+const ReportsPage = lazy(() => import('./pages/reports/ReportsPage'))
+const ReportExportPage = lazy(() => import('./pages/reports/ReportExportPage'))
+const ReportListPage = lazy(() => import('./pages/reports/ReportListPage'))
+const BackupPage = lazy(() => import('./pages/BackupPage'))
+
+function PageLoading() {
+  return (
+    <main className="min-h-screen bg-slate-50 p-5" aria-live="polite" aria-busy="true">
+      <div className="mx-auto max-w-5xl space-y-4">
+        <div className="h-14 animate-pulse rounded-2xl bg-white shadow-sm" />
+        <div className="h-28 animate-pulse rounded-2xl bg-white shadow-sm" />
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          {Array.from({ length: 6 }).map((_, index) => (
+            <div key={index} className="h-24 animate-pulse rounded-2xl bg-white shadow-sm" />
+          ))}
+        </div>
+      </div>
+    </main>
+  )
+}
 
 export default function App() {
   const { isLoggedIn, loading } = useAuth()
@@ -40,28 +58,28 @@ export default function App() {
 
   return (
     <BrowserRouter>
-      <Routes>
-        <Route path="/login" element={isLoggedIn ? <Navigate to="/dashboard" /> : <Login />} />
-        <Route path="/dashboard" element={isLoggedIn ? <Dashboard /> : <Navigate to="/login" />} />
-        <Route path="/dashboard/peramiho-assistance" element={isLoggedIn ? <PeramihoAssistance /> : <Navigate to="/login" />} />
-        <Route path="/dashboard/announcements" element={isLoggedIn ? <AnnouncementsList /> : <Navigate to="/login" />} />
-        <Route path="/dashboard/events" element={isLoggedIn ? <EventsList /> : <Navigate to="/login" />} />
-        <Route path="/dashboard/library" element={isLoggedIn ? <LibraryList /> : <Navigate to="/login" />} />
-        <Route path="/dashboard/messages" element={isLoggedIn ? <MessagesList /> : <Navigate to="/login" />} />
-        <Route path="/dashboard/settings" element={isLoggedIn ? <SettingsForm /> : <Navigate to="/login" />} />
-        <Route path="/dashboard/backup" element={isLoggedIn ? <BackupPage /> : <Navigate to="/login" />} />
-        <Route path="/dashboard/profiles" element={isLoggedIn ? <ProfilesList /> : <Navigate to="/login" />} />
-        <Route path="/dashboard/exam-centres" element={isLoggedIn ? <ExamCentresList /> : <Navigate to="/login" />} />
-        
-        <Route path="/dashboard/results" element={isLoggedIn ? <ResultsList /> : <Navigate to="/login" />} />
-        <Route path="/dashboard/reports" element={isLoggedIn ? <ReportsPage /> : <Navigate to="/login" />} />
-        <Route path="/dashboard/reports/export" element={isLoggedIn ? <ReportExportPage /> : <Navigate to="/login" />} />
-        <Route path="/dashboard/reports/list" element={isLoggedIn ? <ReportListPage /> : <Navigate to="/login" />} />
-        <Route path="/dashboard/results/upload" element={isLoggedIn ? <UploadResults /> : <Navigate to="/login" />} />
-        <Route path="/dashboard/results/view/:schoolNumber/:examType/:year/:form?" element={isLoggedIn ? <ViewResultDetails /> : <Navigate to="/login" />} />
-        
-        <Route path="*" element={<Navigate to={isLoggedIn ? "/dashboard" : "/login"} />} />
-      </Routes>
+      <Suspense fallback={<PageLoading />}>
+        <Routes>
+          <Route path="/login" element={isLoggedIn ? <Navigate to="/dashboard" replace /> : <Login />} />
+          <Route path="/dashboard" element={isLoggedIn ? <Dashboard /> : <Navigate to="/login" replace />} />
+          <Route path="/dashboard/peramiho-assistance" element={isLoggedIn ? <PeramihoAssistance /> : <Navigate to="/login" replace />} />
+          <Route path="/dashboard/announcements" element={isLoggedIn ? <AnnouncementsList /> : <Navigate to="/login" replace />} />
+          <Route path="/dashboard/events" element={isLoggedIn ? <EventsList /> : <Navigate to="/login" replace />} />
+          <Route path="/dashboard/library" element={isLoggedIn ? <LibraryList /> : <Navigate to="/login" replace />} />
+          <Route path="/dashboard/messages" element={isLoggedIn ? <MessagesList /> : <Navigate to="/login" replace />} />
+          <Route path="/dashboard/settings" element={isLoggedIn ? <SettingsForm /> : <Navigate to="/login" replace />} />
+          <Route path="/dashboard/backup" element={isLoggedIn ? <BackupPage /> : <Navigate to="/login" replace />} />
+          <Route path="/dashboard/profiles" element={isLoggedIn ? <ProfilesList /> : <Navigate to="/login" replace />} />
+          <Route path="/dashboard/exam-centres" element={isLoggedIn ? <ExamCentresList /> : <Navigate to="/login" replace />} />
+          <Route path="/dashboard/results" element={isLoggedIn ? <ResultsList /> : <Navigate to="/login" replace />} />
+          <Route path="/dashboard/reports" element={isLoggedIn ? <ReportsPage /> : <Navigate to="/login" replace />} />
+          <Route path="/dashboard/reports/export" element={isLoggedIn ? <ReportExportPage /> : <Navigate to="/login" replace />} />
+          <Route path="/dashboard/reports/list" element={isLoggedIn ? <ReportListPage /> : <Navigate to="/login" replace />} />
+          <Route path="/dashboard/results/upload" element={isLoggedIn ? <UploadResults /> : <Navigate to="/login" replace />} />
+          <Route path="/dashboard/results/view/:schoolNumber/:examType/:year/:form?" element={isLoggedIn ? <ViewResultDetails /> : <Navigate to="/login" replace />} />
+          <Route path="*" element={<Navigate to={isLoggedIn ? "/dashboard" : "/login"} replace />} />
+        </Routes>
+      </Suspense>
     </BrowserRouter>
   )
 }
