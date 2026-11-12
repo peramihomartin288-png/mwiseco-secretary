@@ -238,10 +238,15 @@ export default function ReportsPage() {
       setZipRangeError('Kikomo ni wanafunzi 100 kwa ZIP moja. Chagua kiwango kisichozidi 100.')
       return
     }
+    // Export the requested registration range in numeric order, not academic ranking order.
     const selected = rankedStudents.filter(student => {
       const number = String(student.student_number || '').trim().toUpperCase()
       const parsed = parseNumber(number)
       return parsed?.prefix === first.prefix && parsed.sequence >= first.sequence && parsed.sequence <= last.sequence
+    }).sort((a, b) => {
+      const aNumber = parseNumber(String(a.student_number || '').trim().toUpperCase())
+      const bNumber = parseNumber(String(b.student_number || '').trim().toUpperCase())
+      return (aNumber?.sequence ?? 0) - (bNumber?.sequence ?? 0)
     })
     if (!selected.length) {
       setZipRangeError('Hakuna wanafunzi waliopatikana ndani ya namba ulizochagua.')
