@@ -42,6 +42,7 @@ const reportIdentityKey = (record: any) => String(record.student_number || recor
   .replace(/[^a-zA-Z0-9]+/g, ' ').trim().replace(/\s+/g, ' ').toUpperCase()
 
 function buildReportRankings(data: any[], examTypes: string[]): Map<string, StudentReportRanks> {
+  const result = new Map<string, StudentReportRanks>()
   const parseMark = (value: any): number => {
     if (typeof value === 'number') return value
     if (value && typeof value === 'object') return Number(value.wastani ?? value.mark ?? 0) || 0
