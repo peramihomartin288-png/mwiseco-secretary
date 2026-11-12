@@ -84,6 +84,9 @@ export default function ReportExportPage() {
 
     let cancelled = false
     startedAtRef.current = Date.now()
+    // Start with a conservative countdown immediately; refine downward as real PDF timings arrive.
+    etaTargetRef.current = Date.now() + (students.length * 12 + 30) * 1000
+    setEtaSeconds(students.length * 12 + 30)
     const timer = window.setInterval(() => {
       if (startedAtRef.current) setElapsedSeconds(Math.floor((Date.now() - startedAtRef.current) / 1000))
       if (etaTargetRef.current) setEtaSeconds(Math.max(0, Math.ceil((etaTargetRef.current - Date.now()) / 1000)))
@@ -138,9 +141,11 @@ export default function ReportExportPage() {
           pdfDurations.push((Date.now() - pdfStartedAt) / 1000)
           const recentDurations = pdfDurations.slice(-8)
           const averageSeconds = recentDurations.reduce((sum, value) => sum + value, 0) / recentDurations.length
-          const remainingEstimate = Math.ceil(averageSeconds * (students.length - (i + 1)))
-          etaTargetRef.current = Date.now() + remainingEstimate * 1000
-          setEtaSeconds(remainingEstimate)
+          const remainingEstimate = Math.ceil(averageSeconds * (students.length - (i + 1)) + 20)
+          const proposedTarget = Date.now() + remainingEstimate * 1000
+          // Keep the countdown monotonic: new measurements may shorten it, never push it forward.
+          etaTargetRef.current = etaTargetRef.current === null ? proposedTarget : Math.min(etaTargetRef.current, proposedTarget)
+          setEtaSeconds(Math.max(0, Math.ceil((etaTargetRef.current - Date.now()) / 1000)))
           await yieldToBrowser()
           if (i < students.length - 1) await wait(120)
         }
@@ -228,7 +233,7 @@ export default function ReportExportPage() {
           <p className="mt-3 text-sm font-medium text-slate-700" aria-live="polite">{status}</p>
           <div className="mt-5 grid grid-cols-2 gap-3">
             <div className="rounded-xl border border-indigo-100 bg-indigo-50 p-3"><p className="text-xs font-semibold text-indigo-700">Muda uliopita</p><p className="mt-1 text-lg font-black tabular-nums text-indigo-950">{formatDuration(elapsedSeconds)}</p></div>
-            <div className="rounded-xl border-2 border-emerald-200 bg-emerald-50 p-4"><p className="text-xs font-bold text-emerald-800">MUDA UNAOKADIRIWA KUBAKI</p><p className="mt-2 text-2xl font-black tabular-nums text-emerald-950">{!busy ? 'Imekamilika' : etaSeconds !== null ? formatDuration(etaSeconds) : elapsedSeconds > 0 ? '~ ' + formatDuration(elapsedSeconds * Math.max(1, students.length - completed)) : 'Inapima kasi...'}</p><p className="mt-1 text-[11px] text-emerald-800">{etaSeconds === null && completed === 0 ? 'Makadirio ya awali; yataboreshwa baada ya PDF ya kwanza.' : 'Husasishwa kila sekunde'}</p></div>
+            <div className="rounded-xl border-2 border-emerald-200 bg-emerald-50 p-4"><p className="text-xs font-bold text-emerald-800">MUDA UNAOKADIRIWA KUBAKI</p><p className="mt-2 text-2xl font-black tabular-nums text-emerald-950">{!busy ? 'Imekamilika' : etaSeconds !== null ? formatDuration(etaSeconds) : 'Inapima kasi...'}</p><p className="mt-1 text-[11px] text-emerald-800">{completed === 0 ? 'Hesabu ya nyuma ya makadirio imeanza.' : 'Hupungua kila sekunde; makadirio huboreshwa bila kurudisha muda nyuma.'}</p></div>
           </div>
           <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
             <div className="rounded-xl bg-emerald-50 p-3"><p className="text-xs text-emerald-700">Zimekamilika</p><p className="mt-1 text-xl font-bold text-emerald-900">{completed}</p></div>
