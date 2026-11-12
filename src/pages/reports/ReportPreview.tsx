@@ -47,6 +47,7 @@ export default function ReportPreview({ student, exam, form, year, onBack, batch
   const [loading, setLoading] = useState(true)
   const [rank, setRank] = useState<{ position: number; total: number } | null>(null)
   const [subjectRanks, setSubjectRanks] = useState<Record<string, { position: number; total: number }>>({})
+  const [rankReady, setRankReady] = useState(false)
 
   const isTwoColumns = exam === 'Terminal' || exam === 'Annual'
 
@@ -99,7 +100,7 @@ export default function ReportPreview({ student, exam, form, year, onBack, batch
         reportResultsRequests.set(cacheKey, request)
       }
       let data: any[]
-      try { data = await request } catch (error) { console.error('Report ranking fetch failed:', error); return }
+      try { data = await request } catch (error) { console.error('Report ranking fetch failed:', error); setRankReady(true); return }
       if (cancelled) return
 
       const parseMark = (value: any): number => {
@@ -183,7 +184,7 @@ export default function ReportPreview({ student, exam, form, year, onBack, batch
           total: entries.length,
         }
       })
-      if (!cancelled) setSubjectRanks(nextRanks)
+      if (!cancelled) { setSubjectRanks(nextRanks); setRankReady(true) }
     }
     computeRank()
     return () => { cancelled = true }
@@ -326,7 +327,7 @@ export default function ReportPreview({ student, exam, form, year, onBack, batch
         .report-container h2, .report-container h3, .report-container h4 { color: black !important; }
       `}</style>
 
-      <div data-report-ready={!loading ? 'true' : 'false'} className="report-container w-full max-w-full sm:max-w-[210mm] bg-white border border-slate-300 p-4 sm:p-6 shadow-lg print:shadow-none print:border-0 overflow-hidden">
+      <div data-report-ready={!loading && rankReady ? 'true' : 'false'} className="report-container w-full max-w-full sm:max-w-[210mm] bg-white border border-slate-300 p-4 sm:p-6 shadow-lg print:shadow-none print:border-0 overflow-hidden">
         
         {!batchMode && <div className="flex justify-between mb-4 print:hidden">
           <button onClick={onBack} className="px-4 py-2 border rounded-lg text-sm font-bold bg-white hover:bg-slate-50">← Rudi kwenye Orodha</button>
