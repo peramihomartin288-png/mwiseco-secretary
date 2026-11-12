@@ -47,11 +47,9 @@ function loadScript(src: string): Promise<void> {
   const request = new Promise<void>((resolve, reject) => {
     let script = document.querySelector<HTMLScriptElement>(`script[src="${src}"]`)
     let settled = false
-    const timeout = window.setTimeout(() => finish(new Error('Muda wa kupakia maktaba umeisha. Angalia intaneti kisha jaribu tena.')), 20000)
     const finish = (error?: Error) => {
       if (settled) return
       settled = true
-      window.clearTimeout(timeout)
       if (error) reject(error)
       else resolve()
     }
@@ -92,14 +90,13 @@ const yieldToBrowser = () => new Promise<void>(resolve => {
 
 async function waitForReportAssets(element: HTMLElement): Promise<void> {
   if (document.fonts?.ready) {
-    await Promise.race([document.fonts.ready, wait(8000)])
+    await document.fonts.ready
   }
   const images = Array.from(element.querySelectorAll('img'))
   await Promise.all(images.map(image => {
     if (image.complete) return Promise.resolve()
     return new Promise<void>(resolve => {
-      const done = () => { window.clearTimeout(timeout); resolve() }
-      const timeout = window.setTimeout(done, 8000)
+      const done = () => resolve()
       image.addEventListener('load', done, { once: true })
       image.addEventListener('error', done, { once: true })
     })
@@ -119,9 +116,7 @@ export default function ReportExportPage() {
   const [zipBlob, setZipBlob] = useState<Blob | null>(null)
   const [busy, setBusy] = useState(true)
   const [elapsedSeconds, setElapsedSeconds] = useState(0)
-  const [etaSeconds, setEtaSeconds] = useState<number | null>(null)
   const startedAtRef = useRef(0)
-  const etaTargetRef = useRef<number | null>(null)
 
   useEffect(() => {
     if (!payload || !students.length || !payload.exam || !payload.form || !payload.year) {
@@ -132,14 +127,9 @@ export default function ReportExportPage() {
 
     let cancelled = false
     startedAtRef.current = Date.now()
-    // Start with a conservative countdown immediately; refine downward as real PDF timings arrive.
-    etaTargetRef.current = Date.now() + (students.length * 12 + 30) * 1000
-    setEtaSeconds(students.length * 12 + 30)
     const timer = window.setInterval(() => {
       if (startedAtRef.current) setElapsedSeconds(Math.floor((Date.now() - startedAtRef.current) / 1000))
-      if (etaTargetRef.current) setEtaSeconds(Math.max(0, Math.ceil((etaTargetRef.current - Date.now()) / 1000)))
     }, 1000)
-    const pdfDurations: number[] = []
     const run = async () => {
       try {
         setStatus('Inapakia injini za PDF na ZIP...')
@@ -170,7 +160,7 @@ export default function ReportExportPage() {
 
           const canvas = await window.html2canvas(element, {
             scale: 3, useCORS: true, allowTaint: false, backgroundColor: '#ffffff',
-            logging: false, windowWidth: 1000, imageTimeout: 30000,
+            logging: false, windowWidth: 1000, imageTimeout: 0,
           })
           const image = canvas.toDataURL('image/png')
           const pdf = new JsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true })
@@ -184,14 +174,6 @@ export default function ReportExportPage() {
           canvas.width = 1
           canvas.height = 1
           setCompleted(i + 1)
-          pdfDurations.push((Date.now() - pdfStartedAt) / 1000)
-          const recentDurations = pdfDurations.slice(-8)
-          const averageSeconds = recentDurations.reduce((sum, value) => sum + value, 0) / recentDurations.length
-          const remainingEstimate = Math.ceil(averageSeconds * (students.length - (i + 1)) + 20)
-          const proposedTarget = Date.now() + remainingEstimate * 1000
-          // Keep the countdown monotonic: new measurements may shorten it, never push it forward.
-          etaTargetRef.current = etaTargetRef.current === null ? proposedTarget : Math.min(etaTargetRef.current, proposedTarget)
-          setEtaSeconds(Math.max(0, Math.ceil((etaTargetRef.current - Date.now()) / 1000)))
           await yieldToBrowser()
           if (i < students.length - 1) await wait(120)
         }
@@ -206,8 +188,6 @@ export default function ReportExportPage() {
         )
         if (cancelled) return
         setZipBlob(blob)
-        etaTargetRef.current = null
-        setEtaSeconds(0)
         setZipPercent(100)
         setStatus('ZIP imekamilika. Iko tayari kupakuliwa.')
       } catch (err: any) {
@@ -221,14 +201,6 @@ export default function ReportExportPage() {
   }, [payload, students])
 
   const progress = students.length ? Math.round((completed / students.length) * 100) : 0
-  const formatDuration = (seconds: number) => {
-    const safe = Math.max(0, Math.ceil(seconds))
-    const hours = Math.floor(safe / 3600)
-    const minutes = Math.floor((safe % 3600) / 60)
-    const secs = safe % 60
-    return hours > 0 ? `${hours} saa ${minutes} dk` : minutes > 0 ? `${minutes} dk ${secs} sek` : `${secs} sek`
-  }
-
   const downloadZip = () => {
     if (!zipBlob || !payload) return
     const url = URL.createObjectURL(zipBlob)
@@ -279,7 +251,7 @@ export default function ReportExportPage() {
           <p className="mt-3 text-sm font-medium text-slate-700" aria-live="polite">{status}</p>
           <div className="mt-5 grid grid-cols-2 gap-3">
             <div className="rounded-xl border border-indigo-100 bg-indigo-50 p-3"><p className="text-xs font-semibold text-indigo-700">Muda uliopita</p><p className="mt-1 text-lg font-black tabular-nums text-indigo-950">{formatDuration(elapsedSeconds)}</p></div>
-            <div className="rounded-xl border-2 border-emerald-200 bg-emerald-50 p-4"><p className="text-xs font-bold text-emerald-800">MUDA UNAOKADIRIWA KUBAKI</p><p className="mt-2 text-2xl font-black tabular-nums text-emerald-950">{!busy ? 'Imekamilika' : etaSeconds !== null ? formatDuration(etaSeconds) : 'Inapima kasi...'}</p><p className="mt-1 text-[11px] text-emerald-800">{completed === 0 ? 'Hesabu ya nyuma ya makadirio imeanza.' : 'Hupungua kila sekunde; makadirio huboreshwa bila kurudisha muda nyuma.'}</p></div>
+            <div className="rounded-xl border-2 border-emerald-200 bg-emerald-50 p-4"><p className="text-xs font-bold text-emerald-800">KIKOMO CHA MUDA</p><p className="mt-2 text-2xl font-black text-emerald-950">Hakipo</p><p className="mt-1 text-[11px] text-emerald-800">Mfumo utaendelea kusubiri hadi maandalizi yakamilike au ukurasa ufungwe.</p></div>
           </div>
           <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
             <div className="rounded-xl bg-emerald-50 p-3"><p className="text-xs text-emerald-700">Zimekamilika</p><p className="mt-1 text-xl font-bold text-emerald-900">{completed}</p></div>
