@@ -109,8 +109,8 @@ export default function ReportExportPage() {
           if (!element) throw new Error(`Ripoti ya ${students[i].student_name || students[i].student_number} haijakamilika. Jaribu tena.`)
 
           const canvas = await window.html2canvas(element, {
-            scale: 1.5, useCORS: true, backgroundColor: '#ffffff',
-            logging: false, windowWidth: 1000,
+            scale: 3, useCORS: true, allowTaint: false, backgroundColor: '#ffffff',
+            logging: false, windowWidth: 1000, imageTimeout: 30000,
           })
           const image = canvas.toDataURL('image/png')
           const pdf = new JsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true })
