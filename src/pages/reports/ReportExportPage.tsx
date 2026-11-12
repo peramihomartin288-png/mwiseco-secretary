@@ -84,11 +84,13 @@ function safeFilePart(value: unknown): string {
 }
 
 const wait = (ms: number) => new Promise(resolve => window.setTimeout(resolve, ms))
+let reportFontsReady: Promise<FontFaceSet> | null = null
 const yieldToBrowser = () => new Promise<void>(resolve => window.setTimeout(resolve, 0))
 
 async function waitForReportAssets(element: HTMLElement): Promise<void> {
   if (document.fonts?.ready) {
-    await document.fonts.ready
+    reportFontsReady ??= document.fonts.ready
+    await reportFontsReady
   }
   const images = Array.from(element.querySelectorAll('img'))
   await Promise.all(images.map(image => {
@@ -146,7 +148,7 @@ export default function ReportExportPage() {
 
         const zip = new window.JSZip()
         const JsPDF = window.jspdf.jsPDF
-        const combined = new JsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true })
+        const combined = new JsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: false })
 
         for (let i = 0; i < students.length; i++) {
           if (cancelled) return
@@ -182,7 +184,6 @@ export default function ReportExportPage() {
           canvas.height = 1
           setCompleted(i + 1)
           await yieldToBrowser()
-          if (i < students.length - 1) await wait(120)
         }
 
         if (cancelled) return
