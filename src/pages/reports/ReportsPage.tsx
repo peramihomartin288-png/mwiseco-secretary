@@ -220,12 +220,6 @@ export default function ReportsPage() {
     })
   }
 
-  const handlePrintClassReports = () => {
-    if (!rankedStudents.length || !isInfoSaved) return
-    setBulkPrintMode(true)
-    window.setTimeout(() => window.print(), 1200)
-  }
-
   const onInfoSaved = () => {
     setIsInfoSaved(true)
     setStep('students')
