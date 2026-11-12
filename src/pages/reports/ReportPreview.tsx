@@ -332,7 +332,7 @@ export default function ReportPreview({ student, exam, form, year, onBack, batch
         {!batchMode && <div className="flex justify-between mb-4 print:hidden">
           <button onClick={onBack} className="px-4 py-2 border rounded-lg text-sm font-bold bg-white hover:bg-slate-50">← Rudi kwenye Orodha</button>
           <button onClick={handlePrintReport} className="px-4 py-2 bg-indigo-700 text-white rounded-lg text-sm font-bold hover:bg-indigo-800">Chapisha / Pakua PDF</button>
-        </div>
+        </div>}
 
         <div className="text-center mb-2">
           <h4 className="font-bold text-[9px] sm:text-[10px] uppercase tracking-wide">THE PRESIDENT'S OFFICE REGIONAL ADMINISTRATION AND LOCAL GOVERNMENT</h4>
