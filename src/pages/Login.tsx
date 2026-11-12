@@ -224,7 +224,7 @@ export default function Login() {
 
           <div className="mt-3 px-3 py-1 rounded-full bg-gradient-to-r from-yellow-500/10 to-amber-500/10 border border-yellow-500/20">
             <p className="text-[10px] text-gray-300">
-              Mfadhili: <span className="text-yellow-400 font-semibold tracking-wide">Martin Isaya Peramiho</span>
+              Volunteer Web Developer: <span className="text-yellow-400 font-semibold tracking-wide">Martin Isaya Peramiho</span>
             </p>
           </div>
 
