@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import SignatureCanvas from 'react-signature-canvas'
+import { invalidateReportInfoCache } from './ReportPreview'
 
 export type ReportInfo = {
   school_name: string; council_name: string; phone: string; email: string
@@ -208,6 +209,7 @@ export default function ReportInfoForm({ exam, form, year, onSaved }: { exam: st
         setError(`Imeshindikana kuhifadhi taarifa: ${saveError?.message || saveData?.error || 'Kosa lisilojulikana'}`)
         return
       }
+      invalidateReportInfoCache(form, exam, year)
       onSaved()
     } catch (err: any) {
       setError(`Hitilafu wakati wa kuhifadhi: ${err?.message || String(err)}`)
