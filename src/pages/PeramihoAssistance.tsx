@@ -23,6 +23,7 @@ export default function PeramihoAssistance() {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
+  const [thinkingStage, setThinkingStage] = useState('')
   const [loadingHistory, setLoadingHistory] = useState(true)
   const [error, setError] = useState('')
   const [newEvents, setNewEvents] = useState<DataEvent[]>([])
@@ -37,6 +38,7 @@ export default function PeramihoAssistance() {
       headers: { 'Content-Type': 'application/json', apikey: API_KEY, 'x-mwiseco-admin-session': token },
       body: JSON.stringify(payload),
       cache: 'no-store',
+      signal: AbortSignal.timeout(120000),
     })
     const data = await response.json().catch(() => ({}))
     if (!response.ok) throw new Error(data?.error || 'Imeshindikana kupata jibu la AI.')
@@ -78,6 +80,21 @@ export default function PeramihoAssistance() {
     return () => window.clearInterval(timer)
   }, [checkNewEvents])
 
+  useEffect(() => {
+    if (!sending) { setThinkingStage(''); return }
+    const steps = [
+      'Inachambua swali lako',
+      'Inachagua chanzo cha taarifa kinachohitajika',
+      'Inasoma na kukagua taarifa husika',
+      'Inatengeneza jibu linaloeleweka',
+    ]
+    setThinkingStage(steps[0])
+    const timer = window.setInterval(() => {
+      setThinkingStage(current => steps[Math.min(steps.indexOf(current) + 1, steps.length - 1)])
+    }, 2200)
+    return () => window.clearInterval(timer)
+  }, [sending])
+
   const sendMessage = async (event?: FormEvent, suggested?: string) => {
     event?.preventDefault()
     const message = (suggested ?? draft).trim()
@@ -114,16 +131,21 @@ export default function PeramihoAssistance() {
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <span className="pa-kicker inline-flex items-center gap-2 rounded-full px-3 py-1 text-[11px] font-semibold">
-                <span className="h-2 w-2 rounded-full bg-emerald-400" /> AI SECRETARY INTELLIGENCE
+                <span className="h-2 w-2 rounded-full bg-emerald-400" /> MSAIDIZI WAKO WA KIDIJITALI
               </span>
               <h1 className="pa-title mt-4 text-2xl font-bold sm:text-3xl">Peramiho Assistance</h1>
               <p className="pa-subtitle mt-2 max-w-2xl text-sm leading-6">
-                Msaidizi wa Secretary anayeelewa mfumo, Supabase, GitHub, matokeo, ripoti na maswali ya kawaida.
+                Msaidizi wako mahiri wa Secretary — uliza kwa lugha ya kawaida, pata majibu na simamia taarifa kwa urahisi.
               </p>
             </div>
-            <div className="pa-model rounded-2xl px-4 py-3 text-sm">
-              <p className="pa-model-title font-semibold">AI Multi-Model</p>
-              <p className="pa-model-caption mt-1 text-xs">OpenRouter · Gemini · Groq · Together · Cloudflare</p>
+            <div className="pa-presence rounded-2xl px-4 py-3 text-sm">
+              <div className="flex items-center gap-3">
+                <div className="pa-brand-mark flex h-11 w-11 items-center justify-center rounded-xl text-xl font-bold">✦</div>
+                <div>
+                  <p className="font-semibold text-white">Peramiho Assistant</p>
+                  <p className="mt-1 flex items-center gap-2 text-xs text-emerald-200"><span className="h-2 w-2 rounded-full bg-emerald-400"/> Tayari kukusaidia</p>
+                </div>
+              </div>
             </div>
           </div>
         </section>
@@ -145,8 +167,13 @@ export default function PeramihoAssistance() {
         <section className="pa-chat flex min-h-[500px] flex-col overflow-hidden rounded-2xl shadow-sm">
           <div className="pa-chat-head flex items-center justify-between px-5 py-4">
             <div>
-              <h2 className="pa-chat-heading font-bold">Mazungumzo</h2>
-              <p className="pa-chat-caption mt-1 text-xs">Historia inahifadhiwa kwa kikao chako cha Secretary.</p>
+              <div className="flex items-center gap-3">
+                <div className="pa-chat-avatar flex h-10 w-10 shrink-0 items-center justify-center rounded-xl font-bold">✦</div>
+                <div>
+                  <h2 className="pa-chat-heading font-bold">Peramiho Assistance</h2>
+                  <p className="pa-chat-caption mt-1 flex items-center gap-2 text-xs"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500"/> Msaidizi wako yuko tayari</p>
+                </div>
+              </div>
             </div>
             <button type="button" onClick={clearLocalView} className="pa-clear rounded-lg px-3 py-2 text-xs font-semibold">
               Ficha mazungumzo
@@ -174,7 +201,7 @@ export default function PeramihoAssistance() {
                 <div className={`pa-bubble max-w-[92%] whitespace-pre-wrap rounded-2xl px-4 py-3 text-sm leading-6 sm:max-w-[82%] ${item.role === 'user' ? 'pa-bubble-user' : 'pa-bubble-assistant'}`}>
                   <div className="pa-message-meta mb-1 flex items-center gap-2 text-[10px] font-bold uppercase tracking-wide">
                     <span>{item.role === 'user' ? 'Secretary' : 'Peramiho Assistance'}</span>
-                    {item.fast && <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-emerald-800">Fast response</span>}
+                    
                   </div>
                   {item.content}
                   {item.actions?.map(action => (
@@ -185,7 +212,14 @@ export default function PeramihoAssistance() {
                 </div>
               </div>
             ))}
-            {sending && <div className="text-sm text-slate-500">Peramiho Assistance inaandika...</div>}
+            {sending && <div className="mx-auto flex w-full max-w-[92%] items-start gap-3 rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-950 sm:max-w-[82%]" role="status" aria-live="polite">
+                <span className="mt-0.5 inline-block h-4 w-4 animate-spin rounded-full border-2 border-sky-300 border-t-sky-700" />
+                <div className="min-w-0">
+                  <p className="font-semibold">Peramiho Assistance inafikiri</p>
+                  <p className="mt-1">{thinkingStage || 'Inaanza kuchambua ombi...'}</p>
+                  <p className="mt-1 text-xs text-sky-700">Hatua hizi zinaonyesha mchakato wa kazi kwa ujumla, si mawazo ya ndani ya AI.</p>
+                </div>
+              </div>}
             {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
             <div ref={bottomRef} />
           </div>
@@ -205,7 +239,7 @@ export default function PeramihoAssistance() {
                 {sending ? '...' : 'Tuma'}
               </button>
             </div>
-            <p className="pa-hint mt-2 text-[11px]">Maswali ya kawaida hujibiwa bila kusoma database. Kwa mabadiliko ya taarifa, update/delete huhitaji uthibitisho wako wa wazi.</p>
+            <p className="pa-hint mt-2 text-[11px]">Andika kwa lugha ya kawaida. Peramiho Assistance itakuelekeza hatua kwa hatua; mabadiliko ya taarifa yatahitaji uthibitisho wako.</p>
           </form>
         </section>
       </div>

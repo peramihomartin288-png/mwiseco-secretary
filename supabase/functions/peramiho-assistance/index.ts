@@ -22,7 +22,75 @@ async function db(path:string,init:RequestInit={}){return fetch(base()+"/rest/v1
 async function save(hash:string,role:string,content:string){const r=await db("peramiho_chat_messages",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify({session_hash:hash,role,content:content.slice(0,6000)})});if(!r.ok)throw new Error("Historia ya mazungumzo haijahifadhiwa.")}
 async function history(hash:string){const q=new URLSearchParams({select:"id,role,content,created_at",session_hash:"eq."+hash,order:"created_at.asc",limit:"60"});const r=await db("peramiho_chat_messages?"+q);if(!r.ok)throw new Error("Historia ya mazungumzo haijasomeka.");return await r.json()}
 async function events(){const q=new URLSearchParams({select:"id,table_name,operation,created_at",order:"id.desc",limit:"8"});const r=await db("peramiho_data_events?"+q);return r.ok?await r.json():[]}
-async function counts(){const names=["profiles","announcements","events","library","subjects","forms","messages","results_school","results_necta","exam_centres","result_requests","teacher_result_progress"];return await Promise.all(names.map(async table=>{const r=await fetch(base()+"/rest/v1/"+table+"?select=*&limit=0",{method:"HEAD",headers:{...headers(),Prefer:"count=exact"}});const s=r.headers.get("content-range")??"";return{table,accessible:r.ok,count:s.includes("/")?s.split("/")[1]:null}}))}
+async function counts(){const names=Object.keys(readable);return await Promise.all(names.map(async table=>{const r=await fetch(base()+"/rest/v1/"+table+"?select=*&limit=0",{method:"HEAD",headers:{...headers(),Prefer:"count=exact"}});const s=r.headers.get("content-range")??"";return{table,accessible:r.ok,count:s.includes("/")?s.split("/")[1]:null}}))}
+const readable:Record<string,string[]> = {
+ profiles:["id","full_name","role","subject","bio","image_url","created_at"],
+ announcements:["id","title","content","author_id","created_at","attachment_url"],
+ events:["id","title","description","event_date","image_url","created_at"],
+ library:["id","title","form","subject","file_type","file_url","created_at"],
+ settings:["id","school_name","motto","hero_image_url","about_short","headmaster_message","headmaster_image_url","contact_phone","contact_email","contact_address","created_at","headmaster_name","headmaster_image"],
+ subjects:["id","name"], forms:["id","name"],
+ messages:["id","name","contact_info","message","is_read","created_at"],
+ results_school:["id","student_number","student_name","exam_type","form","year","sex","points","division","subjects","created_at","total_average"],
+ exam_centres:["school_number","year","region","total_passed","centre_gpa","div_1","div_2","div_3","div_4","div_0","exam_type","id","form"],
+ results_necta:["exam_number","exam_type","year","sex","points","division","subjects","school_number","id"],
+ terminal_results:["id","student_number","student_name","form","year","sex","subjects","points","division","created_at","march_published","june_published","march_published_at","june_published_at","gpa","total_average"],
+ annual_results:["id","student_number","student_name","form","year","sex","subjects","points","division","created_at","october_published","december_published","october_published_at","december_published_at","gpa","total_average"],
+ report_info:["id","form","exam_type","year","school_name","council_name","phone","email","postal_address","report_date","class_teacher_name","class_teacher_comment","headteacher_name","headteacher_comment","created_at","updated_at","school_closed_date","school_open_date","return_items","class_teacher_signature","headteacher_signature"],
+ result_requests:["id","title","exam_type","form","year","instructions","due_at","status","created_by","created_at"],
+ result_request_subjects:["id","request_id","subject_id","subject_name","assigned_profile_id","created_at"],
+ teacher_result_progress:["id","request_subject_id","profile_id","students_total","students_entered","status","completed_at","updated_at"],
+ teacher_notifications:["id","profile_id","request_id","request_subject_id","title","message","read_at","created_at"],
+ teacher_result_entries:["id","request_subject_id","profile_id","student_number","student_name","marks","created_at","updated_at"],
+ student_registration_backup_20261106:["source_table","source_row_id","old_student_number","form","student_name","sex","backed_up_at"],
+ student_registration_map:["form","normalized_name","display_name","sex_group","old_student_numbers","new_student_number","created_at"],
+ peramiho_knowledge:["id","title","content","tags","created_by","created_at","updated_at"]
+}
+const protectedTables = new Set(["admin_settings","mwiseco_admin_credentials","mwiseco_admin_sessions","mwiseco_admin_login_attempts","teacher_credentials","teacher_sessions","teacher_login_attempts","peramiho_action_approvals","peramiho_chat_messages"])
+function isDatabaseReadRequest(p:string){
+ const action=/(nionyeshe|onyesha|nipe|tafuta|pata|angalia|orodhesha|soma|display|get|retrieve|fetch|show|list|search|find|count|wangapi|ngapi|how many|rekodi|taarifa|database|jedwali|table|wote|yote|all)/i.test(p)
+ const domain=/(wanafunzi|mwanafunzi|students?|walimu|mwalimu|teachers?|staff|matokeo|results|form|kidato|subjects|masomo|events|matukio|announcements|matangazo|library|maktaba|messages|ujumbe|ripoti|report|profiles|registration|usajili|request|maombi|settings|mipangilio|NECTA|database|jedwali|table|schema|school|shule|users|akaunti|data)/i.test(p)
+ return action && domain && !/(github|repository|repo|commit|workflow|deployment)/i.test(p)
+}
+function parseJsonModel(raw:string){
+ try{return JSON.parse(raw.replace(/^\x60\x60\x60(?:json)?\s*/i,"").replace(/\s*\x60\x60\x60$/,"").trim())}catch{return null}
+}
+async function universalRead(prompt:string):Promise<any>{
+ const catalog=Object.entries(readable).map(([table,columns])=>({table,columns}))
+ const instruction="Translate the user's natural-language database question into ONE safe JSON read plan. Return only JSON: {operation:'select'|'count'|'clarify',table,columns,filters:[{column,op,value}],order_by,descending,limit,offset,question}. Allowed schema: "+JSON.stringify(catalog)+". Filters ops: eq, ilike, neq, gte, lte, is. Never invent tables or columns. Select only columns needed. Default limit 25, maximum 100; offset 0 unless requested. For a name search use ilike with * around the literal search term. Use count only for a count question. Ask one clarification if the target table or record is ambiguous. Do not generate SQL or write operations."
+ const raw=await model([{role:"system",content:instruction},{role:"user",content:prompt}],450,prompt)
+ const plan=parseJsonModel(raw)
+ if(!plan||!["select","count","clarify"].includes(plan.operation))return{error:"Sijaweza kutengeneza mpango salama wa kusoma taarifa. Tafadhali fafanua jedwali au aina ya taarifa."}
+ if(plan.operation==="clarify")return{clarify:String(plan.question??"Unahitaji taarifa za jedwali gani?")}
+ const table=String(plan.table??"")
+ if(!Object.prototype.hasOwnProperty.call(readable,table)||protectedTables.has(table))return{error:"Jedwali ulilotaja halipo kwenye orodha ya taarifa zinazoweza kusomwa na AI."}
+ const allowed=readable[table]
+ const columns=plan.operation==="count"?[allowed[0]]:(Array.isArray(plan.columns)?plan.columns:[])
+ if(!columns.length||columns.length>12||columns.some((c:string)=>typeof c!=="string"||!allowed.includes(c)))return{error:"AI imechagua columns zisizoruhusiwa. Hakuna taarifa iliyosomwa."}
+ const filters=Array.isArray(plan.filters)?plan.filters:[]
+ if(filters.length>8||filters.some((f:any)=>!f||!allowed.includes(f.column)||!["eq","ilike","neq","gte","lte","is"].includes(f.op)||f.value===undefined||!["string","number","boolean"].includes(typeof f.value)||String(f.value).length>120||/[(),\r\n]/.test(String(f.value))))return{error:"Vigezo vya utafutaji si salama au vina column isiyoruhusiwa."}
+ const limit=Math.max(1,Math.min(100,Number.isInteger(plan.limit)?plan.limit:25))
+ const offset=Math.max(0,Math.min(5000,Number.isInteger(plan.offset)?plan.offset:0))
+ const params=new URLSearchParams({select:columns.join(","),limit:String(plan.operation==="count"?0:limit),offset:String(offset)})
+ for(const f of filters)params.set(f.column,f.op+"."+String(f.value))
+ if(plan.order_by){if(!allowed.includes(plan.order_by))return{error:"Column ya kupanga matokeo hairuhusiwi."};params.set("order",plan.order_by+"."+(plan.descending?"desc":"asc"))}
+ const response=await db(table+"?"+params,{headers:{Prefer:"count=exact"}})
+ if(!response.ok)return{error:"Supabase imeshindwa kusoma jedwali "+table+". Hakuna data iliyobuniwa.",status:response.status}
+ const rows=await response.json()
+ const range=response.headers.get("content-range")??""
+ const total=range.includes("/")?Number(range.split("/")[1]):null
+ if(plan.operation==="count")return{table,total:total??rows.length,filters,rows:[]}
+ return{table,columns,filters,rows,total,limit,offset,truncated:total!==null&&offset+rows.length<total}
+}
+async function answerDatabaseQuestion(prompt:string,hash:string):Promise<Response>{
+ const data=await universalRead(prompt)
+ if(data.clarify){const reply=data.clarify;await save(hash,"assistant",reply);return json({reply,fast:true})}
+ if(data.error){await save(hash,"assistant",data.error);return json({reply:data.error,fast:true})}
+ const raw=await model([{role:"system",content:"Answer the user's question in their language using only the verified Supabase query result below. Be precise about the table, count, and any result limit. Never invent missing rows. Do not reveal credentials, hashes, tokens, or protected system data. If results are truncated, say so. Do not claim a write occurred; this is a read-only query."},{role:"user",content:JSON.stringify({question:prompt,verified_database_result:data})}],650,prompt)
+ const reply=raw.trim()||"Nimepata taarifa kutoka Supabase, lakini AI haikuweza kuzifafanua."
+ await save(hash,"assistant",reply)
+ return json({reply,fast:true,database_query:{table:data.table,total:data.total,returned:data.rows?.length??0,truncated:data.truncated??false}})
+}
 async function findStudent(prompt:string, prior:any[]=[]){
  const combined=prompt
  const named=combined.match(/(?:mwanafunzi\s+(?:anayeitwa|aitwaye|jina lake ni)|student\s+(?:named|called))\s+([a-z][a-z .'-]{1,55})/i)
@@ -214,7 +282,7 @@ async function approve(token:string,hash:string,id:string){
  await db("peramiho_action_approvals?id=eq."+id+"&session_hash=eq."+hash+"&status=eq.approved",{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({completed_at:new Date().toISOString()})})
  return"Uthibitisho umekamilika: "+a.summary
 }
-Deno.serve(async(req:Request)=>{
+async function handleRequest(req:Request){
  if(req.method==="OPTIONS")return new Response("ok",{headers:cors})
  if(req.method!=="POST")return json({error:"Method not allowed"},405)
  if(!URL||!KEY)return json({error:"Supabase server configuration haijakamilika."},503)
@@ -234,7 +302,7 @@ Deno.serve(async(req:Request)=>{
    const reply="Mimi ni Peramiho Assistance, msaidizi wa kidijitali wa Secretary wa Mwisho wa Shamba Secondary School. Naweza kusaidia maswali ya kawaida, kuchunguza taarifa za Supabase na kusoma repository ya GitHub. Kwa taarifa za moja kwa moja, nitatafuta chanzo husika kabla ya kujibu."
    await save(memoryHash,"assistant",reply);return json({reply,fast:true})
   }
-  if(/(mwanafunzi|student|umeona huyu|yupo\\??$|tafuta.*hidaya|hidaya)/i.test(prompt)){
+  if(/(mwanafunzi\s+(?:anayeitwa|aitwaye|jina lake ni)|student\s+(?:named|called)|tafuta.*hidaya|hidaya)/i.test(prompt)){
    const prior=await history(memoryHash)
    const found=await findStudent(prompt)
    if(!found && /(mwanafunzi|student)/i.test(prompt)){
@@ -292,12 +360,13 @@ Deno.serve(async(req:Request)=>{
   }
   const direct=nav(prompt)
   if(direct){const reply="Hii ndiyo sehemu unayotafuta. Fungua kiungo hapa chini.";await save(memoryHash,"assistant",reply);return json({reply,actions:[direct],fast:true})}
-  if(/(matokeo|results)/i.test(prompt)){
+  if(/(matokeo|results)/i.test(prompt)&&/(wangapi|ngapi|idadi|wastani|division|mgawanyo|summary|statistics|gpa)/i.test(prompt)){
    const summary=await resultSummary(prompt)
    const reply=summary.needs_year?"Tafadhali taja mwaka wa matokeo, kwa mfano: matokeo ya Kidato cha Kwanza 2026.":formatResultSummary(summary)
    await save(memoryHash,"assistant",reply)
    return json({reply,fast:true,result_summary:summary})
   }
+  if(isDatabaseReadRequest(prompt)){return await answerDatabaseQuestion(prompt,memoryHash)}
   if(/^(habari|hello|hi|mambo|shikamoo|salama|wewe|asante|thanks)[!.?\s]*$/i.test(prompt)){const reply=/asante|thanks/i.test(prompt)?"Karibu! Nipo tayari kukusaidia.":/wewe/i.test(prompt)?"Mimi ni Peramiho Assistance, msaidizi wa MWISECO Secretary. Nikusaidie nini leo?":"Habari! Karibu kwa Peramiho Assistance. Nikusaidie nini leo?";await save(memoryHash,"assistant",reply);return json({reply,fast:true})}
   if(/^(fundisha|teach:|fundisha kuhusu)\s*/i.test(prompt)){
    const lesson=prompt.replace(/^(fundisha|teach:|fundisha kuhusu)\s*/i,"").trim(),parts=lesson.split(/\s*[|:]\s*/),title=(parts.length>1?parts.shift():lesson.slice(0,90)).trim(),content=(parts.length>1?parts.join(" — "):lesson)
@@ -328,4 +397,7 @@ Deno.serve(async(req:Request)=>{
   await save(memoryHash,"assistant",reply)
   return json({reply,ai_unavailable:reply.startsWith("Kwa sasa huduma"),fast:!live,capabilities:{chat:true,memory:true,knowledge:true,supabase:true,github:Boolean(GH_TOKEN),openrouter:keys("OPENROUTER_API_KEY").length>0,approvals:true,navigation:true}})
  }catch(e){console.error("Peramiho Assistance",e instanceof Error?e.message:"unknown");return json({error:e instanceof Error?e.message:"Hitilafu ya ndani."},500)}
-})
+}
+
+
+Deno.serve(handleRequest)
