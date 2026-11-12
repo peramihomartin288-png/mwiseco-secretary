@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'mwiseco-secretary-pwa';
-const CACHE_VERSION = 'v1';
+const CACHE_VERSION = 'v2';
 const STATIC_CACHE = `${CACHE_PREFIX}-static-${CACHE_VERSION}`;
 const APP_SHELL = ['/', '/index.html', '/manifest.webmanifest', '/logo.png', '/favicon.svg'];
 
@@ -55,19 +55,21 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Cache-first for versioned build assets; update cache in the background.
+  // Network-first for build assets so installed PWAs receive the latest deployed UI.
   if (url.pathname.startsWith('/assets/')) {
     event.respondWith(
-      caches.match(request).then((cached) => {
-        const network = fetch(request).then((response) => {
+      fetch(request)
+        .then((response) => {
           if (response && response.status === 200) {
             const copy = response.clone();
             caches.open(STATIC_CACHE).then((cache) => cache.put(request, copy));
           }
           return response;
-        });
-        return cached || network;
-      })
+        })
+        .catch(async () => {
+          const cached = await caches.match(request);
+          return cached || Response.error();
+        })
     );
   }
 });
