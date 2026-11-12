@@ -24,6 +24,11 @@ const GRADE_POINTS: Record<string, number> = { A: 1, B: 2, C: 3, D: 4, F: 5 }
 
 // Shared requests prevent a class export from issuing hundreds of identical Supabase queries.
 const reportInfoRequests = new Map<string, Promise<any>>()
+
+// Call after saving report information so the next preview reloads the latest signatures.
+export function invalidateReportInfoCache(form: string, exam: string, year: string) {
+  reportInfoRequests.delete(`${form}|${exam}|${year}`)
+}
 const reportResultsRequests = new Map<string, Promise<any[]>>()
 
 type StudentReportRanks = {
