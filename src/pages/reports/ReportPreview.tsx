@@ -89,31 +89,45 @@ function buildReportRankings(data: any[], examTypes: string[]): Map<string, Stud
     })
   })
   const divisionOrder: Record<string, number> = { I: 1, II: 2, III: 3, IV: 4, '0': 5 }
-  const result = new Map<string, StudentReportRanks>()
-  const sortedSubjects: Record<string, { student_key: string; mark: number }[]> = {}
-  Object.entries(subjectMarks).forEach(([subject, entries]) => {
-    sortedSubjects[subject] = [...entries].sort((a, b) => b.mark - a.mark)
+  const rankedTotals = totals.slice().sort((a, b) => {
+    if (a.hasResults !== b.hasResults) return a.hasResults ? -1 : 1
+    if (!a.hasResults) return a.student_name.localeCompare(b.student_name, 'en', { sensitivity: 'base' })
+    const divisionDifference = (divisionOrder[a.division] ?? 5) - (divisionOrder[b.division] ?? 5)
+    if (divisionDifference) return divisionDifference
+    if (a.points !== b.points) return a.points - b.points
+    if (a.best7TotalMarks !== b.best7TotalMarks) return b.best7TotalMarks - a.best7TotalMarks
+    return a.student_name.localeCompare(b.student_name, 'en', { sensitivity: 'base' })
   })
+  const overallPosition = new Map<string, number>()
+  rankedTotals.forEach((item, index) => {
+    if (item.hasResults) overallPosition.set(item.student_key, index + 1)
+  })
+
+  const subjectPositions: Record<string, Map<string, number>> = {}
+  Object.entries(subjectMarks).forEach(([subject, entries]) => {
+    const sorted = entries.slice().sort((a, b) => b.mark - a.mark)
+    const positions = new Map<string, number>()
+    let previousMark: number | undefined
+    let currentPosition = 0
+    sorted.forEach((entry, index) => {
+      if (previousMark === undefined || entry.mark !== previousMark) currentPosition = index + 1
+      previousMark = entry.mark
+      positions.set(entry.student_key, currentPosition)
+    })
+    subjectPositions[subject] = positions
+  })
+
   totals.forEach(own => {
-    let rank: StudentReportRanks['rank'] = null
-    if (own.hasResults) {
-      const ownDivisionOrder = divisionOrder[own.division] ?? 5
-      const studentsAhead = totals.filter(item => {
-        if (!item.hasResults) return false
-        const itemDivisionOrder = divisionOrder[item.division] ?? 5
-        if (itemDivisionOrder !== ownDivisionOrder) return itemDivisionOrder < ownDivisionOrder
-        if (item.points !== own.points) return item.points < own.points
-        if (item.best7TotalMarks !== own.best7TotalMarks) return item.best7TotalMarks > own.best7TotalMarks
-        return item.student_name.localeCompare(own.student_name, 'en', { sensitivity: 'base' }) < 0
-      }).length
-      rank = { position: studentsAhead + 1, total: totals.length }
-    }
+    const position = overallPosition.get(own.student_key)
+    const rank = position === undefined ? null : { position, total: totals.length }
     const subjectRanks: StudentReportRanks['subjectRanks'] = {}
-    Object.entries(sortedSubjects).forEach(([subject, entries]) => {
-      const ownMark = entries.find(entry => entry.student_key === own.student_key)
-      if (ownMark) subjectRanks[subject] = {
-        position: entries.findIndex(entry => entry.mark === ownMark.mark) + 1,
-        total: entries.length,
+    Object.entries(subjectPositions).forEach(([subject, positions]) => {
+      const subjectPosition = positions.get(own.student_key)
+      if (subjectPosition !== undefined) {
+        subjectRanks[subject] = {
+          position: subjectPosition,
+          total: subjectMarks[subject]?.length ?? 0,
+        }
       }
     })
     result.set(own.student_key, { rank, subjectRanks })
