@@ -68,7 +68,7 @@ async function universalRead(prompt:string):Promise<any>{
  const columns=plan.operation==="count"?[allowed[0]]:(Array.isArray(plan.columns)?plan.columns:[])
  if(!columns.length||columns.length>12||columns.some((c:string)=>typeof c!=="string"||!allowed.includes(c)))return{error:"AI imechagua columns zisizoruhusiwa. Hakuna taarifa iliyosomwa."}
  const filters=Array.isArray(plan.filters)?plan.filters:[]
- if(filters.length>8||filters.some((f:any)=>!f||!allowed.includes(f.column)||!["eq","ilike","neq","gte","lte","is"].includes(f.op)||f.value===undefined||!["string","number","boolean"].includes(typeof f.value)||String(f.value).length>120||/[(),\\r\\n]/.test(String(f.value))))return{error:"Vigezo vya utafutaji si salama au vina column isiyoruhusiwa."}
+ if(filters.length>8||filters.some((f:any)=>!f||!allowed.includes(f.column)||!["eq","ilike","neq","gte","lte","is"].includes(f.op)||f.value===undefined||!["string","number","boolean"].includes(typeof f.value)||String(f.value).length>120||/[(),\r\n]/.test(String(f.value))))return{error:"Vigezo vya utafutaji si salama au vina column isiyoruhusiwa."}
  const limit=Math.max(1,Math.min(100,Number.isInteger(plan.limit)?plan.limit:25))
  const offset=Math.max(0,Math.min(5000,Number.isInteger(plan.offset)?plan.offset:0))
  const params=new URLSearchParams({select:columns.join(","),limit:String(plan.operation==="count"?0:limit),offset:String(offset)})
