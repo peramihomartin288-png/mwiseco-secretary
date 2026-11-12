@@ -70,6 +70,7 @@ export default function ReportsPage() {
   const [isInfoSaved, setIsInfoSaved] = useState(false)
   const [selectedStudent, setSelectedStudent] = useState<Student | null>(null)
   const [step, setStep] = useState<'exams' | 'students' | 'info' | 'report'>('exams')
+  const [bulkPrintMode, setBulkPrintMode] = useState(false)
   useEffect(() => {
     const fetchExams = async () => {
       setLoadingGroups(true)
@@ -203,7 +204,14 @@ export default function ReportsPage() {
 
   const handleSelectStudent = (s: Student) => {
     setSelectedStudent(s)
+    setBulkPrintMode(false)
     setStep('report')
+  }
+
+  const handlePrintClassReports = () => {
+    if (!rankedStudents.length || !isInfoSaved) return
+    setBulkPrintMode(true)
+    window.setTimeout(() => window.print(), 800)
   }
 
   const onInfoSaved = () => {
@@ -213,7 +221,8 @@ export default function ReportsPage() {
 
   return (
     <AppLayout>
-      <div className="mx-auto max-w-6xl space-y-5 p-4">
+      <div className={`mx-auto max-w-6xl space-y-5 p-4 ${bulkPrintMode ? 'bulk-class-print' : ''}`}>
+        <style>{`@media print { .bulk-class-print .bulk-report-item { break-before: page !important; page-break-before: always !important; } .bulk-class-print .bulk-report-item:first-of-type { break-before: auto !important; page-break-before: auto !important; } .bulk-class-print .bulk-print-controls { display: none !important; } }`}</style>
         <div className="rounded-2xl bg-gradient-to-r from-slate-900 via-indigo-900 to-blue-900 p-6 text-white shadow-lg print:hidden">
           <p className="text-xs font-bold uppercase tracking-widest text-blue-200">MWISECO · Secretary</p>
           <h1 className="mt-2 text-2xl font-bold sm:text-3xl">Tengeneza Ripoti</h1>
@@ -304,6 +313,7 @@ export default function ReportsPage() {
                   <p className="text-xs text-slate-500">Mpangilio: Division bora → Points chache → jumla kubwa ya alama saba bora → alfabeti A–Z.</p>
                   <p className="text-xs text-slate-500">Mpangilio: Division bora → Points chache → jumla kubwa ya alama saba bora → alfabeti A–Z.</p>
                   <button type="button" onClick={() => { setStudentSearch(''); setDivisionFilter('ALL'); setGpaFilter('ALL') }} className="rounded-lg border bg-white px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100">Ondoa filter zote</button>
+                  <button type="button" onClick={handlePrintClassReports} disabled={!isInfoSaved || rankedStudents.length === 0 || loadingStudents} className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-40">Chapisha / PDF ya darasa zima ({rankedStudents.length})</button>
                 </div>
               </div>
               {loadingStudents ? (
@@ -346,6 +356,22 @@ export default function ReportsPage() {
               year={year} 
               onSaved={onInfoSaved} 
             />
+          </div>
+        )}
+
+        {bulkPrintMode && step === 'students' && selectedExam && (
+          <div className="bulk-print-controls flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 print:hidden">
+            <div><p className="font-bold text-emerald-900">Ripoti za darasa zima ziko tayari kuchapishwa</p><p className="text-xs text-emerald-700">Wanafunzi ${rankedStudents.length} · Mpangilio uleule wa orodha ya ripoti. Chagua “Save as PDF” kwenye dirisha la uchapishaji.</p></div>
+            <div className="flex gap-2"><button onClick={() => window.print()} className="rounded-lg bg-emerald-700 px-3 py-2 text-sm font-bold text-white">Chapisha / Save PDF</button><button onClick={() => setBulkPrintMode(false)} className="rounded-lg border bg-white px-3 py-2 text-sm font-bold">Funga</button></div>
+          </div>
+        )}
+        {bulkPrintMode && step === 'students' && selectedExam && (
+          <div className="bulk-class-print-pages">
+            {rankedStudents.map((student, index) => (
+              <div className="bulk-report-item" key={student.student_number || index}>
+                <ReportPreview student={student} exam={selectedExam.exam_type} form={selectedExam.form} year={year} onBack={() => setBulkPrintMode(false)} batchMode />
+              </div>
+            ))}
           </div>
         )}
 
