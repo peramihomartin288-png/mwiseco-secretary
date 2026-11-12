@@ -24,7 +24,6 @@ export default function PeramihoAssistance() {
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
   const [thinkingStage, setThinkingStage] = useState('')
-  const [thinkingStep, setThinkingStep] = useState(0)
   const [loadingHistory, setLoadingHistory] = useState(true)
   const [error, setError] = useState('')
   const [newEvents, setNewEvents] = useState<DataEvent[]>([])
@@ -82,21 +81,16 @@ export default function PeramihoAssistance() {
   }, [checkNewEvents])
 
   useEffect(() => {
-    if (!sending) { setThinkingStage(''); setThinkingStep(0); return }
+    if (!sending) { setThinkingStage(''); return }
     const steps = [
       'Inachambua swali lako',
       'Inachagua chanzo cha taarifa kinachohitajika',
       'Inasoma na kukagua taarifa husika',
       'Inatengeneza jibu linaloeleweka',
     ]
-    setThinkingStep(0)
     setThinkingStage(steps[0])
     const timer = window.setInterval(() => {
-      setThinkingStep(current => {
-        const next = Math.min(current + 1, steps.length - 1)
-        setThinkingStage(steps[next])
-        return next
-      })
+      setThinkingStage(current => steps[Math.min(steps.indexOf(current) + 1, steps.length - 1)])
     }, 2200)
     return () => window.clearInterval(timer)
   }, [sending])
