@@ -117,6 +117,7 @@ export default function ReportExportPage() {
   const [busy, setBusy] = useState(true)
   const [elapsedSeconds, setElapsedSeconds] = useState(0)
   const [retryCount, setRetryCount] = useState(0)
+  const [preloadedData, setPreloadedData] = useState<any>(null)
   const startedAtRef = useRef(0)
   const downloadUrlRef = useRef<string | null>(null)
 
@@ -132,6 +133,7 @@ export default function ReportExportPage() {
     setCompleted(0)
     setZipPercent(0)
     setZipBlob(null)
+    setPreloadedData(null)
     setError('')
     setIndex(0)
     setElapsedSeconds(0)
@@ -143,10 +145,12 @@ export default function ReportExportPage() {
     const run = async () => {
       try {
         setStatus('Inapakia injini za PDF/ZIP na kuandaa taarifa za darasa kwa pamoja...')
-        await Promise.all([
+        const [, preparedReportData] = await Promise.all([
           Promise.all(LIBRARIES.map(src => loadScript(src))),
           preloadReportExportData(payload.form, payload.exam, payload.year),
         ])
+        if (cancelled) return
+        setPreloadedData(preparedReportData)
         if (!window.html2canvas || !window.jspdf?.jsPDF || !window.JSZip) throw new Error('Maktaba za PDF/ZIP hazijapatikana.')
 
         const zip = new window.JSZip()
@@ -337,7 +341,7 @@ export default function ReportExportPage() {
         </section>
       </main>
       <div className="fixed left-[-1100px] top-0 z-[-1] w-[1000px] pointer-events-none" aria-hidden="true">
-        {students[index] && <ReportPreview key={students[index].student_number || index} student={students[index]} exam={payload.exam} form={payload.form} year={payload.year} onBack={() => undefined} batchMode />}
+        {students[index] && <ReportPreview key={students[index].student_number || index} student={students[index]} exam={payload.exam} form={payload.form} year={payload.year} onBack={() => undefined} batchMode preloadedData={preloadedData} />}
       </div>
     </AppLayout>
   )
