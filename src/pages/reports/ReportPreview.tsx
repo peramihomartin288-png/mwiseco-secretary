@@ -121,6 +121,46 @@ function buildReportRankings(data: any[], examTypes: string[]): Map<string, Stud
   return result
 }
 
+export async function preloadReportExportData(form: string, exam: string, year: string): Promise<void> {
+  const cacheKey = `${form}|${exam}|${year}`
+  const examTypes = exam === 'Terminal' ? ['March', 'June']
+    : exam === 'Annual' ? ['Midannual', 'Annual']
+    : [exam]
+
+  let infoRequest = reportInfoRequests.get(cacheKey)
+  if (!infoRequest) {
+    infoRequest = (async () => {
+      const { data, error } = await supabase.from('report_info').select('*')
+        .eq('form', form).eq('exam_type', exam).eq('year', year).limit(1)
+      if (error) throw error
+      return data?.[0] || null
+    })()
+    reportInfoRequests.set(cacheKey, infoRequest)
+    infoRequest.catch(() => reportInfoRequests.delete(cacheKey))
+  }
+
+  let resultsRequest = reportResultsRequests.get(cacheKey)
+  if (!resultsRequest) {
+    resultsRequest = (async () => {
+      const { data, error } = await supabase.from('results_school')
+        .select('student_number, student_name, subjects, exam_type')
+        .eq('form', form).eq('year', year).in('exam_type', examTypes).limit(10000)
+      if (error) throw error
+      return data || []
+    })()
+    reportResultsRequests.set(cacheKey, resultsRequest)
+    resultsRequest.catch(() => reportResultsRequests.delete(cacheKey))
+  }
+
+  const [, results] = await Promise.all([infoRequest, resultsRequest])
+  if (!reportComputedRankings.has(cacheKey)) {
+    const computed = Promise.resolve().then(() => buildReportRankings(results, examTypes))
+    reportComputedRankings.set(cacheKey, computed)
+    computed.catch(() => reportComputedRankings.delete(cacheKey))
+  }
+  await reportComputedRankings.get(cacheKey)
+}
+
 
 const getGrade = (mark: number): SubjectRow['grade'] => {
   if (mark >= 75) return 'A'
