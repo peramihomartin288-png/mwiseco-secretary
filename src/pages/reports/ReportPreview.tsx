@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 
 const normalizeReportSubjectName = (subject: string): string => {
-  const key = String(subject || '').trim().toUpperCase().replace(/\\s+/g, ' ')
+  const key = String(subject || '').trim().toUpperCase().replace(/\s+/g, ' ')
   if (['HISTORY (YA KAWAIDA)', 'HISTORIA YA KAWAIDA', 'HISTORIA', 'HISTORY'].includes(key)) return 'HISTORY'
   if (['HISTORY OF TANZANIA', 'HISTORIA YA TANZANIA', 'HISTORIA YA TANZANIA NA MAADILI', 'H. TANZANIA', 'H TANZANIA'].includes(key)) return 'HISTORIA YA TANZANIA NA MAADILI'
   if (['LT', 'LIT', 'LIT ENG', 'LIT IN ENGLISH', 'LITERATURE', 'LITERATURE IN ENGLISH'].includes(key)) return 'LITERATURE IN ENGLISH'
@@ -32,9 +32,9 @@ type StudentReportRanks = {
 }
 const reportComputedRankings = new Map<string, Promise<Map<string, StudentReportRanks>>>()
 
-const reportIdentityKey = (record: any) => String(record.student_name || record.student_number || '')
-  .normalize('NFD').replace(/[\\u0300-\\u036f]/g, '')
-  .replace(/[^a-zA-Z0-9]+/g, ' ').trim().replace(/\\s+/g, ' ').toUpperCase()
+const reportIdentityKey = (record: any) => String(record.student_number || record.student_name || '')
+  .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  .replace(/[^a-zA-Z0-9]+/g, ' ').trim().replace(/\s+/g, ' ').toUpperCase()
 
 function buildReportRankings(data: any[], examTypes: string[]): Map<string, StudentReportRanks> {
   const parseMark = (value: any): number => {
@@ -361,7 +361,7 @@ export default function ReportPreview({ student, exam, form, year, onBack, batch
         .report-container h2, .report-container h3, .report-container h4 { color: black !important; }
       `}</style>
 
-      <div data-report-ready={!loading && rankReady ? 'true' : 'false'} className="report-container w-full max-w-full sm:max-w-[210mm] bg-white border border-slate-300 p-4 sm:p-6 shadow-lg print:shadow-none print:border-0 overflow-hidden">
+      <div data-report-ready={!loading && rankReady ? 'true' : 'false'} data-report-student={String(student?.student_number || student?.student_name || '')} className="report-container w-full max-w-full sm:max-w-[210mm] bg-white border border-slate-300 p-4 sm:p-6 shadow-lg print:shadow-none print:border-0 overflow-hidden">
         
         {!batchMode && <div className="flex justify-between mb-4 print:hidden">
           <button onClick={onBack} className="px-4 py-2 border rounded-lg text-sm font-bold bg-white hover:bg-slate-50">← Rudi kwenye Orodha</button>
