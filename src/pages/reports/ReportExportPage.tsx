@@ -109,14 +109,14 @@ export default function ReportExportPage() {
           if (!element) throw new Error(`Ripoti ya ${students[i].student_name || students[i].student_number} haijakamilika. Jaribu tena.`)
 
           const canvas = await window.html2canvas(element, {
-            scale: 0.8, useCORS: true, backgroundColor: '#ffffff',
+            scale: 1.5, useCORS: true, backgroundColor: '#ffffff',
             logging: false, windowWidth: 1000,
           })
-          const image = canvas.toDataURL('image/jpeg', 0.8)
+          const image = canvas.toDataURL('image/png')
           const pdf = new JsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true })
-          pdf.addImage(image, 'JPEG', 0, 0, 210, 297, undefined, 'FAST')
+          pdf.addImage(image, 'PNG', 0, 0, 210, 297)
           if (i > 0) combined.addPage()
-          combined.addImage(image, 'JPEG', 0, 0, 210, 297, undefined, 'FAST')
+          combined.addImage(image, 'PNG', 0, 0, 210, 297)
 
           const student = students[i]
           const filename = `${String(i + 1).padStart(3, '0')}_${safeFilePart(student.student_name)}_${safeFilePart(student.student_number)}.pdf`
