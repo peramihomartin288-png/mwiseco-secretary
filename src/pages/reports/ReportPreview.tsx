@@ -26,6 +26,97 @@ const GRADE_POINTS: Record<string, number> = { A: 1, B: 2, C: 3, D: 4, F: 5 }
 const reportInfoRequests = new Map<string, Promise<any>>()
 const reportResultsRequests = new Map<string, Promise<any[]>>()
 
+type StudentReportRanks = {
+  rank: { position: number; total: number } | null
+  subjectRanks: Record<string, { position: number; total: number }>
+}
+const reportComputedRankings = new Map<string, Promise<Map<string, StudentReportRanks>>>()
+
+const reportIdentityKey = (record: any) => String(record.student_name || record.student_number || '')
+  .normalize('NFD').replace(/[\\u0300-\\u036f]/g, '')
+  .replace(/[^a-zA-Z0-9]+/g, ' ').trim().replace(/\\s+/g, ' ').toUpperCase()
+
+function buildReportRankings(data: any[], examTypes: string[]): Map<string, StudentReportRanks> {
+  const parseMark = (value: any): number => {
+    if (typeof value === 'number') return value
+    if (value && typeof value === 'object') return Number(value.wastani ?? value.mark ?? 0) || 0
+    const raw = String(value ?? '')
+    return Number(raw.includes('|') ? raw.split('|').pop()?.trim() : raw) || 0
+  }
+  const byStudent = new Map<string, any[]>()
+  data.forEach(record => {
+    const key = reportIdentityKey(record)
+    if (!byStudent.has(key)) byStudent.set(key, [])
+    byStudent.get(key)!.push(record)
+  })
+  const totals: { student_key: string; student_name: string; division: string; points: number; best7TotalMarks: number; hasResults: boolean }[] = []
+  const subjectMarks: Record<string, { student_key: string; mark: number }[]> = {}
+  byStudent.forEach((records, studentKey) => {
+    const perSubject: Record<string, { first?: number; second?: number; single?: number }> = {}
+    records.forEach(record => Object.entries(record.subjects || {}).forEach(([rawSubject, value]: [string, any]) => {
+      const subject = normalizeReportSubjectName(rawSubject)
+      if (!perSubject[subject]) perSubject[subject] = {}
+      const mark = parseMark(value)
+      if (examTypes.length === 1) perSubject[subject].single = mark
+      else if (record.exam_type === examTypes[0]) perSubject[subject].first = mark
+      else if (record.exam_type === examTypes[1]) perSubject[subject].second = mark
+    }))
+    const subjectScores: { mark: number; points: number }[] = []
+    Object.entries(perSubject).forEach(([subject, marks]) => {
+      const mark = examTypes.length === 1 ? (marks.single ?? 0) : ((marks.first ?? 0) + (marks.second ?? 0)) / 2
+      if (examTypes.length === 1 && marks.single === undefined) return
+      subjectScores.push({ mark, points: GRADE_POINTS[getGrade(mark)] })
+      if (!subjectMarks[subject]) subjectMarks[subject] = []
+      subjectMarks[subject].push({ student_key: studentKey, mark })
+    })
+    const best7 = subjectScores.sort((a, b) => a.points - b.points || b.mark - a.mark).slice(0, 7)
+    const hasResults = best7.length > 0
+    const best7TotalMarks = best7.reduce((sum, item) => sum + item.mark, 0)
+    while (best7.length > 0 && best7.length < 7) best7.push({ mark: 0, points: GRADE_POINTS.F })
+    const best7Points = best7.reduce((sum, item) => sum + item.points, 0)
+    totals.push({
+      student_key: studentKey,
+      student_name: String(records[0]?.student_name || records[0]?.student_number || ''),
+      division: !hasResults ? 'ABS' : getDivision(best7Points),
+      points: best7Points,
+      best7TotalMarks,
+      hasResults: subjectScores.length > 0,
+    })
+  })
+  const divisionOrder: Record<string, number> = { I: 1, II: 2, III: 3, IV: 4, '0': 5 }
+  const result = new Map<string, StudentReportRanks>()
+  const sortedSubjects: Record<string, { student_key: string; mark: number }[]> = {}
+  Object.entries(subjectMarks).forEach(([subject, entries]) => {
+    sortedSubjects[subject] = [...entries].sort((a, b) => b.mark - a.mark)
+  })
+  totals.forEach(own => {
+    let rank: StudentReportRanks['rank'] = null
+    if (own.hasResults) {
+      const ownDivisionOrder = divisionOrder[own.division] ?? 5
+      const studentsAhead = totals.filter(item => {
+        if (!item.hasResults) return false
+        const itemDivisionOrder = divisionOrder[item.division] ?? 5
+        if (itemDivisionOrder !== ownDivisionOrder) return itemDivisionOrder < ownDivisionOrder
+        if (item.points !== own.points) return item.points < own.points
+        if (item.best7TotalMarks !== own.best7TotalMarks) return item.best7TotalMarks > own.best7TotalMarks
+        return item.student_name.localeCompare(own.student_name, 'en', { sensitivity: 'base' }) < 0
+      }).length
+      rank = { position: studentsAhead + 1, total: totals.length }
+    }
+    const subjectRanks: StudentReportRanks['subjectRanks'] = {}
+    Object.entries(sortedSubjects).forEach(([subject, entries]) => {
+      const ownMark = entries.find(entry => entry.student_key === own.student_key)
+      if (ownMark) subjectRanks[subject] = {
+        position: entries.findIndex(entry => entry.mark === ownMark.mark) + 1,
+        total: entries.length,
+      }
+    })
+    result.set(own.student_key, { rank, subjectRanks })
+  })
+  return result
+}
+
+
 const getGrade = (mark: number): SubjectRow['grade'] => {
   if (mark >= 75) return 'A'
   if (mark >= 65) return 'B'
@@ -111,88 +202,23 @@ export default function ReportPreview({ student, exam, form, year, onBack, batch
       try { data = await request } catch (error) { console.error('Report ranking fetch failed:', error); setRankReady(true); return }
       if (cancelled) return
 
-      const parseMark = (value: any): number => {
-        if (typeof value === 'number') return value
-        if (value && typeof value === 'object') return Number(value.wastani ?? value.mark ?? 0) || 0
-        const raw = String(value ?? '')
-        return Number(raw.includes('|') ? raw.split('|').pop()?.trim() : raw) || 0
+      let computed = reportComputedRankings.get(cacheKey)
+      if (!computed) {
+        computed = Promise.resolve().then(() => buildReportRankings(data, examTypes))
+        reportComputedRankings.set(cacheKey, computed)
+        computed.catch(() => reportComputedRankings.delete(cacheKey))
       }
-      const identityKey = (record: any) => String(record.student_name || record.student_number || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9]+/g, ' ').trim().replace(/\s+/g, ' ').toUpperCase()
-      const byStudent = new Map<string, any[]>()
-      data.forEach((record: any) => {
-        const key = identityKey(record)
-        if (!byStudent.has(key)) byStudent.set(key, [])
-        byStudent.get(key)!.push(record)
-      })
-      const totals: { student_key: string; student_name: string; division: string; points: number; best7TotalMarks: number; hasResults: boolean }[] = []
-      const subjectMarks: Record<string, { student_key: string; mark: number }[]> = {}
-      byStudent.forEach((records, studentKey) => {
-        const perSubject: Record<string, { first?: number; second?: number; single?: number }> = {}
-        records.forEach((record: any) => Object.entries(record.subjects || {}).forEach(([rawSubject, value]: [string, any]) => {
-          const subject = normalizeReportSubjectName(rawSubject)
-          if (!perSubject[subject]) perSubject[subject] = {}
-          const mark = parseMark(value)
-          if (examTypes.length === 1) perSubject[subject].single = mark
-          else if (record.exam_type === examTypes[0]) perSubject[subject].first = mark
-          else if (record.exam_type === examTypes[1]) perSubject[subject].second = mark
-        }))
-
-        const subjectScores: { mark: number; points: number }[] = []
-        Object.entries(perSubject).forEach(([subject, marks]) => {
-          const mark = examTypes.length === 1
-            ? (marks.single ?? 0)
-            : ((marks.first ?? 0) + (marks.second ?? 0)) / 2
-          if (examTypes.length === 1 && marks.single === undefined) return
-          subjectScores.push({ mark, points: GRADE_POINTS[getGrade(mark)] })
-          if (!subjectMarks[subject]) subjectMarks[subject] = []
-          subjectMarks[subject].push({ student_key: studentKey, mark })
-        })
-
-        // Missing Best Seven slots are counted as F; no submitted subjects remain ABS.
-        const best7 = subjectScores
-          .sort((a, b) => a.points - b.points || b.mark - a.mark)
-          .slice(0, 7)
-        const hasResults = best7.length > 0
-        const best7TotalMarks = best7.reduce((sum, item) => sum + item.mark, 0)
-        while (best7.length > 0 && best7.length < 7) best7.push({ mark: 0, points: GRADE_POINTS.F })
-        const best7Points = best7.reduce((sum, item) => sum + item.points, 0)
-        totals.push({
-          student_key: studentKey,
-          student_name: String(records[0]?.student_name || records[0]?.student_number || ''),
-          division: !hasResults ? 'ABS' : getDivision(best7Points),
-          points: best7Points,
-          best7TotalMarks,
-          hasResults: subjectScores.length > 0,
-        })
-      })
-
-      // Rank by Division, lower points, higher best-seven total marks, then alphabetical name A-Z.
-      const selectedStudentKey = identityKey(student)
-      const own = totals.find(item => item.student_key === selectedStudentKey)
-      const divisionOrder: Record<string, number> = { I: 1, II: 2, III: 3, IV: 4, '0': 5 }
-      if (own?.hasResults) {
-        const ownDivisionOrder = divisionOrder[own.division] ?? 5
-        const studentsAhead = totals.filter(item => {
-          if (!item.hasResults) return false
-          const itemDivisionOrder = divisionOrder[item.division] ?? 5
-          if (itemDivisionOrder !== ownDivisionOrder) return itemDivisionOrder < ownDivisionOrder
-          if (item.points !== own.points) return item.points < own.points
-          if (item.best7TotalMarks !== own.best7TotalMarks) return item.best7TotalMarks > own.best7TotalMarks
-          return item.student_name.localeCompare(own.student_name, 'en', { sensitivity: 'base' }) < 0
-        }).length
-        const position = studentsAhead + 1
-        if (!cancelled) setRank({ position, total: totals.length })
+      try {
+        const rankings = await computed
+        if (cancelled) return
+        const own = rankings.get(reportIdentityKey(student))
+        setRank(own?.rank ?? null)
+        setSubjectRanks(own?.subjectRanks ?? {})
+        setRankReady(true)
+      } catch (error) {
+        console.error('Report ranking calculation failed:', error)
+        if (!cancelled) setRankReady(true)
       }
-      const nextRanks: Record<string, { position: number; total: number }> = {}
-      Object.entries(subjectMarks).forEach(([subject, entries]) => {
-        entries.sort((a, b) => b.mark - a.mark)
-        const ownMark = entries.find(entry => entry.student_key === selectedStudentKey)
-        if (ownMark) nextRanks[subject] = {
-          position: entries.findIndex(entry => entry.mark === ownMark.mark) + 1,
-          total: entries.length,
-        }
-      })
-      if (!cancelled) { setSubjectRanks(nextRanks); setRankReady(true) }
     }
     computeRank()
     return () => { cancelled = true }
