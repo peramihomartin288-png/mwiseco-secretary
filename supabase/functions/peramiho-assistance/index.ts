@@ -22,7 +22,7 @@ async function db(path:string,init:RequestInit={}){return fetch(base()+"/rest/v1
 async function save(hash:string,role:string,content:string){const r=await db("peramiho_chat_messages",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify({session_hash:hash,role,content:content.slice(0,6000)})});if(!r.ok)throw new Error("Historia ya mazungumzo haijahifadhiwa.")}
 async function history(hash:string){const q=new URLSearchParams({select:"id,role,content,created_at",session_hash:"eq."+hash,order:"created_at.asc",limit:"60"});const r=await db("peramiho_chat_messages?"+q);if(!r.ok)throw new Error("Historia ya mazungumzo haijasomeka.");return await r.json()}
 async function events(){const q=new URLSearchParams({select:"id,table_name,operation,created_at",order:"id.desc",limit:"8"});const r=await db("peramiho_data_events?"+q);return r.ok?await r.json():[]}
-async function counts(){const names=Object.keys(readable);return await Promise.all(names.map(async table=>{const r=await fetch(base()+"/rest/v1/"+table+"?select=id&limit=0",{method:"HEAD",headers:{...headers(),Prefer:"count=exact"}});const s=r.headers.get("content-range")??"";return{table,accessible:r.ok,count:s.includes("/")?s.split("/")[1]:null}}))}
+async function counts(){const names=Object.keys(readable);return await Promise.all(names.map(async table=>{const r=await fetch(base()+"/rest/v1/"+table+"?select=*&limit=0",{method:"HEAD",headers:{...headers(),Prefer:"count=exact"}});const s=r.headers.get("content-range")??"";return{table,accessible:r.ok,count:s.includes("/")?s.split("/")[1]:null}}))}
 const readable:Record<string,string[]> = {
  profiles:["id","full_name","role","subject","bio","image_url","created_at"],
  announcements:["id","title","content","author_id","created_at","attachment_url"],
@@ -65,7 +65,7 @@ async function universalRead(prompt:string){
  const table=String(plan.table??"")
  if(!Object.prototype.hasOwnProperty.call(readable,table)||protectedTables.has(table))return{error:"Jedwali ulilotaja halipo kwenye orodha ya taarifa zinazoweza kusomwa na AI."}
  const allowed=readable[table]
- const columns=plan.operation==="count"?["id"]:(Array.isArray(plan.columns)?plan.columns:[])
+ const columns=plan.operation==="count"?[allowed[0]]:(Array.isArray(plan.columns)?plan.columns:[])
  if(!columns.length||columns.length>12||columns.some((c:string)=>typeof c!=="string"||!allowed.includes(c)))return{error:"AI imechagua columns zisizoruhusiwa. Hakuna taarifa iliyosomwa."}
  const filters=Array.isArray(plan.filters)?plan.filters:[]
  if(filters.length>8||filters.some((f:any)=>!f||!allowed.includes(f.column)||!["eq","ilike","neq","gte","lte","is"].includes(f.op)||f.value===undefined||String(f.value).length>120))return{error:"Vigezo vya utafutaji si salama au vina column isiyoruhusiwa."}
