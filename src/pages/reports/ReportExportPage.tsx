@@ -151,7 +151,7 @@ export default function ReportExportPage() {
 
         const zip = new window.JSZip()
         const JsPDF = window.jspdf.jsPDF
-        const combined = new JsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: false })
+        const combined = new JsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true })
 
         for (let i = 0; i < students.length; i++) {
           if (cancelled) return
@@ -176,10 +176,13 @@ export default function ReportExportPage() {
           })
           // Pass the canvas directly to jsPDF. Avoid creating a second, very large
           // base64 PNG string in memory for every student on mobile devices.
-          const pdf = new JsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: false })
-          pdf.addImage(canvas, 'PNG', 0, 0, 210, 297)
+          // JPEG at high quality dramatically reduces full-page raster report size.
+          // Keep html2canvas scale 3 and A4 dimensions unchanged for sharp text/signatures.
+          const pageImage = canvas.toDataURL('image/jpeg', 0.90)
+          const pdf = new JsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true })
+          pdf.addImage(pageImage, 'JPEG', 0, 0, 210, 297, undefined, 'FAST')
           if (i > 0) combined.addPage()
-          combined.addImage(canvas, 'PNG', 0, 0, 210, 297)
+          combined.addImage(pageImage, 'JPEG', 0, 0, 210, 297, undefined, 'FAST')
 
           const student = students[i]
           const filename = `${String(i + 1).padStart(3, '0')}_${safeFilePart(student.student_name)}_${safeFilePart(student.student_number)}.pdf`
