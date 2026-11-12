@@ -131,16 +131,21 @@ export default function PeramihoAssistance() {
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <span className="pa-kicker inline-flex items-center gap-2 rounded-full px-3 py-1 text-[11px] font-semibold">
-                <span className="h-2 w-2 rounded-full bg-emerald-400" /> AI SECRETARY INTELLIGENCE
+                <span className="h-2 w-2 rounded-full bg-emerald-400" /> MSAIDIZI WAKO WA KIDIJITALI
               </span>
               <h1 className="pa-title mt-4 text-2xl font-bold sm:text-3xl">Peramiho Assistance</h1>
               <p className="pa-subtitle mt-2 max-w-2xl text-sm leading-6">
-                Msaidizi wa Secretary anayeelewa mfumo, Supabase, GitHub, matokeo, ripoti na maswali ya kawaida.
+                Msaidizi wako mahiri wa Secretary — uliza kwa lugha ya kawaida, pata majibu na simamia taarifa kwa urahisi.
               </p>
             </div>
-            <div className="pa-model rounded-2xl px-4 py-3 text-sm">
-              <p className="pa-model-title font-semibold">AI Multi-Model</p>
-              <p className="pa-model-caption mt-1 text-xs">OpenRouter · Gemini · Groq · Together · Cloudflare</p>
+            <div className="pa-presence rounded-2xl px-4 py-3 text-sm">
+              <div className="flex items-center gap-3">
+                <div className="pa-brand-mark flex h-11 w-11 items-center justify-center rounded-xl text-xl font-bold">✦</div>
+                <div>
+                  <p className="font-semibold text-white">Peramiho Assistant</p>
+                  <p className="mt-1 flex items-center gap-2 text-xs text-emerald-200"><span className="h-2 w-2 rounded-full bg-emerald-400"/> Tayari kukusaidia</p>
+                </div>
+              </div>
             </div>
           </div>
         </section>
@@ -162,8 +167,13 @@ export default function PeramihoAssistance() {
         <section className="pa-chat flex min-h-[500px] flex-col overflow-hidden rounded-2xl shadow-sm">
           <div className="pa-chat-head flex items-center justify-between px-5 py-4">
             <div>
-              <h2 className="pa-chat-heading font-bold">Mazungumzo</h2>
-              <p className="pa-chat-caption mt-1 text-xs">Historia inahifadhiwa kwa kikao chako cha Secretary.</p>
+              <div className="flex items-center gap-3">
+                <div className="pa-chat-avatar flex h-10 w-10 shrink-0 items-center justify-center rounded-xl font-bold">✦</div>
+                <div>
+                  <h2 className="pa-chat-heading font-bold">Peramiho Assistance</h2>
+                  <p className="pa-chat-caption mt-1 flex items-center gap-2 text-xs"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500"/> Msaidizi wako yuko tayari</p>
+                </div>
+              </div>
             </div>
             <button type="button" onClick={clearLocalView} className="pa-clear rounded-lg px-3 py-2 text-xs font-semibold">
               Ficha mazungumzo
@@ -191,7 +201,7 @@ export default function PeramihoAssistance() {
                 <div className={`pa-bubble max-w-[92%] whitespace-pre-wrap rounded-2xl px-4 py-3 text-sm leading-6 sm:max-w-[82%] ${item.role === 'user' ? 'pa-bubble-user' : 'pa-bubble-assistant'}`}>
                   <div className="pa-message-meta mb-1 flex items-center gap-2 text-[10px] font-bold uppercase tracking-wide">
                     <span>{item.role === 'user' ? 'Secretary' : 'Peramiho Assistance'}</span>
-                    {item.fast && <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-emerald-800">Fast response</span>}
+                    
                   </div>
                   {item.content}
                   {item.actions?.map(action => (
@@ -229,7 +239,7 @@ export default function PeramihoAssistance() {
                 {sending ? '...' : 'Tuma'}
               </button>
             </div>
-            <p className="pa-hint mt-2 text-[11px]">AI itaonyesha hatua za kazi inapochambua ombi. Maswali magumu yanaweza kuchukua muda zaidi; mabadiliko ya database bado yanahitaji uthibitisho wako.</p>
+            <p className="pa-hint mt-2 text-[11px]">Andika kwa lugha ya kawaida. Peramiho Assistance itakuelekeza hatua kwa hatua; mabadiliko ya taarifa yatahitaji uthibitisho wako.</p>
           </form>
         </section>
       </div>
