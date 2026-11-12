@@ -222,7 +222,7 @@ export default function ReportsPage() {
   return (
     <AppLayout>
       <div className={`mx-auto max-w-6xl space-y-5 p-4 ${bulkPrintMode ? 'bulk-class-print' : ''}`}>
-        <style>{`@media print { .bulk-class-print .bulk-report-item { break-before: page !important; page-break-before: always !important; } .bulk-class-print .bulk-report-item:first-of-type { break-before: auto !important; page-break-before: auto !important; } .bulk-class-print .bulk-print-controls { display: none !important; } }`}</style>
+        <style>{`@media print { .bulk-class-print > :not(.bulk-class-print-pages) { display: none !important; } .bulk-class-print .bulk-report-item { break-before: page !important; page-break-before: always !important; } .bulk-class-print .bulk-report-item:first-of-type { break-before: auto !important; page-break-before: auto !important; } .bulk-class-print .bulk-print-controls { display: none !important; } }`}</style>
         <div className="rounded-2xl bg-gradient-to-r from-slate-900 via-indigo-900 to-blue-900 p-6 text-white shadow-lg print:hidden">
           <p className="text-xs font-bold uppercase tracking-widest text-blue-200">MWISECO · Secretary</p>
           <h1 className="mt-2 text-2xl font-bold sm:text-3xl">Tengeneza Ripoti</h1>
@@ -369,7 +369,7 @@ export default function ReportsPage() {
           <div className="bulk-class-print-pages">
             {rankedStudents.map((student, index) => (
               <div className="bulk-report-item" key={student.student_number || index}>
-                <ReportPreview student={student} exam={selectedExam.exam_type} form={selectedExam.form} year={year} onBack={() => setBulkPrintMode(false)} batchMode />
+                <ReportPreview student={student} exam={selectedExam.exam_type} form={selectedExam.form} year={year} onBack={() => setBulkPrintMode(false)} />
               </div>
             ))}
           </div>
