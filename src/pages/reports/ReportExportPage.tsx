@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import AppLayout from '../../components/layout/AppLayout'
-import ReportPreview from './ReportPreview'
+import ReportPreview, { preloadReportExportData } from './ReportPreview'
 
 declare global {
   interface Window {
@@ -142,8 +142,11 @@ export default function ReportExportPage() {
     }, 1000)
     const run = async () => {
       try {
-        setStatus('Inapakia injini za PDF na ZIP...')
-        for (const src of LIBRARIES) await loadScript(src)
+        setStatus('Inapakia injini za PDF/ZIP na kuandaa taarifa za darasa kwa pamoja...')
+        await Promise.all([
+          Promise.all(LIBRARIES.map(src => loadScript(src))),
+          preloadReportExportData(payload.form, payload.exam, payload.year),
+        ])
         if (!window.html2canvas || !window.jspdf?.jsPDF || !window.JSZip) throw new Error('Maktaba za PDF/ZIP hazijapatikana.')
 
         const zip = new window.JSZip()
