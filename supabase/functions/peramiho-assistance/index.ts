@@ -92,25 +92,29 @@ async function answerDatabaseQuestion(prompt:string,hash:string):Promise<Respons
  return json({reply,fast:true,database_query:{table:data.table,total:data.total,returned:data.rows?.length??0,truncated:data.truncated??false}})
 }
 async function findStudent(prompt:string, prior:any[]=[]){
- const historyText=prior.filter((m:any)=>m.role==="user").map((m:any)=>String(m.content??"")).join("\n")
- const combined=historyText+"\n"+prompt
- const named=combined.match(/(?:mwanafunzi\s+(?:anayeitwa|aitwaye|jina lake ni)|student\s+(?:named|called))\s+([a-z][a-z .'-]{1,55})/i)
- let name=named?.[1]?.trim()??""
+ const allText=[...prior.filter((m:any)=>m.role==="user").map((m:any)=>String(m.content??"")),prompt].join("\n")
+ const nameMatch=allText.match(/(?:mwanafunzi\s+(?:(?:anayeitwa|aitwaye|anaitwa)|jina lake ni)|student\s+(?:named|called))\s+([a-z][a-z .'-]{1,55})/i)
+ let name=nameMatch?.[1]?.trim()??""
+ name=name.replace(/\s+(?:form|kidato|mwaka|20\d{2}|angalia|tafuta|matokeo|results|annual|midannual|mock).*$/i,"").trim()
  if(!name)return null
- name=name.replace(/\s+(?:form|kidato|mwaka|20\d{2}|angalia|tafuta).*$/i,"").trim()
- const lower=prompt.toLowerCase()
+ const lower=allText.toLowerCase()
  const fm=lower.match(/(?:kidato\s*cha\s*(kwanza|pili|tatu|nne|1|2|3|4)|form\s*(one|two|three|four|1|2|3|4))/)
  const fmap:Record<string,string>={kwanza:"Form 1",one:"Form 1","1":"Form 1",pili:"Form 2",two:"Form 2","2":"Form 2",tatu:"Form 3",three:"Form 3","3":"Form 3",nne:"Form 4",four:"Form 4","4":"Form 4"}
- const form=fm?fmap[fm[1]??fm[2]]:null
- const year=prompt.match(/\b20\d{2}\b/)?.[0]??null
- const exam=/(annual|mwaka mzima|mwisho wa mwaka)/i.test(prompt)?"Annual":/(midannual|mid-term|midterm|nusu mwaka)/i.test(prompt)?"Midannual":/(mock|jaribio)/i.test(prompt)?"Mock":null
- const params=new URLSearchParams({select:"student_name,student_number,form,year,exam_type,division,points,total_average",student_name:"ilike.*"+name.replace(/[%_*]/g,"")+"*",limit:"50"})
- if(form)params.set("form","eq."+form)
- if(year)params.set("year","eq."+year)
- if(exam)params.set("exam_type","eq."+exam)
- const r=await db("results_school?"+params)
- if(!r.ok)return{ok:false,name,reason:"database_query_failed"}
- return{ok:true,name,form,year,exam,rows:await r.json()}
+ const requestedForm=fm?fmap[fm[1]??fm[2]]:null
+ const year=allText.match(/\b20\d{2}\b/)?.[0]??String(new Date().getFullYear())
+ const exam=/(midannual|mid-term|midterm|nusu mwaka)/i.test(lower)?"Midannual":/(mock|jaribio)/i.test(lower)?"Mock":"Annual"
+ const mapParams=new URLSearchParams({select:"form,normalized_name,display_name,new_student_number",or:"(normalized_name.ilike.*"+name.replace(/[%_*(),]/g,"")+"*,display_name.ilike.*"+name.replace(/[%_*(),]/g,"")+"*)",limit:"10"})
+ const mapResponse=await db("student_registration_map?"+mapParams)
+ if(!mapResponse.ok)return{ok:false,name,reason:"student_alias_lookup_failed"}
+ const aliases=await mapResponse.json()
+ const alias=aliases[0]
+ const canonical=alias?.display_name||alias?.normalized_name||name
+ const form=requestedForm||alias?.form||null
+ if(!form)return{ok:true,name:canonical,form:null,year,exam,rows:[],needs_form:true}
+ const resultParams=new URLSearchParams({select:"student_name,student_number,form,year,exam_type,division,points,total_average,subjects",student_name:"ilike.*"+canonical.replace(/[%_*]/g,"")+"*",form:"eq."+form,year:"eq."+year,exam_type:"eq."+exam,limit:"20"})
+ const resultResponse=await db("results_school?"+resultParams)
+ if(!resultResponse.ok)return{ok:false,name:canonical,form,year,exam,reason:"results_lookup_failed"}
+ return{ok:true,name:canonical,form,year,exam,rows:await resultResponse.json(),matched_alias:Boolean(alias)}
 }
 async function resultSummary(prompt:string){
  const year=prompt.match(/\b20\d{2}\b/)?.[0]
@@ -303,16 +307,18 @@ async function handleRequest(req:Request){
    await save(memoryHash,"assistant",reply);return json({reply,fast:true})
   }
   const studentHistory=await history(memoryHash)
-  const hasPriorStudent=studentHistory.some((m:any)=>m.role==="user"&&/(?:mwanafunzi\s+(?:anayeitwa|aitwaye|jina lake ni)|student\s+(?:named|called))/i.test(String(m.content??"")))
-  const studentFollowUp=hasPriorStudent&&/(kidato|form|mwaka|20\d{2}|annual|midannual|mock|matokeo|results)/i.test(prompt)
-  if(/(mwanafunzi\s+(?:anayeitwa|aitwaye|jina lake ni)|student\s+(?:named|called))/i.test(prompt)||studentFollowUp){
+  const studentPattern=/(?:mwanafunzi\s+(?:(?:anayeitwa|aitwaye|anaitwa)|jina lake ni)|student\s+(?:named|called))/i
+  const hasPriorStudent=studentHistory.some((m:any)=>m.role==="user"&&studentPattern.test(String(m.content??"")))
+  const studentFollowUp=hasPriorStudent&&/(kidato|form|mwaka|20\d{2}|annual|midannual|mock|matokeo|results|angalia)/i.test(prompt)
+  if(studentPattern.test(prompt)||studentFollowUp){
    const found=await findStudent(prompt,studentHistory)
-   if(!found){const reply="Sijaweza kubaini jina la mwanafunzi kutoka mazungumzo haya. Tafadhali taja jina lake tena.";await save(memoryHash,"assistant",reply);return json({reply,fast:true,student_lookup:{needs_name:true}})}
+   if(!found){const reply="Sijaweza kubaini jina la mwanafunzi. Tafadhali taja jina lake kwa mfano: mwanafunzi anaitwa Godfather.";await save(memoryHash,"assistant",reply);return json({reply,fast:true,student_lookup:{needs_name:true}})}
    let reply:string
-   if(!found.ok)reply="Sikuweza kusoma matokeo kutoka Supabase. Hakuna taarifa iliyobuniwa; jaribu tena."
-   else if(!found.rows.length)reply="Nimetafuta rekodi za "+found.name+(found.form?", "+found.form:"")+(found.year?", mwaka "+found.year:"")+(found.exam?", "+found.exam:"")+" kwenye jedwali results_school, lakini hakuna rekodi inayolingana."
-   else reply="Nimepata rekodi halisi za "+found.name+" kwenye Supabase (results_school):\n"+found.rows.map((x:any)=>"- "+x.student_name+" | "+x.form+" | "+x.year+" | "+x.exam_type+" | Division "+(x.division??"—")+" | Points "+(x.points??"—")).join("\n")+"\nJumla ya rekodi: "+found.rows.length+"."
-   await save(memoryHash,"assistant",reply);return json({reply,fast:true,student_lookup:{source:"results_school",matches:found.rows.length,form:found.form,year:found.year,exam:found.exam}})
+   if(!found.ok)reply="Sikuweza kusoma taarifa za mwanafunzi au matokeo kutoka Supabase. Hakuna taarifa iliyobuniwa; jaribu tena."
+   else if(found.needs_form)reply="Nimemtambua "+found.name+", lakini sijapata kidato chake kwenye ramani ya usajili. Tafadhali taja kidato."
+   else if(!found.rows.length)reply="Nimemtambua "+found.name+" ("+found.form+"), lakini hakuna rekodi ya "+found.exam+" ya mwaka "+found.year+" iliyopatikana kwenye jedwali results_school."
+   else reply="Nimepata matokeo ya "+found.name+" kwenye Supabase:\\n"+found.rows.map((x:any)=>"- "+x.student_name+" | "+x.form+" | "+x.year+" | "+x.exam_type+" | Division "+(x.division??"—")+" | Points "+(x.points??"—")+" | Wastani "+(x.total_average??"—")+"\\n  Masomo: "+JSON.stringify(x.subjects??{})).join("\\n")+"\\nJumla ya rekodi: "+found.rows.length+"."
+   await save(memoryHash,"assistant",reply);return json({reply,fast:true,student_lookup:{source:"student_registration_map + results_school",matches:found.rows.length,form:found.form,year:found.year,exam:found.exam,alias_matched:found.matched_alias??false}})
   }
   if(/\b(table|tables|jedwali|maj jedwali|schema|columns)\b/i.test(prompt)){
    const all=await counts()
