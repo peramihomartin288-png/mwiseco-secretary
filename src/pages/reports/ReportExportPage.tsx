@@ -116,7 +116,9 @@ export default function ReportExportPage() {
   const [zipBlob, setZipBlob] = useState<Blob | null>(null)
   const [busy, setBusy] = useState(true)
   const [elapsedSeconds, setElapsedSeconds] = useState(0)
+  const [retryCount, setRetryCount] = useState(0)
   const startedAtRef = useRef(0)
+  const downloadUrlRef = useRef<string | null>(null)
 
   useEffect(() => {
     if (!payload || !students.length || !payload.exam || !payload.form || !payload.year) {
@@ -126,6 +128,13 @@ export default function ReportExportPage() {
     }
 
     let cancelled = false
+    setCompleted(0)
+    setZipPercent(0)
+    setZipBlob(null)
+    setError('')
+    setIndex(0)
+    setElapsedSeconds(0)
+    setStatus('Inaandaa maandalizi ya ripoti...')
     startedAtRef.current = Date.now()
     const timer = window.setInterval(() => {
       if (startedAtRef.current) setElapsedSeconds(Math.floor((Date.now() - startedAtRef.current) / 1000))
@@ -150,9 +159,9 @@ export default function ReportExportPage() {
           setStatus(`Inasubiri taarifa za ripoti ya ${students[i].student_name || students[i].student_number}...`)
           while (!element) {
             if (cancelled) return
-            const expectedStudent = String(students[i].student_number || students[i].student_name || '')
+            const expectedStudent = String(students[i].student_number || students[i].student_name || '').trim()
             element = Array.from(document.querySelectorAll<HTMLElement>('[data-report-ready="true"]'))
-              .find(node => node.getAttribute('data-report-student') === expectedStudent) ?? null
+              .find(node => String(node.getAttribute('data-report-student') || '').trim() === expectedStudent) ?? null
             if (!element) await wait(150)
           }
           await waitForReportAssets(element)
@@ -190,26 +199,42 @@ export default function ReportExportPage() {
         setZipPercent(100)
         setStatus('ZIP imekamilika. Iko tayari kupakuliwa.')
       } catch (err: any) {
-        if (!cancelled) setError(err?.message || 'Imeshindikana kuandaa ZIP.')
+        if (!cancelled) {
+          const message = err?.message || 'Imeshindikana kuandaa ZIP.'
+          setError(message)
+          setStatus('Maandalizi yamesimama kutokana na hitilafu.')
+        }
       } finally {
         if (!cancelled) setBusy(false)
       }
     }
     run()
     return () => { cancelled = true; window.clearInterval(timer) }
-  }, [payload, students])
+  }, [payload, students, retryCount])
+
+  useEffect(() => () => {
+    if (downloadUrlRef.current) URL.revokeObjectURL(downloadUrlRef.current)
+  }, [])
 
   const progress = students.length ? Math.round((completed / students.length) * 100) : 0
+  const formatDuration = (seconds: number) => {
+    const safe = Math.max(0, Math.floor(seconds))
+    const hours = Math.floor(safe / 3600)
+    const minutes = Math.floor((safe % 3600) / 60)
+    const secs = safe % 60
+    return hours > 0 ? `${hours} saa ${minutes} dk` : minutes > 0 ? `${minutes} dk ${secs} sek` : `${secs} sek`
+  }
+
   const downloadZip = () => {
     if (!zipBlob || !payload) return
-    const url = URL.createObjectURL(zipBlob)
+    const url = downloadUrlRef.current || URL.createObjectURL(zipBlob)
+    downloadUrlRef.current = url
     const link = document.createElement('a')
     link.href = url
     link.download = `Ripoti_Darasa_${safeFilePart(payload.form)}_${payload.year}.zip`
     document.body.appendChild(link)
     link.click()
     link.remove()
-    window.setTimeout(() => URL.revokeObjectURL(url), 30000)
   }
 
   if (!payload || !students.length) return (
@@ -226,44 +251,82 @@ export default function ReportExportPage() {
 
   return (
     <AppLayout>
-      <main className="mx-auto max-w-4xl space-y-5 p-4">
-        <div className="rounded-2xl bg-gradient-to-r from-slate-950 via-indigo-950 to-blue-900 p-6 text-white shadow-lg">
-          <p className="text-xs font-bold uppercase tracking-widest text-blue-200">MWISECO · Secretary</p>
-          <h1 className="mt-2 text-2xl font-bold sm:text-3xl">Report Export Center</h1>
-          <p className="mt-2 text-sm text-blue-100">{payload.form} · {payload.exam} · {payload.year}</p>
-        </div>
+      <main className="mx-auto max-w-5xl space-y-5 p-4 sm:p-6">
+        <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
+          <div className="bg-gradient-to-br from-slate-950 via-indigo-950 to-blue-900 px-5 py-6 text-white sm:px-8 sm:py-8">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-[0.18em] text-cyan-200">MWISECO · Secretary</p>
+                <h1 className="mt-2 text-2xl font-black sm:text-3xl">Pakua ripoti za darasa</h1>
+                <p className="mt-2 text-sm text-blue-100">{payload.form} · {payload.exam} · {payload.year}</p>
+              </div>
+              <span className="rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-bold text-cyan-100">PDF → ZIP</span>
+            </div>
+            <div className="mt-6 flex flex-wrap gap-2 text-xs font-semibold text-blue-100">
+              <span className="rounded-lg bg-white/10 px-3 py-2">{students.length} wanafunzi</span>
+              <span className="rounded-lg bg-white/10 px-3 py-2">PDF ya kila mwanafunzi</span>
+              <span className="rounded-lg bg-white/10 px-3 py-2">PDF moja ya darasa</span>
+            </div>
+          </div>
 
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="grid gap-4 p-5 sm:grid-cols-[1fr_230px] sm:p-8">
             <div>
-              <p className="text-sm font-semibold text-slate-500">Maendeleo ya kutengeneza PDF</p>
-              <p className="mt-1 text-3xl font-black tabular-nums text-indigo-700">{progress}%</p>
+              <div className="flex items-end justify-between gap-3">
+                <div>
+                  <p className="text-sm font-bold text-slate-500">Maendeleo ya maandalizi</p>
+                  <p className="mt-1 text-4xl font-black tracking-tight text-indigo-950">{progress}%</p>
+                </div>
+                <p className="pb-1 text-sm font-bold tabular-nums text-slate-600">{completed} / {students.length}</p>
+              </div>
+              <div className="mt-4 h-3 overflow-hidden rounded-full bg-slate-100">
+                <div className="h-full rounded-full bg-indigo-600 transition-all duration-300" style={{ width: `${progress}%` }} />
+              </div>
+              <div className="mt-5 rounded-2xl border border-indigo-100 bg-indigo-50/70 p-4">
+                <div className="flex items-center gap-2">
+                  <span className={`h-2.5 w-2.5 rounded-full ${error ? 'bg-red-500' : zipBlob ? 'bg-emerald-500' : 'animate-pulse bg-indigo-500'}`} />
+                  <p className="text-xs font-bold uppercase tracking-wide text-indigo-900">Hali ya mfumo</p>
+                </div>
+                <p className="mt-2 text-sm font-semibold leading-6 text-slate-800" aria-live="polite">{status}</p>
+                {busy && completed < students.length && <p className="mt-2 text-xs text-slate-600">Anayeandaliwa sasa: <strong>{students[index]?.student_name || students[index]?.student_number || 'Mwanafunzi'}</strong></p>}
+              </div>
+              <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <div className="rounded-xl border border-slate-200 p-3"><p className="text-xs text-slate-500">Zimekamilika</p><p className="mt-1 text-2xl font-black text-emerald-700">{completed}</p></div>
+                <div className="rounded-xl border border-slate-200 p-3"><p className="text-xs text-slate-500">Inayoandaliwa</p><p className="mt-1 text-2xl font-black text-indigo-700">{busy && completed < students.length ? 1 : 0}</p></div>
+                <div className="rounded-xl border border-slate-200 p-3"><p className="text-xs text-slate-500">Zilizobaki</p><p className="mt-1 text-2xl font-black text-amber-700">{Math.max(0, students.length - completed - (busy && completed < students.length ? 1 : 0))}</p></div>
+                <div className="rounded-xl border border-slate-200 p-3"><p className="text-xs text-slate-500">Muda uliopita</p><p className="mt-1 text-lg font-black tabular-nums text-slate-800">{formatDuration(elapsedSeconds)}</p></div>
+              </div>
+              {busy && <div className="mt-5 rounded-xl border border-slate-200 p-4">
+                <div className="flex justify-between text-xs font-bold text-slate-600"><span>Kuunganisha faili za ZIP</span><span>{zipPercent}%</span></div>
+                <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${zipPercent}%` }} /></div>
+              </div>}
+              {error && <div role="alert" className="mt-5 rounded-2xl border border-red-200 bg-red-50 p-4">
+                <p className="text-sm font-bold text-red-900">Hitilafu imetokea</p>
+                <p className="mt-1 break-words text-sm text-red-800">{error}</p>
+                <button onClick={() => setRetryCount(value => value + 1)} className="mt-3 rounded-xl bg-red-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-red-800">Jaribu tena kutengeneza ZIP</button>
+              </div>}
+              {zipBlob && <div className="mt-5 rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
+                <p className="text-sm font-bold text-emerald-900">ZIP iko tayari</p>
+                <p className="mt-1 text-xs text-emerald-800">Faili lina PDF {students.length} za wanafunzi pamoja na PDF moja ya darasa zima.</p>
+              </div>}
             </div>
-            <div className="text-right">
-              <p className="text-sm font-bold text-slate-800">{completed} / {students.length}</p>
-              <p className="text-xs text-slate-500">Ripoti zimekamilika</p>
-            </div>
+
+            <aside className="rounded-2xl bg-slate-50 p-4 sm:p-5">
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-500">Yaliyomo kwenye ZIP</p>
+              <div className="mt-4 space-y-3">
+                <div className="flex items-center gap-3 rounded-xl bg-white p-3"><span className="grid h-9 w-9 place-items-center rounded-lg bg-indigo-100 text-sm font-black text-indigo-800">PDF</span><div><p className="text-sm font-bold text-slate-800">Ripoti binafsi</p><p className="text-xs text-slate-500">{students.length} faili</p></div></div>
+                <div className="flex items-center gap-3 rounded-xl bg-white p-3"><span className="grid h-9 w-9 place-items-center rounded-lg bg-emerald-100 text-sm font-black text-emerald-800">PDF</span><div><p className="text-sm font-bold text-slate-800">Ripoti ya darasa</p><p className="text-xs text-slate-500">Faili 1 la pamoja</p></div></div>
+              </div>
+              <div className="mt-5 border-t border-slate-200 pt-4">
+                <p className="text-xs leading-5 text-slate-600">Ubora wa PDF unabaki A4, picha ya PNG na kiwango cha scale 3.</p>
+                <p className="mt-2 text-xs leading-5 text-slate-600">Hakuna kikomo cha muda kilichowekwa. Acha ukurasa wazi hadi ZIP ikamilike.</p>
+              </div>
+            </aside>
           </div>
-          <div className="mt-4 h-3 overflow-hidden rounded-full bg-slate-100">
-            <div className="h-full rounded-full bg-indigo-600 transition-all duration-300" style={{ width: `${progress}%` }} />
+
+          <div className="flex flex-wrap gap-3 border-t border-slate-200 bg-white px-5 py-5 sm:px-8">
+            <button onClick={downloadZip} disabled={!zipBlob} className="rounded-xl bg-emerald-700 px-5 py-3 text-sm font-bold text-white shadow-sm hover:bg-emerald-800 disabled:cursor-not-allowed disabled:bg-slate-300">Pakua ZIP {zipBlob ? 'sasa' : 'baada ya kukamilika'}</button>
+            <button onClick={() => navigate('/dashboard/reports')} className="rounded-xl border border-slate-300 bg-white px-5 py-3 text-sm font-bold text-slate-700 hover:bg-slate-50">{busy ? 'Sitisha na urudi' : 'Rudi kwenye ripoti'}</button>
           </div>
-          <p className="mt-3 text-sm font-medium text-slate-700" aria-live="polite">{status}</p>
-          <div className="mt-5 grid grid-cols-2 gap-3">
-            <div className="rounded-xl border border-indigo-100 bg-indigo-50 p-3"><p className="text-xs font-semibold text-indigo-700">Muda uliopita</p><p className="mt-1 text-lg font-black tabular-nums text-indigo-950">{formatDuration(elapsedSeconds)}</p></div>
-            <div className="rounded-xl border-2 border-emerald-200 bg-emerald-50 p-4"><p className="text-xs font-bold text-emerald-800">KIKOMO CHA MUDA</p><p className="mt-2 text-2xl font-black text-emerald-950">Hakipo</p><p className="mt-1 text-[11px] text-emerald-800">Mfumo utaendelea kusubiri hadi maandalizi yakamilike au ukurasa ufungwe.</p></div>
-          </div>
-          <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
-            <div className="rounded-xl bg-emerald-50 p-3"><p className="text-xs text-emerald-700">Zimekamilika</p><p className="mt-1 text-xl font-bold text-emerald-900">{completed}</p></div>
-            <div className="rounded-xl bg-blue-50 p-3"><p className="text-xs text-blue-700">Zinazoandaliwa</p><p className="mt-1 text-xl font-bold text-blue-900">{busy && completed < students.length ? 1 : 0}</p></div>
-            <div className="col-span-2 rounded-xl bg-amber-50 p-3 sm:col-span-1"><p className="text-xs text-amber-700">Zilizobaki</p><p className="mt-1 text-xl font-bold text-amber-900">{Math.max(0, students.length - completed - (busy && completed < students.length ? 1 : 0))}</p></div>
-          </div>
-          {busy && <div className="mt-5"><div className="flex justify-between text-xs font-semibold text-slate-600"><span>Kuunganisha ZIP</span><span>{zipPercent}%</span></div><div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${zipPercent}%` }} /></div></div>}
-          {error && <div role="alert" className="mt-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</div>}
-          <div className="mt-6 flex flex-wrap gap-3">
-            <button onClick={downloadZip} disabled={!zipBlob} className="rounded-xl bg-emerald-700 px-5 py-3 text-sm font-bold text-white shadow-sm hover:bg-emerald-800 disabled:cursor-not-allowed disabled:bg-slate-300">Pakua ZIP {zipBlob ? 'Sasa' : 'baada ya kukamilika'}</button>
-            <button onClick={() => navigate('/dashboard/reports')} className="rounded-xl border border-slate-300 bg-white px-5 py-3 text-sm font-bold text-slate-700 hover:bg-slate-50">Rudi kwenye Ripoti</button>
-          </div>
-          <p className="mt-4 text-xs text-slate-500">Kila mwanafunzi atakuwa na PDF yake ndani ya ZIP. Pia ZIP itakuwa na PDF moja ya darasa zima. Usifunge ukurasa huu hadi maandalizi yakamilike.</p>
         </section>
       </main>
       <div className="fixed left-[-1100px] top-0 z-[-1] w-[1000px] pointer-events-none" aria-hidden="true">
@@ -271,4 +334,5 @@ export default function ReportExportPage() {
       </div>
     </AppLayout>
   )
+}
 }
