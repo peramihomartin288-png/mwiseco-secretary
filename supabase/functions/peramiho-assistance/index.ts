@@ -399,13 +399,5 @@ async function handleRequest(req:Request){
  }catch(e){console.error("Peramiho Assistance",e instanceof Error?e.message:"unknown");return json({error:e instanceof Error?e.message:"Hitilafu ya ndani."},500)}
 }
 
-Deno.serve(async(req:Request)=>{
- if(req.method!=="POST")return await handleRequest(req)
- let payload:any={}
- try{payload=await req.clone().json()}catch{}
- const prompt=typeof payload?.message==="string"?payload.message:""
- if(!prompt||payload?.action==="history"||/(?:thibitisha|approve|rollback|rejesha marekebisho|rudisha mabadiliko)\s+[0-9a-f-]{36}|(?:ongeza|ingiza|weka|hifadhi|badilisha|update|futa|delete|ondoa)\s/i.test(prompt))return await handleRequest(req)
- let timer:number|undefined
- const timeout=new Promise<Response>(resolve=>{timer=setTimeout(()=>resolve(json({reply:"Ombi hili linahitaji muda zaidi ya sekunde 5. Hakuna mabadiliko ya data yaliyofanyika; tafadhali jaribu kuligawa swali katika sehemu fupi.",fast:true,timeout:true})),4500) as unknown as number})
- try{return await Promise.race([handleRequest(req),timeout])}finally{if(timer!==undefined)clearTimeout(timer)}
-})
+
+Deno.serve(handleRequest)
