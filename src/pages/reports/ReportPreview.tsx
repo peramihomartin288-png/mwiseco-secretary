@@ -136,7 +136,7 @@ function buildReportRankings(data: any[], examTypes: string[]): Map<string, Stud
   return result
 }
 
-export async function preloadReportExportData(form: string, exam: string, year: string): Promise<void> {
+export async function preloadReportExportData(form: string, exam: string, year: string): Promise<{ info: any; rankings: Map<string, StudentReportRanks> }> {
   const cacheKey = `${form}|${exam}|${year}`
   const examTypes = exam === 'Terminal' ? ['March', 'June']
     : exam === 'Annual' ? ['Midannual', 'Annual']
@@ -173,7 +173,8 @@ export async function preloadReportExportData(form: string, exam: string, year: 
     reportComputedRankings.set(cacheKey, computed)
     computed.catch(() => reportComputedRankings.delete(cacheKey))
   }
-  await reportComputedRankings.get(cacheKey)
+  const rankings = await reportComputedRankings.get(cacheKey)!
+  return { info: await infoRequest, rankings }
 }
 
 
@@ -193,7 +194,7 @@ const getDivision = (points: number) => {
   return '0'
 }
 
-export default function ReportPreview({ student, exam, form, year, onBack, batchMode = false }: any) {
+export default function ReportPreview({ student, exam, form, year, onBack, batchMode = false, preloadedData }: any) {
   const [info, setInfo] = useState<any>(null)
   const [loading, setLoading] = useState(true)
   const [rank, setRank] = useState<{ position: number; total: number } | null>(null)
@@ -222,6 +223,11 @@ export default function ReportPreview({ student, exam, form, year, onBack, batch
 
 
   useEffect(() => {
+    if (preloadedData) {
+      setInfo(preloadedData.info)
+      setLoading(false)
+      return
+    }
     const fetchInfo = async () => {
       const cacheKey = `${form}|${exam}|${year}`
       let request = reportInfoRequests.get(cacheKey)
@@ -238,9 +244,16 @@ export default function ReportPreview({ student, exam, form, year, onBack, batch
       setLoading(false)
     }
     fetchInfo()
-  }, [form, exam, year])
+  }, [form, exam, year, preloadedData])
 
   useEffect(() => {
+    if (preloadedData?.rankings) {
+      const own = preloadedData.rankings.get(reportIdentityKey(student))
+      setRank(own?.rank ?? null)
+      setSubjectRanks(own?.subjectRanks ?? {})
+      setRankReady(true)
+      return
+    }
     let cancelled = false
     const computeRank = async () => {
       const examTypes = exam === 'Terminal' ? ['March', 'June']
@@ -282,7 +295,7 @@ export default function ReportPreview({ student, exam, form, year, onBack, batch
     }
     computeRank()
     return () => { cancelled = true }
-  }, [exam, form, year, student.student_number])
+  }, [exam, form, year, student.student_number, preloadedData])
 
   const subjectRows = useMemo<SubjectRow[]>(() => {
     const subjects = student.subjects || {}
