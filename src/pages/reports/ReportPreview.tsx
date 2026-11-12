@@ -38,7 +38,7 @@ const getDivision = (points: number) => {
   return '0'
 }
 
-export default function ReportPreview({ student, exam, form, year, onBack }: any) {
+export default function ReportPreview({ student, exam, form, year, onBack, batchMode = false }: any) {
   const [info, setInfo] = useState<any>(null)
   const [loading, setLoading] = useState(true)
   const [rank, setRank] = useState<{ position: number; total: number } | null>(null)
@@ -315,9 +315,9 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
         .report-container h2, .report-container h3, .report-container h4 { color: black !important; }
       `}</style>
 
-      <div className="report-container w-full max-w-full sm:max-w-[210mm] bg-white border border-slate-300 p-4 sm:p-6 shadow-lg print:shadow-none print:border-0 overflow-hidden">
+      <div data-report-ready={!loading ? 'true' : 'false'} className="report-container w-full max-w-full sm:max-w-[210mm] bg-white border border-slate-300 p-4 sm:p-6 shadow-lg print:shadow-none print:border-0 overflow-hidden">
         
-        <div className="flex justify-between mb-4 print:hidden">
+        {!batchMode && <div className="flex justify-between mb-4 print:hidden">
           <button onClick={onBack} className="px-4 py-2 border rounded-lg text-sm font-bold bg-white hover:bg-slate-50">← Rudi kwenye Orodha</button>
           <button onClick={handlePrintReport} className="px-4 py-2 bg-indigo-700 text-white rounded-lg text-sm font-bold hover:bg-indigo-800">Chapisha / Pakua PDF</button>
         </div>
@@ -511,11 +511,11 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
       </div>
 
       {/* UPANDE WA NYUMA WA KARATASI: hutumika kwa uchapishaji wa pande mbili */}
-      <div className="report-back-page hidden print:block bg-white text-black font-serif">
+      {!batchMode && <div className="report-back-page hidden print:block bg-white text-black font-serif">
         <div className="text-center font-bold text-[16px] uppercase tracking-wide">
           MZAZI/MALEZI WA {student.student_name}
         </div>
-      </div>
+      </div>}
     </div>
   )
 }
