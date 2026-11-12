@@ -108,6 +108,7 @@ export default function ReportExportPage() {
   const navigate = useNavigate()
   const payload = location.state as ExportState | null
   const students = useMemo(() => Array.isArray(payload?.students) ? payload!.students : [], [payload])
+  const exceedsStudentLimit = students.length > 100
   const [index, setIndex] = useState(0)
   const [completed, setCompleted] = useState(0)
   const [zipPercent, setZipPercent] = useState(0)
@@ -124,6 +125,11 @@ export default function ReportExportPage() {
   useEffect(() => {
     if (!payload || !students.length || !payload.exam || !payload.form || !payload.year) {
       setError('Taarifa za darasa hazijapatikana. Rudi kwenye ripoti uchague darasa tena.')
+      setBusy(false)
+      return
+    }
+    if (students.length > 100) {
+      setError('Kikomo ni wanafunzi 100 kwa ZIP moja. Punguza idadi ya wanafunzi kisha jaribu tena.')
       setBusy(false)
       return
     }
@@ -248,7 +254,7 @@ export default function ReportExportPage() {
     link.remove()
   }
 
-  if (!payload || !students.length) return (
+  if (!payload || !students.length || exceedsStudentLimit) return (
     <AppLayout>
       <main className="mx-auto max-w-3xl p-5">
         <div className="rounded-2xl border bg-white p-6">
@@ -328,7 +334,7 @@ export default function ReportExportPage() {
                 <div className="flex items-center gap-3 rounded-xl bg-white p-3"><span className="grid h-9 w-9 place-items-center rounded-lg bg-emerald-100 text-sm font-black text-emerald-800">PDF</span><div><p className="text-sm font-bold text-slate-800">Ripoti ya darasa</p><p className="text-xs text-slate-500">Faili 1 la pamoja</p></div></div>
               </div>
               <div className="mt-5 border-t border-slate-200 pt-4">
-                <p className="text-xs leading-5 text-slate-600">Ubora wa PDF unabaki A4, picha ya PNG na kiwango cha scale 3.</p>
+                <p className="text-xs leading-5 text-slate-600">Ubora wa PDF unabaki A4, picha ya JPEG High Quality na kiwango cha scale 3.</p>
                 <p className="mt-2 text-xs leading-5 text-slate-600">Hakuna kikomo cha muda kilichowekwa. Acha ukurasa wazi hadi ZIP ikamilike.</p>
               </div>
             </aside>
