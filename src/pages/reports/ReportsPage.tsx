@@ -234,8 +234,8 @@ export default function ReportsPage() {
       setZipRangeError('Namba ya mwisho lazima iwe kubwa au sawa na namba ya mwanzo.')
       return
     }
-    if (last.sequence - first.sequence + 1 > 50) {
-      setZipRangeError('Kikomo ni wanafunzi 50 kwa ZIP moja. Chagua kiwango kisichozidi 50.')
+    if (last.sequence - first.sequence + 1 > 100) {
+      setZipRangeError('Kikomo ni wanafunzi 100 kwa ZIP moja. Chagua kiwango kisichozidi 100.')
       return
     }
     const selected = rankedStudents.filter(student => {
@@ -247,8 +247,8 @@ export default function ReportsPage() {
       setZipRangeError('Hakuna wanafunzi waliopatikana ndani ya namba ulizochagua.')
       return
     }
-    if (selected.length > 50) {
-      setZipRangeError('ZIP moja haiwezi kuzidi wanafunzi 50.')
+    if (selected.length > 100) {
+      setZipRangeError('ZIP moja haiwezi kuzidi wanafunzi 100.')
       return
     }
     setZipRangeError('')
@@ -358,7 +358,7 @@ export default function ReportsPage() {
                   <button type="button" onClick={() => { setStudentSearch(''); setDivisionFilter('ALL'); setGpaFilter('ALL') }} className="rounded-lg border bg-white px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100">Ondoa filter zote</button>
                   <div className="w-full rounded-xl border border-indigo-200 bg-indigo-50 p-3">
                     <p className="text-sm font-bold text-indigo-950">Pakua ripoti kwa namba za wanafunzi (ZIP)</p>
-                    <p className="mt-1 text-xs text-indigo-800">Weka namba ya mwanzo na ya mwisho. Kila ZIP ina kiwango cha juu cha wanafunzi 50.</p>
+                    <p className="mt-1 text-xs text-indigo-800">Weka namba ya mwanzo na ya mwisho. Kila ZIP ina kiwango cha juu cha wanafunzi 100.</p>
                     <div className="mt-3 grid gap-2 sm:grid-cols-2">
                       <label className="text-xs font-semibold text-slate-700">Kuanzia namba
                         <input value={zipStartNumber} onChange={e => { setZipStartNumber(e.target.value.toUpperCase()); setZipRangeError('') }} placeholder="S3375/0001" className="mt-1 w-full rounded-lg border bg-white px-3 py-2 text-sm font-normal" />
@@ -368,7 +368,7 @@ export default function ReportsPage() {
                       </label>
                     </div>
                     {zipRangeError && <p role="alert" className="mt-2 text-xs font-semibold text-red-700">{zipRangeError}</p>}
-                    <button type="button" onClick={handleDownloadClassZip} disabled={!isInfoSaved || rankedStudents.length === 0 || loadingStudents || !zipStartNumber.trim() || !zipEndNumber.trim()} className="mt-3 w-full rounded-lg bg-indigo-700 px-3 py-3 text-sm font-bold text-white hover:bg-indigo-800 disabled:cursor-not-allowed disabled:opacity-40">Tengeneza ZIP ya namba hizi (kiwango cha juu 50)</button>
+                    <button type="button" onClick={handleDownloadClassZip} disabled={!isInfoSaved || rankedStudents.length === 0 || loadingStudents || !zipStartNumber.trim() || !zipEndNumber.trim()} className="mt-3 w-full rounded-lg bg-indigo-700 px-3 py-3 text-sm font-bold text-white hover:bg-indigo-800 disabled:cursor-not-allowed disabled:opacity-40">Tengeneza ZIP ya namba hizi (kiwango cha juu 100)</button>
                   </div>
                 </div>
               </div>
