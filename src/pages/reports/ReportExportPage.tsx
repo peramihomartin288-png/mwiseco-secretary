@@ -228,7 +228,7 @@ export default function ReportExportPage() {
           <p className="mt-3 text-sm font-medium text-slate-700" aria-live="polite">{status}</p>
           <div className="mt-5 grid grid-cols-2 gap-3">
             <div className="rounded-xl border border-indigo-100 bg-indigo-50 p-3"><p className="text-xs font-semibold text-indigo-700">Muda uliopita</p><p className="mt-1 text-lg font-black tabular-nums text-indigo-950">{formatDuration(elapsedSeconds)}</p></div>
-            <div className="rounded-xl border border-emerald-100 bg-emerald-50 p-3"><p className="text-xs font-semibold text-emerald-700">Muda unaokadiriwa kubaki</p><p className="mt-1 text-lg font-black tabular-nums text-emerald-950">{!busy ? 'Imekamilika' : etaSeconds === null ? 'Inakokotoa...' : formatDuration(etaSeconds)}</p></div>
+            <div className="rounded-xl border-2 border-emerald-200 bg-emerald-50 p-4"><p className="text-xs font-bold text-emerald-800">MUDA UNAOKADIRIWA KUBAKI</p><p className="mt-2 text-2xl font-black tabular-nums text-emerald-950">{!busy ? 'Imekamilika' : etaSeconds !== null ? formatDuration(etaSeconds) : elapsedSeconds > 0 ? '~ ' + formatDuration(elapsedSeconds * Math.max(1, students.length - completed)) : 'Inapima kasi...'}</p><p className="mt-1 text-[11px] text-emerald-800">{etaSeconds === null && completed === 0 ? 'Makadirio ya awali; yataboreshwa baada ya PDF ya kwanza.' : 'Husasishwa kila sekunde'}</p></div>
           </div>
           <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
             <div className="rounded-xl bg-emerald-50 p-3"><p className="text-xs text-emerald-700">Zimekamilika</p><p className="mt-1 text-xl font-bold text-emerald-900">{completed}</p></div>
