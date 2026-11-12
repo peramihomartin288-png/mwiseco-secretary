@@ -142,7 +142,6 @@ export default function ReportExportPage() {
 
         for (let i = 0; i < students.length; i++) {
           if (cancelled) return
-          const pdfStartedAt = Date.now()
           setStatus(`Inaandaa ripoti ya ${students[i].student_name || students[i].student_number} (${i + 1}/${students.length})...`)
           setIndex(i)
           await yieldToBrowser()
