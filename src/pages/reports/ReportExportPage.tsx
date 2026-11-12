@@ -159,16 +159,13 @@ export default function ReportExportPage() {
 
           let element: HTMLElement | null = null
           setStatus(`Inasubiri taarifa za ripoti ya ${students[i].student_name || students[i].student_number}...`)
-          const deadline = Date.now() + 45000
-          while (Date.now() < deadline) {
+          while (!element) {
             if (cancelled) return
             const expectedStudent = String(students[i].student_number || students[i].student_name || '')
             element = Array.from(document.querySelectorAll<HTMLElement>('[data-report-ready="true"]'))
               .find(node => node.getAttribute('data-report-student') === expectedStudent) ?? null
-            if (element) break
-            await wait(150)
+            if (!element) await wait(150)
           }
-          if (!element) throw new Error(`Ripoti ya ${students[i].student_name || students[i].student_number} haikupata taarifa zote ndani ya sekunde 45. Hakikisha intaneti ipo kisha jaribu tena.`)
           await waitForReportAssets(element)
 
           const canvas = await window.html2canvas(element, {
