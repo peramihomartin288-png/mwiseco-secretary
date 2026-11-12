@@ -431,7 +431,7 @@ export default function ReportPreview({ student, exam, form, year, onBack, batch
           object-position: center center !important;
           margin: 1mm auto 0 !important;
         }
-        .report-container td, .report-container th { box-sizing: border-box !important; text-align: center !important; vertical-align: middle !important; }\n        .report-container td:nth-child(2), .report-container th.text-left { text-align: left !important; }\n        .report-container h2, .report-container h3, .report-container h4 { color: black !important; }
+        .report-container td, .report-container th { box-sizing: border-box !important; text-align: center !important; vertical-align: middle !important; padding-top: 4px !important; padding-bottom: 4px !important; }\n        .report-container td:nth-child(2) { text-align: left !important; }\n        .report-container h2, .report-container h3, .report-container h4 { color: black !important; }
       `}</style>
 
       <div data-report-ready={!loading && rankReady ? 'true' : 'false'} data-report-student={String(student?.student_number || student?.student_name || '')} className="report-container box-border w-full max-w-full sm:max-w-[210mm] bg-white border border-slate-300 p-4 sm:p-6 shadow-lg print:shadow-none print:border-0">
