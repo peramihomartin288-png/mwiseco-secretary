@@ -23,6 +23,8 @@ export default function PeramihoAssistance() {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
+  const [thinkingStage, setThinkingStage] = useState('')
+  const [thinkingStep, setThinkingStep] = useState(0)
   const [loadingHistory, setLoadingHistory] = useState(true)
   const [error, setError] = useState('')
   const [newEvents, setNewEvents] = useState<DataEvent[]>([])
@@ -37,7 +39,7 @@ export default function PeramihoAssistance() {
       headers: { 'Content-Type': 'application/json', apikey: API_KEY, 'x-mwiseco-admin-session': token },
       body: JSON.stringify(payload),
       cache: 'no-store',
-      signal: AbortSignal.timeout(5000),
+      signal: AbortSignal.timeout(120000),
     })
     const data = await response.json().catch(() => ({}))
     if (!response.ok) throw new Error(data?.error || 'Imeshindikana kupata jibu la AI.')
@@ -78,6 +80,26 @@ export default function PeramihoAssistance() {
     const timer = window.setInterval(() => { void checkNewEvents() }, 45000)
     return () => window.clearInterval(timer)
   }, [checkNewEvents])
+
+  useEffect(() => {
+    if (!sending) { setThinkingStage(''); setThinkingStep(0); return }
+    const steps = [
+      'Inachambua swali lako',
+      'Inachagua chanzo cha taarifa kinachohitajika',
+      'Inasoma na kukagua taarifa husika',
+      'Inatengeneza jibu linaloeleweka',
+    ]
+    setThinkingStep(0)
+    setThinkingStage(steps[0])
+    const timer = window.setInterval(() => {
+      setThinkingStep(current => {
+        const next = Math.min(current + 1, steps.length - 1)
+        setThinkingStage(steps[next])
+        return next
+      })
+    }, 2200)
+    return () => window.clearInterval(timer)
+  }, [sending])
 
   const sendMessage = async (event?: FormEvent, suggested?: string) => {
     event?.preventDefault()
@@ -186,7 +208,14 @@ export default function PeramihoAssistance() {
                 </div>
               </div>
             ))}
-            {sending && <div className="text-sm text-slate-500">Peramiho Assistance inaandika...</div>}
+            {sending && <div className="mx-auto flex w-full max-w-[92%] items-start gap-3 rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-950 sm:max-w-[82%]" role="status" aria-live="polite">
+                <span className="mt-0.5 inline-block h-4 w-4 animate-spin rounded-full border-2 border-sky-300 border-t-sky-700" />
+                <div className="min-w-0">
+                  <p className="font-semibold">Peramiho Assistance inafikiri</p>
+                  <p className="mt-1">{thinkingStage || 'Inaanza kuchambua ombi...'}</p>
+                  <p className="mt-1 text-xs text-sky-700">Hatua hizi zinaonyesha mchakato wa kazi kwa ujumla, si mawazo ya ndani ya AI.</p>
+                </div>
+              </div>}
             {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
             <div ref={bottomRef} />
           </div>
@@ -206,7 +235,7 @@ export default function PeramihoAssistance() {
                 {sending ? '...' : 'Tuma'}
               </button>
             </div>
-            <p className="pa-hint mt-2 text-[11px]">Maswali ya kawaida hujibiwa bila kusoma database. Kwa mabadiliko ya taarifa, update/delete huhitaji uthibitisho wako wa wazi.</p>
+            <p className="pa-hint mt-2 text-[11px]">AI itaonyesha hatua za kazi inapochambua ombi. Maswali magumu yanaweza kuchukua muda zaidi; mabadiliko ya database bado yanahitaji uthibitisho wako.</p>
           </form>
         </section>
       </div>
