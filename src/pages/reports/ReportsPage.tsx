@@ -71,6 +71,8 @@ export default function ReportsPage() {
   const [selectedStudent, setSelectedStudent] = useState<Student | null>(null)
   const [step, setStep] = useState<'exams' | 'students' | 'info' | 'report'>('exams')
   const [bulkPrintMode, setBulkPrintMode] = useState(false)
+  const [bulkExportBusy, setBulkExportBusy] = useState(false)
+  const [bulkExportProgress, setBulkExportProgress] = useState('')
   useEffect(() => {
     const fetchExams = async () => {
       setLoadingGroups(true)
@@ -208,10 +210,79 @@ export default function ReportsPage() {
     setStep('report')
   }
 
+  const loadExternalScript = (src: string) => new Promise<void>((resolve, reject) => {
+    const existing = document.querySelector(`script[src="${src}"]`) as HTMLScriptElement | null
+    if (existing?.dataset.loaded === 'true') return resolve()
+    if (existing) { existing.addEventListener('load', () => resolve(), { once: true }); existing.addEventListener('error', () => reject(new Error('Imeshindikana kupakia maktaba ya PDF.')), { once: true }); return }
+    const script = document.createElement('script'); script.src = src; script.async = true
+    script.onload = () => { script.dataset.loaded = 'true'; resolve() }
+    script.onerror = () => reject(new Error('Imeshindikana kupakia maktaba ya PDF.'))
+    document.head.appendChild(script)
+  })
+
+  const safeFilePart = (value: unknown) => String(value ?? '').normalize('NFKD').replace(/[\\u0300-\\u036f]/g, '').replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || 'Mwanafunzi'
+
+  const handleDownloadClassZip = async () => {
+    if (!rankedStudents.length || !isInfoSaved || bulkExportBusy) return
+    setBulkExportBusy(true)
+    setBulkExportProgress('Inaandaa ripoti za wanafunzi...')
+    setBulkPrintMode(true)
+    try {
+      await new Promise(resolve => window.setTimeout(resolve, 1200))
+      await loadExternalScript('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js')
+      await loadExternalScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js')
+      await loadExternalScript('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js')
+      const html2canvas = (window as any).html2canvas
+      const JsPDF = (window as any).jspdf?.jsPDF
+      const JSZip = (window as any).JSZip
+      if (!html2canvas || !JsPDF || !JSZip) throw new Error('Maktaba za PDF/ZIP hazijapatikana.')
+      const items = Array.from(document.querySelectorAll<HTMLElement>('.bulk-report-item'))
+      const waitUntilReady = async () => {
+        const deadline = Date.now() + 120000
+        while (Date.now() < deadline) {
+          const ready = document.querySelectorAll('.bulk-report-item [data-report-ready="true"]').length
+          if (ready >= rankedStudents.length) return
+          setBulkExportProgress(`Inapakia taarifa za ripoti: ${ready}/${rankedStudents.length}`)
+          await new Promise(resolve => window.setTimeout(resolve, 350))
+        }
+        throw new Error('Baadhi ya ripoti hazikupata taarifa kwa wakati. Jaribu tena.')
+      }
+      await waitUntilReady()
+      const zip = new JSZip()
+      const combined = new JsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true })
+      for (let i = 0; i < items.length; i++) {
+        const element = items[i].querySelector<HTMLElement>('.report-container')
+        if (!element) continue
+        setBulkExportProgress(`Inatengeneza PDF ${i + 1} kati ya ${items.length}...`)
+        const canvas = await html2canvas(element, { scale: 1.35, useCORS: true, backgroundColor: '#ffffff', logging: false, windowWidth: 1000 })
+        const image = canvas.toDataURL('image/jpeg', 0.88)
+        const pdf = new JsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true })
+        pdf.addImage(image, 'JPEG', 0, 0, 210, 297, undefined, 'FAST')
+        const student = rankedStudents[i]
+        const filename = `${String(i + 1).padStart(3, '0')}_${safeFilePart(student.student_name)}_${safeFilePart(student.student_number)}.pdf`
+        zip.file(filename, pdf.output('blob'))
+        if (i > 0) combined.addPage()
+        combined.addImage(image, 'JPEG', 0, 0, 210, 297, undefined, 'FAST')
+        canvas.width = 1; canvas.height = 1
+      }
+      setBulkExportProgress('Inakusanya PDF zote kwenye ZIP...')
+      const combinedName = `Ripoti_Darasa_${safeFilePart(selectedExam?.form)}_${year}.pdf`
+      zip.file(combinedName, combined.output('blob'))
+      const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 5 } }, (meta: any) => setBulkExportProgress(`Inakamilisha ZIP: ${Math.round(meta.percent)}%`))
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a'); link.href = url
+      link.download = `Ripoti_Darasa_${safeFilePart(selectedExam?.form)}_${year}.zip`
+      document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url)
+      setBulkExportProgress(`Imekamilika: PDF ${items.length} za wanafunzi pamoja na PDF moja ya darasa zima.`)
+    } catch (err: any) {
+      setBulkExportProgress(err?.message || 'Imeshindikana kutengeneza ZIP.')
+    } finally { setBulkExportBusy(false) }
+  }
+
   const handlePrintClassReports = () => {
     if (!rankedStudents.length || !isInfoSaved) return
     setBulkPrintMode(true)
-    window.setTimeout(() => window.print(), 800)
+    window.setTimeout(() => window.print(), 1200)
   }
 
   const onInfoSaved = () => {
@@ -311,7 +382,6 @@ export default function ReportsPage() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   
                   <p className="text-xs text-slate-500">Mpangilio: Division bora → Points chache → jumla kubwa ya alama saba bora → alfabeti A–Z.</p>
-                  <p className="text-xs text-slate-500">Mpangilio: Division bora → Points chache → jumla kubwa ya alama saba bora → alfabeti A–Z.</p>
                   <button type="button" onClick={() => { setStudentSearch(''); setDivisionFilter('ALL'); setGpaFilter('ALL') }} className="rounded-lg border bg-white px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100">Ondoa filter zote</button>
                   <button type="button" onClick={handlePrintClassReports} disabled={!isInfoSaved || rankedStudents.length === 0 || loadingStudents} className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-40">Chapisha / PDF ya darasa zima ({rankedStudents.length})</button>
                 </div>
@@ -361,15 +431,15 @@ export default function ReportsPage() {
 
         {bulkPrintMode && step === 'students' && selectedExam && (
           <div className="bulk-print-controls flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 print:hidden">
-            <div><p className="font-bold text-emerald-900">Ripoti za darasa zima ziko tayari kuchapishwa</p><p className="text-xs text-emerald-700">Wanafunzi ${rankedStudents.length} · Mpangilio uleule wa orodha ya ripoti. Chagua “Save as PDF” kwenye dirisha la uchapishaji.</p></div>
-            <div className="flex gap-2"><button onClick={() => window.print()} className="rounded-lg bg-emerald-700 px-3 py-2 text-sm font-bold text-white">Chapisha / Save PDF</button><button onClick={() => setBulkPrintMode(false)} className="rounded-lg border bg-white px-3 py-2 text-sm font-bold">Funga</button></div>
+            <div><p className="font-bold text-emerald-900">Ripoti za darasa zima ziko tayari kuchapishwa</p><p className="text-xs text-emerald-700">Wanafunzi {rankedStudents.length} · Mpangilio uleule wa orodha ya ripoti.</p>{bulkExportProgress && <p className="mt-2 text-xs font-semibold text-emerald-800">{bulkExportProgress}</p>}</div>
+            <div className="flex flex-wrap gap-2"><button disabled={bulkExportBusy} onClick={handleDownloadClassZip} className="rounded-lg bg-indigo-700 px-3 py-2 text-sm font-bold text-white disabled:opacity-50">{bulkExportBusy ? 'Inaandaa ZIP...' : 'Pakua PDF zote (ZIP)'}</button><button onClick={() => window.print()} className="rounded-lg bg-emerald-700 px-3 py-2 text-sm font-bold text-white">PDF moja / Chapisha</button><button disabled={bulkExportBusy} onClick={() => { setBulkPrintMode(false); setBulkExportProgress('') }} className="rounded-lg border bg-white px-3 py-2 text-sm font-bold disabled:opacity-50">Funga</button></div>
           </div>
         )}
         {bulkPrintMode && step === 'students' && selectedExam && (
           <div className="bulk-class-print-pages">
             {rankedStudents.map((student, index) => (
               <div className="bulk-report-item" key={student.student_number || index}>
-                <ReportPreview student={student} exam={selectedExam.exam_type} form={selectedExam.form} year={year} onBack={() => setBulkPrintMode(false)} />
+                <ReportPreview student={student} exam={selectedExam.exam_type} form={selectedExam.form} year={year} onBack={() => setBulkPrintMode(false)} batchMode />
               </div>
             ))}
           </div>
