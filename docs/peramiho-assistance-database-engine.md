@@ -87,6 +87,15 @@ The exact registry must be reconciled against the live schema before enabling a 
 - Supabase security advisor reported 18 RLS-enabled tables with no policies and warnings for exposed SECURITY DEFINER import RPCs. These findings need a deliberate grant/policy review; do not blindly add broad policies or weaken RLS.
 - GitHub source and deployed Edge Function must be kept in sync. Do not deploy an untested source bundle over the live version.
 
+## Implementation progress on feature branch
+
+- Created branch `feature/peramiho-universal-database-assistant`; `main` and the live Supabase deployment were not changed.
+- Phase 1 read-engine groundwork is committed on the feature branch: a reviewed allowlist for 22 operational tables, model-generated JSON query plans, strict table/column/operator validation, bounded reads (maximum 100 rows per page), filters, sorting, count queries, and a plain-language response based only on the verified database result.
+- A read-only live-schema verification query checked every registered table/column against `information_schema.columns`; it returned no missing columns.
+- Sensitive authentication/session/approval tables are excluded from the query catalog. The read engine does not accept arbitrary SQL or model-invented identifiers.
+- The existing write engine is still the older restricted implementation (a small writable-table list and text-based approval). Phase 2 must replace/extend it with exact before/after previews, broader reviewed table permissions, approval fingerprints, and atomic apply/audit logic before the product can be described as a universal editor.
+- This branch has not yet been deployed to Supabase. The new read engine still needs automated/static tests and staging tests before deployment.
+
 ## Release acceptance criteria
 
 - Every approved operational table can be queried through validated plans, with safe limits and correct counts.
