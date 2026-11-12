@@ -73,6 +73,7 @@ export default function ReportExportPage() {
   const [elapsedSeconds, setElapsedSeconds] = useState(0)
   const [etaSeconds, setEtaSeconds] = useState<number | null>(null)
   const startedAtRef = useRef(0)
+  const etaTargetRef = useRef<number | null>(null)
 
   useEffect(() => {
     if (!payload || !students.length || !payload.exam || !payload.form || !payload.year) {
@@ -85,6 +86,7 @@ export default function ReportExportPage() {
     startedAtRef.current = Date.now()
     const timer = window.setInterval(() => {
       if (startedAtRef.current) setElapsedSeconds(Math.floor((Date.now() - startedAtRef.current) / 1000))
+      if (etaTargetRef.current) setEtaSeconds(Math.max(0, Math.ceil((etaTargetRef.current - Date.now()) / 1000)))
     }, 1000)
     const pdfDurations: number[] = []
     const run = async () => {
@@ -136,7 +138,9 @@ export default function ReportExportPage() {
           pdfDurations.push((Date.now() - pdfStartedAt) / 1000)
           const recentDurations = pdfDurations.slice(-8)
           const averageSeconds = recentDurations.reduce((sum, value) => sum + value, 0) / recentDurations.length
-          setEtaSeconds(Math.ceil(averageSeconds * (students.length - (i + 1))))
+          const remainingEstimate = Math.ceil(averageSeconds * (students.length - (i + 1)))
+          etaTargetRef.current = Date.now() + remainingEstimate * 1000
+          setEtaSeconds(remainingEstimate)
           await yieldToBrowser()
           if (i < students.length - 1) await wait(120)
         }
@@ -151,6 +155,7 @@ export default function ReportExportPage() {
         )
         if (cancelled) return
         setZipBlob(blob)
+        etaTargetRef.current = null
         setEtaSeconds(0)
         setZipPercent(100)
         setStatus('ZIP imekamilika. Iko tayari kupakuliwa.')
