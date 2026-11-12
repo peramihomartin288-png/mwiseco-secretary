@@ -242,8 +242,8 @@ export default function ReportsPage() {
       setZipRangeError('Hakuna wanafunzi waliopatikana ndani ya namba ulizochagua.')
       return
     }
-    if (selected.length !== last.sequence - first.sequence + 1) {
-      setZipRangeError(`Namba ulizochagua zina mapengo. Wanafunzi ${selected.length} tu wamepatikana; kagua namba za mwanzo na mwisho.`)
+    if (selected.length > 50) {
+      setZipRangeError('ZIP moja haiwezi kuzidi wanafunzi 50.')
       return
     }
     setZipRangeError('')
