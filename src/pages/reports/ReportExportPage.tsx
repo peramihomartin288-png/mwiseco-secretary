@@ -182,66 +182,13 @@ export default function ReportExportPage() {
 
           const canvas = await window.html2canvas(element, {
             scale: 3, useCORS: true, allowTaint: false, backgroundColor: '#ffffff',
-            logging: false, windowWidth: 794, width: 794, imageTimeout: 0,
-            onclone: (clonedDocument: Document) => {
-              const clonedReport = clonedDocument.querySelector<HTMLElement>('[data-report-ready="true"]')
-              if (clonedReport) {
-                clonedReport.style.boxSizing = 'border-box'
-                clonedReport.style.display = 'block'
-                clonedReport.style.width = '210mm'
-                clonedReport.style.minWidth = '210mm'
-                clonedReport.style.maxWidth = '210mm'
-                // Override print CSS that fixes the preview to exactly 297mm.
-                // The PDF capture must measure the full natural content height first.
-                clonedReport.style.setProperty('height', 'auto', 'important')
-                clonedReport.style.setProperty('min-height', '0', 'important')
-                clonedReport.style.setProperty('max-height', 'none', 'important')
-                clonedReport.style.setProperty('overflow', 'visible', 'important')
-                clonedReport.style.setProperty('padding', '9mm 10mm', 'important')
-                clonedReport.style.setProperty('display', 'block', 'important')
-                clonedReport.querySelectorAll<HTMLElement>('*').forEach(child => {
-                  child.style.setProperty('max-height', 'none', 'important')
-                  child.style.setProperty('overflow', 'visible', 'important')
-                  child.style.setProperty('flex-shrink', '1', 'important')
-                })
-                clonedReport.querySelectorAll<HTMLElement>('table, tr, td, th').forEach(node => {
-                  node.style.setProperty('height', 'auto', 'important')
-                })
-                clonedReport.querySelectorAll<HTMLElement>('table').forEach(table => {
-                  table.style.width = '100%'
-                  table.style.maxWidth = '100%'
-                  table.style.tableLayout = 'fixed'
-                })
-                clonedReport.querySelectorAll<HTMLElement>('td, th').forEach(cell => {
-                  cell.style.boxSizing = 'border-box'
-                  cell.style.textAlign = (cell as HTMLTableCellElement).cellIndex === 1 ? 'left' : 'center'
-                  cell.style.verticalAlign = 'middle'
-                  cell.style.paddingTop = '4px'
-                  cell.style.paddingBottom = '4px'
-                  cell.style.lineHeight = '1.3'
-                  cell.style.overflowWrap = 'anywhere'
-                  cell.style.wordBreak = 'normal'
-                })
-              }
-            },
+            logging: false, windowWidth: 1000, imageTimeout: 0,
           })
-          // Fit the complete rendered report onto one A4 page without cropping
-          // or distorting its aspect ratio. This also captures content that used
-          // to overflow below the fixed 297mm preview height.
-          const pageCanvas = document.createElement('canvas')
-          pageCanvas.width = 2480
-          pageCanvas.height = 3508
-          const pageContext = pageCanvas.getContext('2d')
-          if (!pageContext) throw new Error('Imeshindikana kuandaa ukurasa wa PDF.')
-          pageContext.fillStyle = '#ffffff'
-          pageContext.fillRect(0, 0, pageCanvas.width, pageCanvas.height)
-          const fitScale = Math.min(pageCanvas.width / canvas.width, pageCanvas.height / canvas.height)
-          const fittedWidth = canvas.width * fitScale
-          const fittedHeight = canvas.height * fitScale
-          pageContext.drawImage(canvas, (pageCanvas.width - fittedWidth) / 2, (pageCanvas.height - fittedHeight) / 2, fittedWidth, fittedHeight)
-          const pageImage = pageCanvas.toDataURL('image/jpeg', 0.90)
-          pageCanvas.width = 1
-          pageCanvas.height = 1
+          // Pass the canvas directly to jsPDF. Avoid creating a second, very large
+          // base64 PNG string in memory for every student on mobile devices.
+          // JPEG at high quality dramatically reduces full-page raster report size.
+          // Keep html2canvas scale 3 and A4 dimensions unchanged for sharp text/signatures.
+          const pageImage = canvas.toDataURL('image/jpeg', 0.90)
           const pdf = new JsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true })
           pdf.addImage(pageImage, 'JPEG', 0, 0, 210, 297, undefined, 'FAST')
           if (i > 0) combined.addPage()
