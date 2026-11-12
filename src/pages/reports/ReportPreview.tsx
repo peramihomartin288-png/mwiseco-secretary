@@ -368,7 +368,7 @@ export default function ReportPreview({ student, exam, form, year, onBack, batch
             padding: 9mm 10mm !important;
             border: 0 !important;
             box-shadow: none !important;
-            overflow: visible !important;
+            overflow: hidden !important;
             display: flex !important;
             flex-direction: column !important;
             justify-content: flex-start !important;
@@ -382,7 +382,7 @@ export default function ReportPreview({ student, exam, form, year, onBack, batch
           .report-container > * { flex-shrink: 0 !important; }
           .report-container { font-size: 11px !important; }
           .report-container table { width: 100% !important; font-size: 10.5px !important; }
-          .report-container td, .report-container th { padding: 2px 3px !important; line-height: 1.22 !important; overflow-wrap: anywhere !important; word-break: normal !important; text-align: center !important; vertical-align: middle !important; }
+          .report-container td, .report-container th { padding: 2px 3px !important; line-height: 1.22 !important; }
           .report-container p { font-size: 10.5px !important; line-height: 1.28 !important; margin-top: 2px !important; margin-bottom: 2px !important; }
           .report-container .mt-3 { margin-top: 8px !important; }
           .report-container .mb-3 { margin-bottom: 7px !important; }
@@ -431,10 +431,10 @@ export default function ReportPreview({ student, exam, form, year, onBack, batch
           object-position: center center !important;
           margin: 1mm auto 0 !important;
         }
-        .report-container td, .report-container th { box-sizing: border-box !important; text-align: center !important; vertical-align: middle !important; padding-top: 4px !important; padding-bottom: 4px !important; }\n        .report-container td:nth-child(2) { text-align: left !important; }\n        .report-container h2, .report-container h3, .report-container h4 { color: black !important; }
+        .report-container h2, .report-container h3, .report-container h4 { color: black !important; }
       `}</style>
 
-      <div data-report-ready={!loading && rankReady ? 'true' : 'false'} data-report-student={String(student?.student_number || student?.student_name || '')} className="report-container box-border w-full max-w-full sm:max-w-[210mm] bg-white border border-slate-300 p-4 sm:p-6 shadow-lg print:shadow-none print:border-0">
+      <div data-report-ready={!loading && rankReady ? 'true' : 'false'} data-report-student={String(student?.student_number || student?.student_name || '')} className="report-container w-full max-w-full sm:max-w-[210mm] bg-white border border-slate-300 p-4 sm:p-6 shadow-lg print:shadow-none print:border-0 overflow-hidden">
         
         {!batchMode && <div className="flex justify-between mb-4 print:hidden">
           <button onClick={onBack} className="px-4 py-2 border rounded-lg text-sm font-bold bg-white hover:bg-slate-50">← Rudi kwenye Orodha</button>
