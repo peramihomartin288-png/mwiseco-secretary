@@ -14,6 +14,7 @@ import UploadResults from './pages/results/UploadResults'
 import ProfilesList from './pages/profiles/ProfilesList'
 import ExamCentresList from './pages/exam_centres/ExamCentresList'
 import ReportsPage from './pages/reports/ReportsPage'
+import ReportExportPage from './pages/reports/ReportExportPage'
 import ReportListPage from './pages/reports/ReportListPage'
 import BackupPage from './pages/BackupPage'
 
@@ -54,6 +55,7 @@ export default function App() {
         
         <Route path="/dashboard/results" element={isLoggedIn ? <ResultsList /> : <Navigate to="/login" />} />
         <Route path="/dashboard/reports" element={isLoggedIn ? <ReportsPage /> : <Navigate to="/login" />} />
+        <Route path="/dashboard/reports/export" element={isLoggedIn ? <ReportExportPage /> : <Navigate to="/login" />} />
         <Route path="/dashboard/reports/list" element={isLoggedIn ? <ReportListPage /> : <Navigate to="/login" />} />
         <Route path="/dashboard/results/upload" element={isLoggedIn ? <UploadResults /> : <Navigate to="/login" />} />
         <Route path="/dashboard/results/view/:schoolNumber/:examType/:year/:form?" element={isLoggedIn ? <ViewResultDetails /> : <Navigate to="/login" />} />
