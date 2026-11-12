@@ -89,6 +89,7 @@ export default function ReportExportPage() {
         for (let i = 0; i < students.length; i++) {
           if (cancelled) return
           setIndex(i)
+          await wait(180)
           setStatus(`Inaandaa ripoti ya ${students[i].student_name || students[i].student_number}...`)
 
           let element: HTMLElement | null = null
