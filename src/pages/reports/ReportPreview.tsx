@@ -174,7 +174,7 @@ export default function ReportPreview({ student, exam, form, year, onBack, batch
         })()
         reportInfoRequests.set(cacheKey, request)
       }
-      try { setInfo(await request) } catch (error) { console.error('Report info fetch failed:', error) }
+      try { setInfo(await request) } catch (error) { reportInfoRequests.delete(cacheKey); console.error('Report info fetch failed:', error) }
       setLoading(false)
     }
     fetchInfo()
@@ -199,7 +199,7 @@ export default function ReportPreview({ student, exam, form, year, onBack, batch
         reportResultsRequests.set(cacheKey, request)
       }
       let data: any[]
-      try { data = await request } catch (error) { console.error('Report ranking fetch failed:', error); setRankReady(true); return }
+      try { data = await request } catch (error) { reportResultsRequests.delete(cacheKey); console.error('Report ranking fetch failed:', error); setRankReady(true); return }
       if (cancelled) return
 
       let computed = reportComputedRankings.get(cacheKey)
