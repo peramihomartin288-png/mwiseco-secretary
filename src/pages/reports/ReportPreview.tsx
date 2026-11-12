@@ -22,6 +22,10 @@ type SubjectRow = {
 
 const GRADE_POINTS: Record<string, number> = { A: 1, B: 2, C: 3, D: 4, F: 5 }
 
+// Shared requests prevent a class export from issuing hundreds of identical Supabase queries.
+const reportInfoRequests = new Map<string, Promise<any>>()
+const reportResultsRequests = new Map<string, Promise<any[]>>()
+
 const getGrade = (mark: number): SubjectRow['grade'] => {
   if (mark >= 75) return 'A'
   if (mark >= 65) return 'B'
@@ -67,14 +71,14 @@ export default function ReportPreview({ student, exam, form, year, onBack, batch
 
   useEffect(() => {
     const fetchInfo = async () => {
-      const { data } = await supabase
-        .from('report_info')
-        .select('*')
-        .eq('form', form)
-        .eq('exam_type', exam)
-        .eq('year', year)
-        .limit(1)
-      if (data && data.length > 0) setInfo(data[0])
+      const cacheKey = `${form}|${exam}|${year}`
+      let request = reportInfoRequests.get(cacheKey)
+      if (!request) {
+        request = supabase.from('report_info').select('*').eq('form', form).eq('exam_type', exam).eq('year', year).limit(1)
+          .then(({ data, error }) => { if (error) throw error; return data?.[0] || null })
+        reportInfoRequests.set(cacheKey, request)
+      }
+      try { setInfo(await request) } catch (error) { console.error('Report info fetch failed:', error) }
       setLoading(false)
     }
     fetchInfo()
@@ -86,10 +90,17 @@ export default function ReportPreview({ student, exam, form, year, onBack, batch
       const examTypes = exam === 'Terminal' ? ['March', 'June']
         : exam === 'Annual' ? ['Midannual', 'Annual']
         : [exam]
-      const { data, error } = await supabase.from('results_school')
-        .select('student_number, student_name, subjects, exam_type')
-        .eq('form', form).eq('year', year).in('exam_type', examTypes).limit(10000)
-      if (error || !data || cancelled) return
+      const cacheKey = `${form}|${exam}|${year}`
+      let request = reportResultsRequests.get(cacheKey)
+      if (!request) {
+        request = supabase.from('results_school').select('student_number, student_name, subjects, exam_type')
+          .eq('form', form).eq('year', year).in('exam_type', examTypes).limit(10000)
+          .then(({ data, error }) => { if (error) throw error; return data || [] })
+        reportResultsRequests.set(cacheKey, request)
+      }
+      let data: any[]
+      try { data = await request } catch (error) { console.error('Report ranking fetch failed:', error); return }
+      if (cancelled) return
 
       const parseMark = (value: any): number => {
         if (typeof value === 'number') return value
