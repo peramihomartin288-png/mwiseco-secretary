@@ -172,7 +172,7 @@ export default function ReportExportPage() {
             logging: false, windowWidth: 1000, imageTimeout: 0,
           })
           const image = canvas.toDataURL('image/png')
-          const pdf = new JsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true })
+          const pdf = new JsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: false })
           pdf.addImage(image, 'PNG', 0, 0, 210, 297)
           if (i > 0) combined.addPage()
           combined.addImage(image, 'PNG', 0, 0, 210, 297)
