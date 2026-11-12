@@ -197,6 +197,12 @@ export default function ReportExportPage() {
                   table.style.tableLayout = 'fixed'
                 })
                 clonedReport.querySelectorAll<HTMLElement>('td, th').forEach(cell => {
+                  cell.style.boxSizing = 'border-box'
+                  cell.style.textAlign = cell.cellIndex === 1 ? 'left' : 'center'
+                  cell.style.verticalAlign = 'middle'
+                  cell.style.paddingTop = '4px'
+                  cell.style.paddingBottom = '4px'
+                  cell.style.lineHeight = '1.3'
                   cell.style.overflowWrap = 'anywhere'
                   cell.style.wordBreak = 'normal'
                 })
