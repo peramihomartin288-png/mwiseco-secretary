@@ -174,11 +174,12 @@ export default function ReportExportPage() {
             scale: 3, useCORS: true, allowTaint: false, backgroundColor: '#ffffff',
             logging: false, windowWidth: 1000, imageTimeout: 0,
           })
-          const image = canvas.toDataURL('image/png')
+          // Pass the canvas directly to jsPDF. Avoid creating a second, very large
+          // base64 PNG string in memory for every student on mobile devices.
           const pdf = new JsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: false })
-          pdf.addImage(image, 'PNG', 0, 0, 210, 297)
+          pdf.addImage(canvas, 'PNG', 0, 0, 210, 297)
           if (i > 0) combined.addPage()
-          combined.addImage(image, 'PNG', 0, 0, 210, 297)
+          combined.addImage(canvas, 'PNG', 0, 0, 210, 297)
 
           const student = students[i]
           const filename = `${String(i + 1).padStart(3, '0')}_${safeFilePart(student.student_name)}_${safeFilePart(student.student_number)}.pdf`
