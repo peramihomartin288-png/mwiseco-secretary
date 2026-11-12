@@ -191,14 +191,21 @@ export default function ReportExportPage() {
                 clonedReport.style.width = '210mm'
                 clonedReport.style.minWidth = '210mm'
                 clonedReport.style.maxWidth = '210mm'
-                clonedReport.style.height = 'auto'
-                clonedReport.style.minHeight = '0'
-                clonedReport.style.maxHeight = 'none'
-                clonedReport.style.overflow = 'visible'
-                clonedReport.style.padding = '9mm 10mm'
-                clonedReport.querySelectorAll<HTMLElement>(':scope > *').forEach(child => {
-                  child.style.flexShrink = '1'
-                  child.style.minHeight = '0'
+                // Override print CSS that fixes the preview to exactly 297mm.
+                // The PDF capture must measure the full natural content height first.
+                clonedReport.style.setProperty('height', 'auto', 'important')
+                clonedReport.style.setProperty('min-height', '0', 'important')
+                clonedReport.style.setProperty('max-height', 'none', 'important')
+                clonedReport.style.setProperty('overflow', 'visible', 'important')
+                clonedReport.style.setProperty('padding', '9mm 10mm', 'important')
+                clonedReport.style.setProperty('display', 'block', 'important')
+                clonedReport.querySelectorAll<HTMLElement>('*').forEach(child => {
+                  child.style.setProperty('max-height', 'none', 'important')
+                  child.style.setProperty('overflow', 'visible', 'important')
+                  child.style.setProperty('flex-shrink', '1', 'important')
+                })
+                clonedReport.querySelectorAll<HTMLElement>('table, tr, td, th').forEach(node => {
+                  node.style.setProperty('height', 'auto', 'important')
                 })
                 clonedReport.querySelectorAll<HTMLElement>('table').forEach(table => {
                   table.style.width = '100%'
