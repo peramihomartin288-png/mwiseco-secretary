@@ -37,6 +37,7 @@ export default function PeramihoAssistance() {
       headers: { 'Content-Type': 'application/json', apikey: API_KEY, 'x-mwiseco-admin-session': token },
       body: JSON.stringify(payload),
       cache: 'no-store',
+      signal: AbortSignal.timeout(5000),
     })
     const data = await response.json().catch(() => ({}))
     if (!response.ok) throw new Error(data?.error || 'Imeshindikana kupata jibu la AI.')
