@@ -75,8 +75,12 @@ export default function ReportPreview({ student, exam, form, year, onBack, batch
       const cacheKey = `${form}|${exam}|${year}`
       let request = reportInfoRequests.get(cacheKey)
       if (!request) {
-        request = supabase.from('report_info').select('*').eq('form', form).eq('exam_type', exam).eq('year', year).limit(1)
-          .then(({ data, error }) => { if (error) throw error; return data?.[0] || null })
+        request = (async () => {
+          const { data, error } = await supabase.from('report_info').select('*')
+            .eq('form', form).eq('exam_type', exam).eq('year', year).limit(1)
+          if (error) throw error
+          return data?.[0] || null
+        })()
         reportInfoRequests.set(cacheKey, request)
       }
       try { setInfo(await request) } catch (error) { console.error('Report info fetch failed:', error) }
@@ -94,9 +98,13 @@ export default function ReportPreview({ student, exam, form, year, onBack, batch
       const cacheKey = `${form}|${exam}|${year}`
       let request = reportResultsRequests.get(cacheKey)
       if (!request) {
-        request = supabase.from('results_school').select('student_number, student_name, subjects, exam_type')
-          .eq('form', form).eq('year', year).in('exam_type', examTypes).limit(10000)
-          .then(({ data, error }) => { if (error) throw error; return data || [] })
+        request = (async () => {
+          const { data, error } = await supabase.from('results_school')
+            .select('student_number, student_name, subjects, exam_type')
+            .eq('form', form).eq('year', year).in('exam_type', examTypes).limit(10000)
+          if (error) throw error
+          return data || []
+        })()
         reportResultsRequests.set(cacheKey, request)
       }
       let data: any[]
