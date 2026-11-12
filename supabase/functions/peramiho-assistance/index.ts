@@ -302,7 +302,7 @@ Deno.serve(async(req:Request)=>{
    const reply="Mimi ni Peramiho Assistance, msaidizi wa kidijitali wa Secretary wa Mwisho wa Shamba Secondary School. Naweza kusaidia maswali ya kawaida, kuchunguza taarifa za Supabase na kusoma repository ya GitHub. Kwa taarifa za moja kwa moja, nitatafuta chanzo husika kabla ya kujibu."
    await save(memoryHash,"assistant",reply);return json({reply,fast:true})
   }
-  if(/(mwanafunzi\\s+(?:anayeitwa|aitwaye|jina lake ni)|student\\s+(?:named|called)|tafuta.*hidaya|hidaya)/i.test(prompt)){
+  if(/(mwanafunzi\s+(?:anayeitwa|aitwaye|jina lake ni)|student\s+(?:named|called)|tafuta.*hidaya|hidaya)/i.test(prompt)){
    const prior=await history(memoryHash)
    const found=await findStudent(prompt)
    if(!found && /(mwanafunzi|student)/i.test(prompt)){
