@@ -22,6 +22,10 @@ type SubjectRow = {
 
 const GRADE_POINTS: Record<string, number> = { A: 1, B: 2, C: 3, D: 4, F: 5 }
 
+// Shared requests prevent a class export from issuing hundreds of identical Supabase queries.
+const reportInfoRequests = new Map<string, Promise<any>>()
+const reportResultsRequests = new Map<string, Promise<any[]>>()
+
 const getGrade = (mark: number): SubjectRow['grade'] => {
   if (mark >= 75) return 'A'
   if (mark >= 65) return 'B'
@@ -38,11 +42,12 @@ const getDivision = (points: number) => {
   return '0'
 }
 
-export default function ReportPreview({ student, exam, form, year, onBack }: any) {
+export default function ReportPreview({ student, exam, form, year, onBack, batchMode = false }: any) {
   const [info, setInfo] = useState<any>(null)
   const [loading, setLoading] = useState(true)
   const [rank, setRank] = useState<{ position: number; total: number } | null>(null)
   const [subjectRanks, setSubjectRanks] = useState<Record<string, { position: number; total: number }>>({})
+  const [rankReady, setRankReady] = useState(false)
 
   const isTwoColumns = exam === 'Terminal' || exam === 'Annual'
 
@@ -67,14 +72,14 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
 
   useEffect(() => {
     const fetchInfo = async () => {
-      const { data } = await supabase
-        .from('report_info')
-        .select('*')
-        .eq('form', form)
-        .eq('exam_type', exam)
-        .eq('year', year)
-        .limit(1)
-      if (data && data.length > 0) setInfo(data[0])
+      const cacheKey = `${form}|${exam}|${year}`
+      let request = reportInfoRequests.get(cacheKey)
+      if (!request) {
+        request = supabase.from('report_info').select('*').eq('form', form).eq('exam_type', exam).eq('year', year).limit(1)
+          .then(({ data, error }) => { if (error) throw error; return data?.[0] || null })
+        reportInfoRequests.set(cacheKey, request)
+      }
+      try { setInfo(await request) } catch (error) { console.error('Report info fetch failed:', error) }
       setLoading(false)
     }
     fetchInfo()
@@ -86,10 +91,17 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
       const examTypes = exam === 'Terminal' ? ['March', 'June']
         : exam === 'Annual' ? ['Midannual', 'Annual']
         : [exam]
-      const { data, error } = await supabase.from('results_school')
-        .select('student_number, student_name, subjects, exam_type')
-        .eq('form', form).eq('year', year).in('exam_type', examTypes).limit(10000)
-      if (error || !data || cancelled) return
+      const cacheKey = `${form}|${exam}|${year}`
+      let request = reportResultsRequests.get(cacheKey)
+      if (!request) {
+        request = supabase.from('results_school').select('student_number, student_name, subjects, exam_type')
+          .eq('form', form).eq('year', year).in('exam_type', examTypes).limit(10000)
+          .then(({ data, error }) => { if (error) throw error; return data || [] })
+        reportResultsRequests.set(cacheKey, request)
+      }
+      let data: any[]
+      try { data = await request } catch (error) { console.error('Report ranking fetch failed:', error); setRankReady(true); return }
+      if (cancelled) return
 
       const parseMark = (value: any): number => {
         if (typeof value === 'number') return value
@@ -172,7 +184,7 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
           total: entries.length,
         }
       })
-      if (!cancelled) setSubjectRanks(nextRanks)
+      if (!cancelled) { setSubjectRanks(nextRanks); setRankReady(true) }
     }
     computeRank()
     return () => { cancelled = true }
@@ -315,9 +327,9 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
         .report-container h2, .report-container h3, .report-container h4 { color: black !important; }
       `}</style>
 
-      <div className="report-container w-full max-w-full sm:max-w-[210mm] bg-white border border-slate-300 p-4 sm:p-6 shadow-lg print:shadow-none print:border-0 overflow-hidden">
+      <div data-report-ready={!loading && rankReady ? 'true' : 'false'} className="report-container w-full max-w-full sm:max-w-[210mm] bg-white border border-slate-300 p-4 sm:p-6 shadow-lg print:shadow-none print:border-0 overflow-hidden">
         
-        <div className="flex justify-between mb-4 print:hidden">
+        {!batchMode && <div className="flex justify-between mb-4 print:hidden">
           <button onClick={onBack} className="px-4 py-2 border rounded-lg text-sm font-bold bg-white hover:bg-slate-50">← Rudi kwenye Orodha</button>
           <button onClick={handlePrintReport} className="px-4 py-2 bg-indigo-700 text-white rounded-lg text-sm font-bold hover:bg-indigo-800">Chapisha / Pakua PDF</button>
         </div>
@@ -511,11 +523,11 @@ export default function ReportPreview({ student, exam, form, year, onBack }: any
       </div>
 
       {/* UPANDE WA NYUMA WA KARATASI: hutumika kwa uchapishaji wa pande mbili */}
-      <div className="report-back-page hidden print:block bg-white text-black font-serif">
+      {!batchMode && <div className="report-back-page hidden print:block bg-white text-black font-serif">
         <div className="text-center font-bold text-[16px] uppercase tracking-wide">
           MZAZI/MALEZI WA {student.student_name}
         </div>
-      </div>
+      </div>}
     </div>
   )
 }
