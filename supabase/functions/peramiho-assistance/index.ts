@@ -282,7 +282,7 @@ async function approve(token:string,hash:string,id:string){
  await db("peramiho_action_approvals?id=eq."+id+"&session_hash=eq."+hash+"&status=eq.approved",{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({completed_at:new Date().toISOString()})})
  return"Uthibitisho umekamilika: "+a.summary
 }
-Deno.serve(async(req:Request)=>{
+async function handleRequest(req:Request){
  if(req.method==="OPTIONS")return new Response("ok",{headers:cors})
  if(req.method!=="POST")return json({error:"Method not allowed"},405)
  if(!URL||!KEY)return json({error:"Supabase server configuration haijakamilika."},503)
@@ -397,4 +397,15 @@ Deno.serve(async(req:Request)=>{
   await save(memoryHash,"assistant",reply)
   return json({reply,ai_unavailable:reply.startsWith("Kwa sasa huduma"),fast:!live,capabilities:{chat:true,memory:true,knowledge:true,supabase:true,github:Boolean(GH_TOKEN),openrouter:keys("OPENROUTER_API_KEY").length>0,approvals:true,navigation:true}})
  }catch(e){console.error("Peramiho Assistance",e instanceof Error?e.message:"unknown");return json({error:e instanceof Error?e.message:"Hitilafu ya ndani."},500)}
+}
+
+Deno.serve(async(req:Request)=>{
+ if(req.method!=="POST")return await handleRequest(req)
+ let payload:any={}
+ try{payload=await req.clone().json()}catch{}
+ const prompt=typeof payload?.message==="string"?payload.message:""
+ if(!prompt||payload?.action==="history"||/(?:thibitisha|approve|rollback|rejesha marekebisho|rudisha mabadiliko)\s+[0-9a-f-]{36}|(?:ongeza|ingiza|weka|hifadhi|badilisha|update|futa|delete|ondoa)\s/i.test(prompt))return await handleRequest(req)
+ let timer:number|undefined
+ const timeout=new Promise<Response>(resolve=>{timer=setTimeout(()=>resolve(json({reply:"Ombi hili linahitaji muda zaidi ya sekunde 5. Hakuna mabadiliko ya data yaliyofanyika; tafadhali jaribu kuligawa swali katika sehemu fupi.",fast:true,timeout:true})),4500) as unknown as number})
+ try{return await Promise.race([handleRequest(req),timeout])}finally{if(timer!==undefined)clearTimeout(timer)}
 })
