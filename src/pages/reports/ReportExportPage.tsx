@@ -84,9 +84,7 @@ function safeFilePart(value: unknown): string {
 }
 
 const wait = (ms: number) => new Promise(resolve => window.setTimeout(resolve, ms))
-const yieldToBrowser = () => new Promise<void>(resolve => {
-  window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve()))
-})
+const yieldToBrowser = () => new Promise<void>(resolve => window.setTimeout(resolve, 0))
 
 async function waitForReportAssets(element: HTMLElement): Promise<void> {
   if (document.fonts?.ready) {
@@ -128,6 +126,7 @@ export default function ReportExportPage() {
     }
 
     let cancelled = false
+    setBusy(true)
     setCompleted(0)
     setZipPercent(0)
     setZipBlob(null)
