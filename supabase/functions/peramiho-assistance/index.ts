@@ -55,7 +55,7 @@ function isDatabaseReadRequest(p:string){
 function parseJsonModel(raw:string){
  try{return JSON.parse(raw.replace(/^\x60\x60\x60(?:json)?\s*/i,"").replace(/\s*\x60\x60\x60$/,"").trim())}catch{return null}
 }
-async function universalRead(prompt:string){
+async function universalRead(prompt:string):Promise<any>{
  const catalog=Object.entries(readable).map(([table,columns])=>({table,columns}))
  const instruction="Translate the user's natural-language database question into ONE safe JSON read plan. Return only JSON: {operation:'select'|'count'|'clarify',table,columns,filters:[{column,op,value}],order_by,descending,limit,offset,question}. Allowed schema: "+JSON.stringify(catalog)+". Filters ops: eq, ilike, neq, gte, lte, is. Never invent tables or columns. Select only columns needed. Default limit 25, maximum 100; offset 0 unless requested. For a name search use ilike with * around the literal search term. Use count only for a count question. Ask one clarification if the target table or record is ambiguous. Do not generate SQL or write operations."
  const raw=await model([{role:"system",content:instruction},{role:"user",content:prompt}],450,prompt)
@@ -82,7 +82,7 @@ async function universalRead(prompt:string){
  if(plan.operation==="count")return{table,total:total??rows.length,filters,rows:[]}
  return{table,columns,filters,rows,total,limit,offset,truncated:total!==null&&offset+rows.length<total}
 }
-async function answerDatabaseQuestion(prompt:string,hash:string){
+async function answerDatabaseQuestion(prompt:string,hash:string):Promise<Response>{
  const data=await universalRead(prompt)
  if(data.clarify){const reply=data.clarify;await save(hash,"assistant",reply);return json({reply,fast:true})}
  if(data.error){await save(hash,"assistant",data.error);return json({reply:data.error,fast:true})}
