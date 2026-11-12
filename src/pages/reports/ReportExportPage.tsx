@@ -182,7 +182,26 @@ export default function ReportExportPage() {
 
           const canvas = await window.html2canvas(element, {
             scale: 3, useCORS: true, allowTaint: false, backgroundColor: '#ffffff',
-            logging: false, windowWidth: 1000, imageTimeout: 0,
+            logging: false, windowWidth: 794, width: 794, imageTimeout: 0,
+            onclone: (clonedDocument: Document) => {
+              const clonedReport = clonedDocument.querySelector<HTMLElement>('[data-report-ready="true"]')
+              if (clonedReport) {
+                clonedReport.style.boxSizing = 'border-box'
+                clonedReport.style.width = '210mm'
+                clonedReport.style.minWidth = '210mm'
+                clonedReport.style.maxWidth = '210mm'
+                clonedReport.style.overflow = 'visible'
+                clonedReport.querySelectorAll<HTMLElement>('table').forEach(table => {
+                  table.style.width = '100%'
+                  table.style.maxWidth = '100%'
+                  table.style.tableLayout = 'fixed'
+                })
+                clonedReport.querySelectorAll<HTMLElement>('td, th').forEach(cell => {
+                  cell.style.overflowWrap = 'anywhere'
+                  cell.style.wordBreak = 'normal'
+                })
+              }
+            },
           })
           // Pass the canvas directly to jsPDF. Avoid creating a second, very large
           // base64 PNG string in memory for every student on mobile devices.
