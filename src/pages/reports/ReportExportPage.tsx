@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import AppLayout from '../../components/layout/AppLayout'
 import ReportPreview from './ReportPreview'
@@ -70,6 +70,9 @@ export default function ReportExportPage() {
   const [error, setError] = useState('')
   const [zipBlob, setZipBlob] = useState<Blob | null>(null)
   const [busy, setBusy] = useState(true)
+  const [elapsedSeconds, setElapsedSeconds] = useState(0)
+  const [etaSeconds, setEtaSeconds] = useState<number | null>(null)
+  const startedAtRef = useRef(0)
 
   useEffect(() => {
     if (!payload || !students.length || !payload.exam || !payload.form || !payload.year) {
@@ -79,6 +82,11 @@ export default function ReportExportPage() {
     }
 
     let cancelled = false
+    startedAtRef.current = Date.now()
+    const timer = window.setInterval(() => {
+      if (startedAtRef.current) setElapsedSeconds(Math.floor((Date.now() - startedAtRef.current) / 1000))
+    }, 1000)
+    const pdfDurations: number[] = []
     const run = async () => {
       try {
         setStatus('Inapakia injini za PDF na ZIP...')
@@ -91,6 +99,7 @@ export default function ReportExportPage() {
 
         for (let i = 0; i < students.length; i++) {
           if (cancelled) return
+          const pdfStartedAt = Date.now()
           setStatus(`Inaandaa ripoti ya ${students[i].student_name || students[i].student_number} (${i + 1}/${students.length})...`)
           setIndex(i)
           await yieldToBrowser()
@@ -124,6 +133,10 @@ export default function ReportExportPage() {
           canvas.width = 1
           canvas.height = 1
           setCompleted(i + 1)
+          pdfDurations.push((Date.now() - pdfStartedAt) / 1000)
+          const recentDurations = pdfDurations.slice(-8)
+          const averageSeconds = recentDurations.reduce((sum, value) => sum + value, 0) / recentDurations.length
+          setEtaSeconds(Math.ceil(averageSeconds * (students.length - (i + 1))))
           await yieldToBrowser()
           if (i < students.length - 1) await wait(120)
         }
@@ -138,6 +151,7 @@ export default function ReportExportPage() {
         )
         if (cancelled) return
         setZipBlob(blob)
+        setEtaSeconds(0)
         setZipPercent(100)
         setStatus('ZIP imekamilika. Iko tayari kupakuliwa.')
       } catch (err: any) {
@@ -147,10 +161,17 @@ export default function ReportExportPage() {
       }
     }
     run()
-    return () => { cancelled = true }
+    return () => { cancelled = true; window.clearInterval(timer) }
   }, [payload, students])
 
   const progress = students.length ? Math.round((completed / students.length) * 100) : 0
+  const formatDuration = (seconds: number) => {
+    const safe = Math.max(0, Math.ceil(seconds))
+    const hours = Math.floor(safe / 3600)
+    const minutes = Math.floor((safe % 3600) / 60)
+    const secs = safe % 60
+    return hours > 0 ? `${hours} saa ${minutes} dk` : minutes > 0 ? `${minutes} dk ${secs} sek` : `${secs} sek`
+  }
 
   const downloadZip = () => {
     if (!zipBlob || !payload) return
@@ -200,6 +221,10 @@ export default function ReportExportPage() {
             <div className="h-full rounded-full bg-indigo-600 transition-all duration-300" style={{ width: `${progress}%` }} />
           </div>
           <p className="mt-3 text-sm font-medium text-slate-700" aria-live="polite">{status}</p>
+          <div className="mt-5 grid grid-cols-2 gap-3">
+            <div className="rounded-xl border border-indigo-100 bg-indigo-50 p-3"><p className="text-xs font-semibold text-indigo-700">Muda uliopita</p><p className="mt-1 text-lg font-black tabular-nums text-indigo-950">{formatDuration(elapsedSeconds)}</p></div>
+            <div className="rounded-xl border border-emerald-100 bg-emerald-50 p-3"><p className="text-xs font-semibold text-emerald-700">Muda unaokadiriwa kubaki</p><p className="mt-1 text-lg font-black tabular-nums text-emerald-950">{!busy ? 'Imekamilika' : etaSeconds === null ? 'Inakokotoa...' : formatDuration(etaSeconds)}</p></div>
+          </div>
           <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
             <div className="rounded-xl bg-emerald-50 p-3"><p className="text-xs text-emerald-700">Zimekamilika</p><p className="mt-1 text-xl font-bold text-emerald-900">{completed}</p></div>
             <div className="rounded-xl bg-blue-50 p-3"><p className="text-xs text-blue-700">Zinazoandaliwa</p><p className="mt-1 text-xl font-bold text-blue-900">{busy && completed < students.length ? 1 : 0}</p></div>
