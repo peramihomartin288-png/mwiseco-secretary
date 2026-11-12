@@ -30,22 +30,54 @@ const LIBRARIES = [
   'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js',
 ]
 
+const libraryLoadRequests = new Map<string, Promise<void>>()
+
+function libraryIsReady(src: string): boolean {
+  if (src.includes('html2canvas')) return typeof window.html2canvas === 'function'
+  if (src.includes('jspdf')) return typeof window.jspdf?.jsPDF === 'function'
+  if (src.includes('jszip')) return typeof window.JSZip === 'function'
+  return false
+}
+
 function loadScript(src: string): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const existing = document.querySelector<HTMLScriptElement>(`script[src="${src}"]`)
-    if (existing?.dataset.loaded === 'true') return resolve()
-    if (existing) {
-      existing.addEventListener('load', () => resolve(), { once: true })
-      existing.addEventListener('error', () => reject(new Error('Imeshindikana kupakia maktaba ya export.')), { once: true })
-      return
+  if (libraryIsReady(src)) return Promise.resolve()
+  const pending = libraryLoadRequests.get(src)
+  if (pending) return pending
+
+  const request = new Promise<void>((resolve, reject) => {
+    let script = document.querySelector<HTMLScriptElement>(`script[src="${src}"]`)
+    let settled = false
+    const timeout = window.setTimeout(() => finish(new Error('Muda wa kupakia maktaba umeisha. Angalia intaneti kisha jaribu tena.')), 20000)
+    const finish = (error?: Error) => {
+      if (settled) return
+      settled = true
+      window.clearTimeout(timeout)
+      if (error) reject(error)
+      else resolve()
     }
-    const script = document.createElement('script')
-    script.src = src
-    script.async = true
-    script.onload = () => { script.dataset.loaded = 'true'; resolve() }
-    script.onerror = () => reject(new Error('Imeshindikana kupakia maktaba ya export. Angalia intaneti kisha jaribu tena.'))
-    document.head.appendChild(script)
+    const onLoad = () => {
+      if (libraryIsReady(src)) {
+        if (script) script.dataset.loaded = 'true'
+        finish()
+      } else {
+        finish(new Error('Maktaba ya PDF/ZIP imefunguka lakini haikupatikana. Tafadhali jaribu tena.'))
+      }
+    }
+    const onError = () => finish(new Error('Imeshindikana kupakia maktaba za PDF/ZIP. Angalia intaneti kisha jaribu tena.'))
+
+    if (!script) {
+      script = document.createElement('script')
+      script.src = src
+      script.async = true
+    }
+    script.addEventListener('load', onLoad, { once: true })
+    script.addEventListener('error', onError, { once: true })
+    if (!script.isConnected) document.head.appendChild(script)
   })
+
+  libraryLoadRequests.set(src, request)
+  request.catch(() => libraryLoadRequests.delete(src))
+  return request
 }
 
 function safeFilePart(value: unknown): string {
@@ -57,6 +89,22 @@ const wait = (ms: number) => new Promise(resolve => window.setTimeout(resolve, m
 const yieldToBrowser = () => new Promise<void>(resolve => {
   window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve()))
 })
+
+async function waitForReportAssets(element: HTMLElement): Promise<void> {
+  if (document.fonts?.ready) {
+    await Promise.race([document.fonts.ready, wait(8000)])
+  }
+  const images = Array.from(element.querySelectorAll('img'))
+  await Promise.all(images.map(image => {
+    if (image.complete) return Promise.resolve()
+    return new Promise<void>(resolve => {
+      const done = () => { window.clearTimeout(timeout); resolve() }
+      const timeout = window.setTimeout(done, 8000)
+      image.addEventListener('load', done, { once: true })
+      image.addEventListener('error', done, { once: true })
+    })
+  }))
+}
 
 export default function ReportExportPage() {
   const location = useLocation()
@@ -108,19 +156,20 @@ export default function ReportExportPage() {
           setStatus(`Inaandaa ripoti ya ${students[i].student_name || students[i].student_number} (${i + 1}/${students.length})...`)
           setIndex(i)
           await yieldToBrowser()
-          await wait(120)
 
           let element: HTMLElement | null = null
-          const deadline = Date.now() + 90000
+          setStatus(`Inasubiri taarifa za ripoti ya ${students[i].student_name || students[i].student_number}...`)
+          const deadline = Date.now() + 45000
           while (Date.now() < deadline) {
             if (cancelled) return
             const expectedStudent = String(students[i].student_number || students[i].student_name || '')
             element = Array.from(document.querySelectorAll<HTMLElement>('[data-report-ready="true"]'))
               .find(node => node.getAttribute('data-report-student') === expectedStudent) ?? null
             if (element) break
-            await wait(250)
+            await wait(150)
           }
-          if (!element) throw new Error(`Ripoti ya ${students[i].student_name || students[i].student_number} haijakamilika. Jaribu tena.`)
+          if (!element) throw new Error(`Ripoti ya ${students[i].student_name || students[i].student_number} haikupata taarifa zote ndani ya sekunde 45. Hakikisha intaneti ipo kisha jaribu tena.`)
+          await waitForReportAssets(element)
 
           const canvas = await window.html2canvas(element, {
             scale: 3, useCORS: true, allowTaint: false, backgroundColor: '#ffffff',
@@ -155,7 +204,7 @@ export default function ReportExportPage() {
         zip.file(`Ripoti_Darasa_${safeFilePart(payload.form)}_${payload.year}.pdf`, combined.output('blob'))
         setStatus('Inabana na kuunganisha ZIP...')
         const blob = await zip.generateAsync(
-          { type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 5 } },
+          { type: 'blob', compression: 'STORE', streamFiles: true },
           (meta: { percent: number }) => { if (!cancelled) setZipPercent(Math.round(meta.percent)) },
         )
         if (cancelled) return
