@@ -49,7 +49,7 @@ const readable:Record<string,string[]> = {
 const protectedTables = new Set(["admin_settings","mwiseco_admin_credentials","mwiseco_admin_sessions","mwiseco_admin_login_attempts","teacher_credentials","teacher_sessions","teacher_login_attempts","peramiho_action_approvals","peramiho_chat_messages"])
 function isDatabaseReadRequest(p:string){
  const action=/(onyesha|tafuta|pata|angalia|orodhesha|soma|show|list|search|find|count|wangapi|ngapi|how many|rekodi|taarifa|database|jedwali|table|wote|yote|all)/i.test(p)
- const domain=/(wanafunzi|mwanafunzi|walimu|mwalimu|matokeo|results|form|kidato|subjects|masomo|events|matukio|announcements|matangazo|library|maktaba|messages|ujumbe|ripoti|report|profiles|registration|usajili|request|maombi|settings|mipangilio|NECTA)/i.test(p)
+ const domain=/(wanafunzi|mwanafunzi|walimu|mwalimu|matokeo|results|form|kidato|subjects|masomo|events|matukio|announcements|matangazo|library|maktaba|messages|ujumbe|ripoti|report|profiles|registration|usajili|request|maombi|settings|mipangilio|NECTA|database|jedwali|table|schema|school|shule|users|akaunti|data)/i.test(p)
  return action && domain && !/(github|repository|repo|commit|workflow|deployment)/i.test(p)
 }
 function parseJsonModel(raw:string){
@@ -68,7 +68,7 @@ async function universalRead(prompt:string):Promise<any>{
  const columns=plan.operation==="count"?[allowed[0]]:(Array.isArray(plan.columns)?plan.columns:[])
  if(!columns.length||columns.length>12||columns.some((c:string)=>typeof c!=="string"||!allowed.includes(c)))return{error:"AI imechagua columns zisizoruhusiwa. Hakuna taarifa iliyosomwa."}
  const filters=Array.isArray(plan.filters)?plan.filters:[]
- if(filters.length>8||filters.some((f:any)=>!f||!allowed.includes(f.column)||!["eq","ilike","neq","gte","lte","is"].includes(f.op)||f.value===undefined||String(f.value).length>120))return{error:"Vigezo vya utafutaji si salama au vina column isiyoruhusiwa."}
+ if(filters.length>8||filters.some((f:any)=>!f||!allowed.includes(f.column)||!["eq","ilike","neq","gte","lte","is"].includes(f.op)||f.value===undefined||!["string","number","boolean"].includes(typeof f.value)||String(f.value).length>120||/[(),\\r\\n]/.test(String(f.value))))return{error:"Vigezo vya utafutaji si salama au vina column isiyoruhusiwa."}
  const limit=Math.max(1,Math.min(100,Number.isInteger(plan.limit)?plan.limit:25))
  const offset=Math.max(0,Math.min(5000,Number.isInteger(plan.offset)?plan.offset:0))
  const params=new URLSearchParams({select:columns.join(","),limit:String(plan.operation==="count"?0:limit),offset:String(offset)})
