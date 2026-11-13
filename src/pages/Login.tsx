@@ -9,7 +9,6 @@ export default function Login() {
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [schoolData, setSchoolData] = useState<any>(null)
-  const [isFetching, setIsFetching] = useState(true)
   const [showPassword, setShowPassword] = useState(false)
   const { signIn } = useAuth()
 
@@ -19,7 +18,6 @@ export default function Login() {
     const fetchSettings = async () => {
       const { data, error } = await supabase.from('settings').select('*').limit(1).single()
       if (!error && data) setSchoolData(data)
-      setIsFetching(false)
     }
     fetchSettings()
   }, [])
