@@ -53,8 +53,7 @@ export default function StudentsManagement() {
 
   const subjectMap = useMemo(() => new Map(subjects.map(s => [key(s.name), s.id])), [subjects])
   const formMap = useMemo(() => new Map(forms.map(f => [key(f.name), f.id])), [forms])
-  const selectedForm = forms.find(f => f.id === formId)
-
+  
   function toggleSubject(id: string) {
     setSelectedSubjects(current => current.includes(id) ? current.filter(x => x !== id) : [...current, id])
   }
@@ -76,8 +75,8 @@ export default function StudentsManagement() {
           const gender = parseSex(get('jinsia', 'sex', 'gender'))
           const subjectText = norm(get('masomo', 'subjects', 'subject'))
           const list = subjectText.split(/[,;|]/).map(key).filter(Boolean)
-          return { full_name: name, sex: gender || 'F', subjects: list }
-        }).filter(r => r.full_name)
+          return { full_name: name, sex: gender as 'F' | 'M', subjects: list }
+        }).filter(r => r.full_name && (r.sex === 'F' || r.sex === 'M'))
         const invalid = raw.filter(row => {
           const name = norm(Object.entries(row).find(([k]) => ['jina','full name','fullname','student name','name'].includes(key(k)))?.[1])
           const gender = parseSex(Object.entries(row).find(([k]) => ['jinsia','sex','gender'].includes(key(k)))?.[1])
@@ -94,6 +93,8 @@ export default function StudentsManagement() {
   async function saveRows(rows: ImportRow[]) {
     if (!formId) throw new Error('Chagua kidato kwanza.')
     if (!rows.length) throw new Error('Hakuna wanafunzi wa kuhifadhi.')
+    const unknownSubjects = [...new Set(rows.flatMap(row => row.subjects).map(key).filter(subject => !subjectMap.has(subject)))]
+    if (unknownSubjects.length) throw new Error('Masomo haya hayapo kwenye jedwali la Subjects: ' + unknownSubjects.join(', '))
     const sorted = [...rows].sort((a, b) => (a.sex === b.sex ? a.full_name.localeCompare(b.full_name, 'en', { sensitivity: 'base' }) : a.sex === 'F' ? -1 : 1))
     const batchResult = await supabase.from('student_import_batches').insert({
       file_name: 'Secretary student entry',
@@ -118,9 +119,7 @@ export default function StudentsManagement() {
         }).select('id').single()
         if (student.error) throw student.error
         const ids = row.subjects.map(s => subjectMap.get(s)).filter((id): id is string => Boolean(id))
-        const unknown = row.subjects.filter(s => !subjectMap.has(s))
-        if (unknown.length) throw new Error('Masomo haya hayapo kwenye Subjects: ' + unknown.join(', '))
-        if (ids.length) {
+                if (ids.length) {
           const linked = await supabase.from('student_subjects').insert(ids.map(subject_id => ({
             student_id: student.data.id, subject_id, academic_year: academicYear,
           })))
