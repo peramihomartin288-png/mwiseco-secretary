@@ -112,6 +112,21 @@ Deno.serve(async (req: Request) => {
       await notifyTeacher(profileId, "Ujumbe mpya kutoka Secretary", message.slice(0, 180), { conversationId: profileId })
       return json({ ok: true, message: result ? JSON.parse(result)[0] : null })
     }
+    if (action === "staff_notify_result_request") {
+      const profileId = String(body.teacherProfileId ?? "")
+      const requestId = String(body.requestId ?? "")
+      const requestSubjectId = String(body.requestSubjectId ?? "")
+      const title = String(body.title ?? "Ombi jipya la matokeo").slice(0, 160)
+      const message = String(body.message ?? "").trim().slice(0, 500)
+      if (!/^[0-9a-f-]{36}$/i.test(profileId) || !/^[0-9a-f-]{36}$/i.test(requestId) ||
+          !/^[0-9a-f-]{36}$/i.test(requestSubjectId) || !message) {
+        return json({ error: "Taarifa za ombi hazijakamilika." }, 400)
+      }
+      const validTeacher = await rows("teacher_credentials?select=profile_id&profile_id=eq." + encodeURIComponent(profileId) + "&is_active=eq.true&limit=1")
+      if (!validTeacher.length) return json({ error: "Mwalimu hana akaunti hai." }, 404)
+      await notifyTeacher(profileId, title, message, { requestId, requestSubjectId, type: "result_request" })
+      return json({ ok: true })
+    }
     if (action === "staff_mark_read") {
       const id = String(body.messageId ?? "")
       if (!/^[0-9a-f-]{36}$/i.test(id)) return json({ error: "Ujumbe haujatambuliwa." }, 400)
