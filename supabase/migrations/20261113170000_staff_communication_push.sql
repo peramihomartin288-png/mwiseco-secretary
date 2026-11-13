@@ -89,3 +89,34 @@ revoke all on public.staff_push_subscriptions from anon, authenticated;
 grant all on public.staff_messages to service_role;
 grant all on public.staff_notifications to service_role;
 grant all on public.staff_push_subscriptions to service_role;
+
+
+-- When a new subject is assigned, create an in-app notification for that teacher.
+-- The Edge Function remains responsible for Web Push delivery.
+create or replace function public.notify_staff_teacher_assignment()
+returns trigger
+language plpgsql
+set search_path = pg_catalog, public
+as $$
+begin
+  if new.assigned_profile_id is not null
+     and (tg_op = 'INSERT' or old.assigned_profile_id is distinct from new.assigned_profile_id) then
+    insert into public.staff_notifications (
+      recipient_type, recipient_profile_id, title, message, event_type, payload
+    ) values (
+      'teacher',
+      new.assigned_profile_id,
+      'Kazi mpya imepewa',
+      'Umepewa kazi ya kuingiza matokeo ya somo ' || new.subject_name || '.',
+      'subject_assigned',
+      jsonb_build_object('requestId', new.request_id, 'requestSubjectId', new.id)
+    );
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_notify_staff_teacher_assignment on public.result_request_subjects;
+create trigger trg_notify_staff_teacher_assignment
+after insert or update of assigned_profile_id on public.result_request_subjects
+for each row execute function public.notify_staff_teacher_assignment();
