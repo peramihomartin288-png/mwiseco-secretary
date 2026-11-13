@@ -133,7 +133,7 @@ export default function StaffCommunication() {
             <h2 className="mb-3 font-bold text-slate-900">Walimu</h2>
             <div className="space-y-2">
               {teachers.map(t => (
-                <button key={t.id} onClick={() => setSelected(t.id)} className={\`w-full rounded-xl border p-3 text-left \${selected === t.id ? 'border-blue-500 bg-blue-50' : 'border-slate-200 hover:bg-slate-50'}\`}>
+                <button key={t.id} onClick={() => setSelected(t.id)} className={`w-full rounded-xl border p-3 text-left ${selected === t.id ? 'border-blue-500 bg-blue-50' : 'border-slate-200 hover:bg-slate-50'}`}>
                   <span className="block font-semibold text-slate-900">{t.full_name}</span>
                   <span className="text-xs text-slate-500">{t.subject || t.role || 'Mwalimu'}</span>
                 </button>
@@ -148,7 +148,7 @@ export default function StaffCommunication() {
             </div>
             <div className="max-h-[440px] min-h-[180px] space-y-3 overflow-y-auto rounded-xl bg-slate-50 p-3" aria-live="polite">
               {messages.map(item => (
-                <article key={item.id} className={\`max-w-[88%] rounded-xl p-3 \${item.sender_type === 'secretary' ? 'ml-auto bg-blue-100' : 'bg-white border border-slate-200'}\`}>
+                <article key={item.id} className={`max-w-[88%] rounded-xl p-3 ${item.sender_type === 'secretary' ? 'ml-auto bg-blue-100' : 'bg-white border border-slate-200'}`}>
                   <p className="mb-1 text-xs font-bold text-slate-600">{item.sender_type === 'secretary' ? 'Secretary' : selectedTeacher?.full_name}</p>
                   <p className="whitespace-pre-wrap break-words text-sm text-slate-800">{item.body}</p>
                   <div className="mt-2 flex items-center justify-between gap-3 text-[10px] text-slate-500">
