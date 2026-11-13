@@ -346,6 +346,9 @@ export default function ReportExportPage() {
           </div>
         </section>
       </main>
+      <footer className="mx-auto max-w-5xl px-4 pb-6 text-center">
+        <p className="text-xs font-medium tracking-wide text-slate-500">Web Developer: <span className="font-semibold text-slate-700">Martin Isaya Peramiho</span></p>
+      </footer>
       <div className="fixed left-[-1100px] top-0 z-[-1] w-[1000px] pointer-events-none" aria-hidden="true">
         {students[index] && <ReportPreview key={students[index].student_number || index} student={students[index]} exam={payload.exam} form={payload.form} year={payload.year} onBack={() => undefined} batchMode preloadedData={preloadedData} />}
       </div>
