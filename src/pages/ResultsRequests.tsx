@@ -40,6 +40,23 @@ export default function ResultsRequests(){
     if(progress.error)throw progress.error
     const notification=await supabase.from('teacher_notifications').insert({profile_id:teacherId,request_id:req.data.id,request_subject_id:link.data.id,title:'Ombi jipya la matokeo',message:'Unaombwa kuingiza matokeo ya '+subject.name+' — '+form.name+'.'})
     if(notification.error)throw notification.error
+    const adminToken = localStorage.getItem('mwiseco_admin_session') || ''
+    if (adminToken) {
+      const pushResult = await supabase.functions.invoke('staff-communication', {
+        body: {
+          action: 'staff_notify_result_request',
+          token: adminToken,
+          teacherProfileId: teacherId,
+          requestId: req.data.id,
+          requestSubjectId: link.data.id,
+          title: 'Ombi jipya la matokeo',
+          message: 'Unaombwa kuingiza matokeo ya ' + subject.name + ' — ' + form.name + '.',
+        },
+      })
+      if (pushResult.error || pushResult.data?.error) {
+        console.warn('Push delivery could not be confirmed:', pushResult.error?.message || pushResult.data?.error)
+      }
+    }
    }
    setNotice('Ombi limetumwa kwa walimu '+chosen.length+'. Wanafunzi wamefungwa kwenye orodha ya kila somo.')
    setTitle('');setAssigned({})
