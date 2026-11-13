@@ -104,6 +104,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         { name: 'Matokeo', path: '/dashboard/results', icon: Icons.results },
         { name: 'Ripoti', path: '/dashboard/reports', icon: Icons.reports },
         { name: 'Walimu', path: '/dashboard/profiles', icon: Icons.profiles },
+        { name: 'Wanafunzi', path: '/dashboard/students', icon: Icons.profiles },
         { name: 'Mipangilio', path: '/dashboard/settings', icon: Icons.settings },
         { name: 'Backup na Storage', path: '/dashboard/backup', icon: Icons.settings },
       ]
