@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import type { FormEvent } from 'react'
 import AppLayout from '../components/layout/AppLayout'
 import { supabase } from '../lib/supabase'
 
@@ -61,7 +62,7 @@ export default function StaffCommunication() {
     return () => window.clearInterval(timer)
   }, [loadMessages, loadNotifications])
 
-  async function sendMessage(e: React.FormEvent) {
+  async function sendMessage(e: FormEvent) {
     e.preventDefault()
     if (!selected || !draft.trim()) return
     setBusy(true); setError('')
