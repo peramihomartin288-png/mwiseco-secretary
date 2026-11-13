@@ -82,7 +82,7 @@ Deno.serve(async (req: Request) => {
 
     if (action === "staff_list_teachers") {
       const credentials = await rows("teacher_credentials?select=profile_id&is_active=eq.true")
-      const ids = [...new Set(credentials.map((row: any) => String(row.profile_id)))]
+      const ids: string[] = [...new Set<string>(credentials.map((row: any) => String(row.profile_id)))]
       if (!ids.length) return json({ teachers: [] })
       const teachers = await rows("profiles?select=id,full_name,role,subject&id=in.(" + ids.map(encodeURIComponent).join(",") + ")&order=full_name.asc")
       return json({ teachers })
