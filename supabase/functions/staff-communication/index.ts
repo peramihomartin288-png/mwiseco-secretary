@@ -3,7 +3,7 @@ import webpush from "npm:web-push@3.6.7"
 
 const URL = Deno.env.get("SUPABASE_URL") ?? ""
 const KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""
-const VAPID_SUBJECT = Deno.env.get("VAPID_SUBJECT") ?? ""
+const VAPID_SUBJECT = (Deno.env.get("VAPID_SUBJECT") ?? "").replace(/^mailto:\s*</, "mailto:").replace(/>$/, "")
 const VAPID_PUBLIC = Deno.env.get("VAPID_PUBLIC_KEY") ?? ""
 const VAPID_PRIVATE = Deno.env.get("VAPID_PRIVATE_KEY") ?? ""
 const SECRETARY_EMAIL = "mwishowashambasec07@gmail.com"
