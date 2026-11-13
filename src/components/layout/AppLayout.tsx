@@ -94,7 +94,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         { name: 'Matangazo', path: '/dashboard/announcements', icon: Icons.announcements },
         { name: 'Matukio', path: '/dashboard/events', icon: Icons.events },
         { name: 'Maktaba', path: '/dashboard/library', icon: Icons.library },
-        { name: 'Ujumbe', path: '/dashboard/messages', icon: Icons.messages },
+        { name: 'Ujumbe wa Wageni', path: '/dashboard/messages', icon: Icons.messages },
+        { name: 'Mawasiliano ya Walimu', path: '/dashboard/staff-communication', icon: Icons.messages },
       ]
     },
     {
