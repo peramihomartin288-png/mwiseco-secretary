@@ -4,10 +4,10 @@ create table if not exists public.staff_messages (
   id uuid primary key default gen_random_uuid(),
   conversation_id uuid not null,
   sender_type text not null check (sender_type in ('secretary','teacher')),
-  sender_profile_id uuid references public.profiles(id) on delete set null,
+  sender_profile_id uuid references public.profiles(id) on delete cascade,
   sender_email text,
   recipient_type text not null check (recipient_type in ('secretary','teacher')),
-  recipient_profile_id uuid references public.profiles(id) on delete set null,
+  recipient_profile_id uuid references public.profiles(id) on delete cascade,
   recipient_email text,
   body text not null check (char_length(body) between 1 and 4000),
   created_at timestamptz not null default now(),
@@ -120,3 +120,12 @@ drop trigger if exists trg_notify_staff_teacher_assignment on public.result_requ
 create trigger trg_notify_staff_teacher_assignment
 after insert or update of assigned_profile_id on public.result_request_subjects
 for each row execute function public.notify_staff_teacher_assignment();
+
+
+-- Cover existing foreign keys highlighted by the Supabase performance advisor.
+create index if not exists result_request_subjects_subject_id_idx
+  on public.result_request_subjects (subject_id);
+create index if not exists teacher_notifications_request_id_idx
+  on public.teacher_notifications (request_id);
+create index if not exists teacher_notifications_request_subject_id_idx
+  on public.teacher_notifications (request_subject_id);
