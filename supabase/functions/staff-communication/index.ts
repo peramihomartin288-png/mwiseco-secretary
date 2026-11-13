@@ -71,6 +71,14 @@ Deno.serve(async (req: Request) => {
     const sessionHash = await hash(token)
     const sessionRows = await rows("mwiseco_admin_sessions?select=email,expires_at&token_hash=eq." + sessionHash + "&email=eq." + encodeURIComponent(SECRETARY_EMAIL) + "&expires_at=gt." + encodeURIComponent(new Date().toISOString()) + "&limit=1")
     if (!sessionRows.length) return json({ error: "Session imeisha. Ingia tena." }, 401)
+    const now = new Date()
+    const renewedUntil = new Date(now.getTime() + 15 * 60 * 1000).toISOString()
+    const renewed = await db("mwiseco_admin_sessions?token_hash=eq." + sessionHash + "&email=eq." + encodeURIComponent(SECRETARY_EMAIL) + "&expires_at=gt." + encodeURIComponent(now.toISOString()), {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Prefer: "return=minimal" },
+      body: JSON.stringify({ last_seen_at: now.toISOString(), expires_at: renewedUntil }),
+    })
+    if (!renewed.ok) return json({ error: "Session imeisha. Ingia tena." }, 401)
 
     if (action === "staff_list_teachers") {
       const credentials = await rows("teacher_credentials?select=profile_id&is_active=eq.true")
