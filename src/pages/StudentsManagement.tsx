@@ -93,6 +93,7 @@ export default function StudentsManagement() {
   async function saveRows(rows: ImportRow[]) {
     if (!formId) throw new Error('Chagua kidato kwanza.')
     if (!rows.length) throw new Error('Hakuna wanafunzi wa kuhifadhi.')
+    if (rows.some(row => !row.subjects.length)) throw new Error('Kila mwanafunzi lazima awe na angalau somo moja.')
     const unknownSubjects = [...new Set(rows.flatMap(row => row.subjects).map(key).filter(subject => !subjectMap.has(subject)))]
     if (unknownSubjects.length) throw new Error('Masomo haya hayapo kwenye jedwali la Subjects: ' + unknownSubjects.join(', '))
     const sorted = [...rows].sort((a, b) => (a.sex === b.sex ? a.full_name.localeCompare(b.full_name, 'en', { sensitivity: 'base' }) : a.sex === 'F' ? -1 : 1))
