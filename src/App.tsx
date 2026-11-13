@@ -11,6 +11,8 @@ const LibraryList = lazy(() => import('./pages/library/LibraryList'))
 const MessagesList = lazy(() => import('./pages/messages/MessagesList'))
 const StaffCommunication = lazy(() => import('./pages/StaffCommunication'))
 const StudentsManagement = lazy(() => import('./pages/StudentsManagement'))
+const TeacherAssignments = lazy(() => import('./pages/TeacherAssignments'))
+const ResultsRequests = lazy(() => import('./pages/ResultsRequests'))
 const SettingsForm = lazy(() => import('./pages/settings/SettingsForm'))
 const ResultsList = lazy(() => import('./pages/results/ResultsList'))
 const ViewResultDetails = lazy(() => import('./pages/results/ViewResultDetails'))
@@ -71,6 +73,8 @@ export default function App() {
           <Route path="/dashboard/messages" element={isLoggedIn ? <MessagesList /> : <Navigate to="/login" replace />} />
           <Route path="/dashboard/staff-communication" element={isLoggedIn ? <StaffCommunication /> : <Navigate to="/login" replace />} />
           <Route path="/dashboard/students" element={isLoggedIn ? <StudentsManagement /> : <Navigate to="/login" replace />} />
+          <Route path="/dashboard/teacher-assignments" element={isLoggedIn ? <TeacherAssignments /> : <Navigate to="/login" replace />} />
+          <Route path="/dashboard/results-requests" element={isLoggedIn ? <ResultsRequests /> : <Navigate to="/login" replace />} />
           <Route path="/dashboard/settings" element={isLoggedIn ? <SettingsForm /> : <Navigate to="/login" replace />} />
           <Route path="/dashboard/backup" element={isLoggedIn ? <BackupPage /> : <Navigate to="/login" replace />} />
           <Route path="/dashboard/profiles" element={isLoggedIn ? <ProfilesList /> : <Navigate to="/login" replace />} />
