@@ -29,6 +29,11 @@ export default function StaffCommunication() {
   const [error, setError] = useState('')
   const [pushEnabled, setPushEnabled] = useState(false)
 
+  useEffect(() => {
+    if (!("serviceWorker" in navigator) || !("PushManager" in window)) return
+    navigator.serviceWorker.ready.then(registration => registration.pushManager.getSubscription()).then(subscription => setPushEnabled(Boolean(subscription))).catch(() => setPushEnabled(false))
+  }, [])
+
   const loadTeachers = useCallback(async () => {
     const result = await callStaff('staff_list_teachers')
     setTeachers(result.teachers || [])
