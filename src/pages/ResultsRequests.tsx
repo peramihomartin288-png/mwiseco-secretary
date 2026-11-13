@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import AppLayout from '../components/layout/AppLayout'
 import { supabase } from '../lib/supabase'
 
@@ -10,8 +10,7 @@ export default function ResultsRequests(){
  const [formId,setFormId]=useState(''),[year,setYear]=useState(String(new Date().getFullYear())),[title,setTitle]=useState(''),[examType,setExamType]=useState('Terminal'),[dueAt,setDueAt]=useState('')
  const [assigned,setAssigned]=useState<Record<string,string>>({}),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('')
  const form=forms.find(f=>f.id===formId)
- const classStudents=useMemo(()=>[],[])
- useEffect(()=>{(async()=>{const [f,s,t]=await Promise.all([supabase.from('forms').select('id,name').order('name'),supabase.from('subjects').select('id,name').order('name'),supabase.from('profiles').select('id,full_name,subject,forms,role').order('full_name')]);if(f.data)setForms(f.data);if(s.data)setSubjects(s.data);if(t.data)setTeachers((t.data as Teacher[]).filter(p=>String((p as any).role||'').toLowerCase().includes('mwalimu')))})()},[])
+ useEffect(()=>{(async()=>{const [f,s,t]=await Promise.all([supabase.from('forms').select('id,name').order('name'),supabase.from('subjects').select('id,name').order('name'),supabase.from('profiles').select('id,full_name,subject,forms,role').order('full_name')]);if(f.data)setForms(f.data);if(s.data)setSubjects(s.data);if(t.data)setTeachers((t.data as Teacher[]).filter(p=>['mwalimu','teacher'].some(role=>String((p as any).role||'').toLowerCase().includes(role))))})()},[])
  const eligible=(subject:SubjectRow)=>teachers.filter(t=>(t.forms||[]).some(x=>x===form?.name)&&String(t.subject||'').split(/[,;|]/).map(x=>x.trim().toLowerCase()).includes(subject.name.trim().toLowerCase()))
  function setTeacher(subjectId:string,profileId:string){setAssigned(v=>({...v,[subjectId]:profileId}))}
  async function submit(){
@@ -37,7 +36,7 @@ export default function ResultsRequests(){
     if(link.error)throw link.error
     const snapshot=await supabase.from('result_request_students').insert(students.map(s=>({request_subject_id:link.data.id,student_id:s.id,student_number:s.student_number,student_name:s.full_name})))
     if(snapshot.error)throw snapshot.error
-    const progress=await supabase.from('teacher_result_progress').insert({request_subject_id:link.data.id,profile_id:teacherId,students_total:students.length,students_entered:0,status:'pending'})
+    const progress=await supabase.from('teacher_result_progress').insert({request_subject_id:link.data.id,profile_id:teacherId,students_total:students.length,students_entered:0,status:'in_progress'})
     if(progress.error)throw progress.error
     const notification=await supabase.from('teacher_notifications').insert({profile_id:teacherId,request_id:req.data.id,request_subject_id:link.data.id,title:'Ombi jipya la matokeo',message:'Unaombwa kuingiza matokeo ya '+subject.name+' — '+form.name+'.'})
     if(notification.error)throw notification.error
