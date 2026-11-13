@@ -82,8 +82,8 @@ export default function StudentsManagement() {
           const gender = parseSex(Object.entries(row).find(([k]) => ['jinsia','sex','gender'].includes(key(k)))?.[1])
           return !name || !gender
         }).length
-        setImportRows(parsed)
-        if (invalid) setError(`${invalid} rows hazina jina au jinsia sahihi; tafadhali rekebisha Excel.`)
+        if (invalid) { setImportRows([]); setError(`${invalid} rows hazina jina au jinsia sahihi; tafadhali rekebisha Excel.`) }
+        else setImportRows(parsed)
         if (!parsed.length) setError('Hakuna wanafunzi waliotambulika. Tumia vichwa: Jina, Jinsia, Masomo.')
       } catch { setError('Imeshindikana kusoma Excel. Hakikisha ni .xlsx au .xls.') }
     }
