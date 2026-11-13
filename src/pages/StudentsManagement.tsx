@@ -51,8 +51,7 @@ export default function StudentsManagement() {
 
   useEffect(() => { void load() }, [academicYear])
 
-  const subjectMap = useMemo(() => new Map(subjects.map(s => [key(s.name), s.id])), [subjects])
-  const formMap = useMemo(() => new Map(forms.map(f => [key(f.name), f.id])), [forms])
+  const subjectMap = useMemo(() => new Map<string, string>(subjects.map(s => [key(s.name), s.id] as [string, string])), [subjects])
   
   function toggleSubject(id: string) {
     setSelectedSubjects(current => current.includes(id) ? current.filter(x => x !== id) : [...current, id])
