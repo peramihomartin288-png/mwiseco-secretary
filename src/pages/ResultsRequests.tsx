@@ -11,7 +11,7 @@ export default function ResultsRequests(){
  const [assigned,setAssigned]=useState<Record<string,string[]>>({}),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('')
  const form=forms.find(f=>f.id===formId)
  useEffect(()=>{(async()=>{const [f,s,t]=await Promise.all([supabase.from('forms').select('id,name').order('name'),supabase.from('subjects').select('id,name').order('name'),supabase.from('profiles').select('id,full_name,subject,forms,role').order('full_name')]);if(f.data)setForms(f.data);if(s.data)setSubjects(s.data);if(t.data)setTeachers((t.data as Teacher[]).filter(p=>['mwalimu','teacher'].some(role=>String((p as any).role||'').toLowerCase().includes(role))))})()},[])
- const normalizeSubject=(value:string)=>{const key=value.trim().toLowerCase().replace(/\\s+/g,' ');return key==='english'?'english language':key}
+ const normalizeSubject=(value:string)=>{const key=value.trim().toLowerCase().replace(/\s+/g,' ');return key==='english'?'english language':key}
  const subjectLabel=(value:string)=>normalizeSubject(value)==='english language'?'English Language':value
  const eligible=(subject:SubjectRow)=>teachers.filter(t=>(t.forms||[]).some(x=>x===form?.name)&&String(t.subject||'').split(/[,;|]/).map(normalizeSubject).includes(normalizeSubject(subject.name)))
  useEffect(()=>{if(!form){setAssigned({});return}setAssigned(Object.fromEntries(subjects.map(s=>[s.id,eligible(s).map(t=>t.id)])))},[formId,subjects,teachers])
