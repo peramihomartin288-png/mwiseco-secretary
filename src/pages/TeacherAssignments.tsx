@@ -32,8 +32,10 @@ export default function TeacherAssignments() {
   async function save(){
     if(!teacher)return
     setSaving(true);setError('');setNotice('')
-    const {error:e}=await supabase.from('profiles').update({forms:selectedForms}).eq('id',teacher.id)
+    const {data:sessionToken}= {data: window.localStorage.getItem('mwiseco_admin_session')}
+    const {data,error:e}=await supabase.functions.invoke('mwiseco-admin-api',{body:{action:'save_teacher_forms',token:sessionToken,teacher_id:teacher.id,forms:selectedForms}})
     if(e)setError(e.message)
+    else if(data?.error)setError(data.error)
     else {setNotice('Vidato vya '+teacher.full_name+' vimehifadhiwa. Masomo yanaendelea kusomwa kutoka profiles.subject.');await load()}
     setSaving(false)
   }
