@@ -99,14 +99,19 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       ]
     },
     {
+      label: 'Walimu na Uingizaji wa Matokeo',
+      items: [
+        { name: 'Simamia Walimu', path: '/dashboard/profiles', icon: Icons.profiles },
+        { name: 'Panga Walimu na Vidato', path: '/dashboard/teacher-assignments', icon: Icons.profiles },
+        { name: 'Tuma Maombi ya Matokeo', path: '/dashboard/results-requests', icon: Icons.results },
+      ]
+    },
+    {
       label: 'Usimamizi',
       items: [
         { name: 'Matokeo', path: '/dashboard/results', icon: Icons.results },
         { name: 'Ripoti', path: '/dashboard/reports', icon: Icons.reports },
-        { name: 'Walimu', path: '/dashboard/profiles', icon: Icons.profiles },
         { name: 'Wanafunzi', path: '/dashboard/students', icon: Icons.profiles },
-        { name: 'Ugawaji wa Walimu', path: '/dashboard/teacher-assignments', icon: Icons.profiles },
-        { name: 'Maombi ya Matokeo', path: '/dashboard/results-requests', icon: Icons.results },
         { name: 'Mipangilio', path: '/dashboard/settings', icon: Icons.settings },
         { name: 'Backup na Storage', path: '/dashboard/backup', icon: Icons.settings },
       ]
