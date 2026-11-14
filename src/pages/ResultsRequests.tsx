@@ -25,15 +25,19 @@ export default function ResultsRequests(){
   try{
    const roster=await supabase.from('students').select('id,student_number,full_name').eq('form_id',form.id).eq('academic_year',year).eq('is_active',true)
    if(roster.error)throw roster.error
-   if(!roster.data?.length)throw new Error('Hakuna wanafunzi wa kidato hiki kwa mwaka '+year+'.')
-   const req=await supabase.from('result_requests').insert({title:title.trim(),exam_type:examType,form:form.name,year,instructions:'Ingiza alama kwa wanafunzi waliopo kwenye orodha.',due_at:dueAt||null,status:'open',created_by:'secretary'}).select('id').single()
-   if(req.error)throw req.error
+   if(!roster.data?.length)throw new Error('Hakuna wanafunzi waliohifadhiwa kwenye '+form.name+' kwa mwaka '+year+'. Nenda Usimamizi > Wanafunzi, pakia Excel yenye Jina, Jinsia na Masomo, kisha jaribu tena.')
+   const prepared: Array<{subject:SubjectRow;students:typeof roster.data}> = []
    for(const subject of chosen){
     const enrollment=await supabase.from('student_subjects').select('student_id').eq('subject_id',subject.id).eq('academic_year',year).in('student_id',roster.data.map(s=>s.id))
     if(enrollment.error)throw enrollment.error
     const ids=new Set((enrollment.data||[]).map(x=>x.student_id))
     const students=roster.data.filter(s=>ids.has(s.id))
-    if(!students.length)throw new Error('Hakuna wanafunzi wa '+subjectLabel(subject.name)+' kwenye kidato hiki.')
+    if(!students.length)throw new Error('Hakuna wanafunzi waliounganishwa na somo '+subjectLabel(subject.name)+' katika '+form.name+' kwa mwaka '+year+'. Kagua safu ya Masomo kwenye Excel ya wanafunzi.')
+    prepared.push({subject,students})
+   }
+   const req=await supabase.from('result_requests').insert({title:title.trim(),exam_type:examType,form:form.name,year,instructions:'Ingiza alama kwa wanafunzi waliopo kwenye orodha.',due_at:dueAt||null,status:'open',created_by:'secretary'}).select('id').single()
+   if(req.error)throw req.error
+   for(const {subject,students} of prepared){
     for(const teacherId of assigned[subject.id]||[]){
      const link=await supabase.from('result_request_subjects').insert({request_id:req.data.id,subject_id:subject.id,subject_name:subjectLabel(subject.name),assigned_profile_id:teacherId}).select('id').single()
      if(link.error)throw link.error
@@ -52,7 +56,12 @@ export default function ResultsRequests(){
    }
    setNotice('Ombi limetumwa kwa walimu '+chosen.reduce((n,s)=>n+(assigned[s.id]||[]).length,0)+'. Wanafunzi wamefungwa kwenye orodha ya kila mwalimu kwa kila somo.')
    setTitle('');setAssigned({})
-  }catch(e){setError(e instanceof Error?e.message:'Ombi halikufanikiwa.')}
+  }catch(e){
+   const value=e as {message?:unknown;details?:unknown;hint?:unknown;code?:unknown}
+   const parts=[value?.message,value?.details,value?.hint].filter(x=>typeof x==='string'&&x.trim()).map(String)
+   setError(parts.length?parts.join(' — '):'Ombi halikufanikiwa. Tafadhali hakikisha kikao cha Secretary bado kipo, kisha jaribu tena.')
+   console.error('Results request submission failed',value?.code,value?.message,value?.details)
+  }
   finally{setBusy(false)}
  }
  return <AppLayout><div className="mx-auto max-w-5xl space-y-5">
