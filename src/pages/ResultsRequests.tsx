@@ -16,7 +16,24 @@ export default function ResultsRequests(){
  const eligible=(subject:SubjectRow)=>teachers.filter(t=>(t.forms||[]).some(x=>x===form?.name)&&String(t.subject||'').split(/[,;|]/).map(normalizeSubject).includes(normalizeSubject(subject.name)))
  useEffect(()=>{if(!form){setAssigned({});return}setAssigned(Object.fromEntries(subjects.map(s=>[s.id,eligible(s).map(t=>t.id)])))},[formId,subjects,teachers])
  function toggleTeacher(subjectId:string,profileId:string){setAssigned(v=>{const current=v[subjectId]||[];return {...v,[subjectId]:current.includes(profileId)?current.filter(id=>id!==profileId):[...current,profileId]}})}
- async function submit(){
+ function explainRequestError(error:unknown):string {
+ const e=error as {message?:unknown;details?:unknown;hint?:unknown;code?:unknown;status?:unknown}
+ const raw=[e?.message,e?.details,e?.hint].filter(x=>typeof x==='string'&&x.trim()).map(String).join(' | ')
+ const code=String(e?.code||'')
+ const msg=raw.toLowerCase()
+ const technical=raw?raw.replace(/\\bpermission denied\\b/gi,'ruhusa imekataliwa').replace(/\\bduplicate key value violates unique constraint\\b/gi,'taarifa hii tayari ipo').replace(/\\bviolates foreign key constraint\\b/gi,'taarifa inayorejelewa haipo').replace(/\\bviolates row-level security policy\\b/gi,'sera za usalama zimezuia kitendo hiki').replace(/\\bnew row violates row-level security policy\\b/gi,'sera za usalama zimezuia kuhifadhi rekodi').replace(/\\bcolumn [\\w.]+ does not exist\\b/gi,'sehemu inayotakiwa haipo kwenye jedwali').replace(/\\brelation [\\w.]+ does not exist\\b/gi,'jedwali linalotakiwa halipo').replace(/\\bnull value in column [\\w.]+ violates not-null constraint\\b/gi,'sehemu ya lazima haijapewa thamani').replace(/\\bJWT expired\\b/gi,'muda wa kikao umeisha').replace(/\\binvalid input syntax for type uuid\\b/gi,'kitambulisho kilichotumwa si sahihi'): ''
+ if(code==='42501'||msg.includes('row-level security')||msg.includes('permission denied'))return 'Ruhusa zimekataliwa na Supabase. Akaunti ya Secretary haina ruhusa ya kuhifadhi aina hii ya ombi. Maelezo: '+technical
+ if(code==='23505'||msg.includes('duplicate key'))return 'Taarifa hii tayari ipo kwenye mfumo. Hakikisha hujatuma ombi lilelile mara mbili. Maelezo: '+technical
+ if(code==='23503'||msg.includes('foreign key'))return 'Baadhi ya taarifa zinazohitajika hazipo tena au hazijaunganishwa vizuri. Kagua mwanafunzi, somo na mwalimu aliyechaguliwa. Maelezo: '+technical
+ if(code==='23502'||msg.includes('not-null'))return 'Sehemu ya lazima haijajazwa wakati wa kuhifadhi ombi. Maelezo: '+technical
+ if(code==='22P02'||msg.includes('invalid input syntax'))return 'Baadhi ya taarifa zimetumwa katika muundo usiotambulika. Kagua kidato, mwaka, mwalimu na vitambulisho vyao. Maelezo: '+technical
+ if(code==='PGRST116')return 'Supabase haikupata rekodi moja iliyotarajiwa. Kagua kama ombi limehifadhiwa vizuri. Maelezo: '+technical
+ if(code==='PGRST301'||msg.includes('jwt')||msg.includes('token')||msg.includes('session'))return 'Kikao cha Secretary kimeisha au uthibitisho wa akaunti si sahihi. Toka kwenye akaunti kisha ingia tena. Maelezo: '+technical
+ if(msg.includes('failed to fetch')||msg.includes('network')||msg.includes('fetch'))return 'Imeshindikana kuwasiliana na Supabase. Angalia intaneti kisha jaribu tena. Maelezo: '+technical
+ if(msg.includes('does not exist')||msg.includes('schema cache'))return 'Muundo wa database haujakamilika au jina la jedwali/sehemu si sahihi. Msimamizi wa mfumo ahakiki Supabase migrations. Maelezo: '+technical
+ return raw?'Ombi halijafanikiwa. Sababu iliyorejeshwa na mfumo: '+technical:'Ombi halijafanikiwa lakini Supabase haikurejesha maelezo ya kosa. Angalia intaneti na ruhusa za akaunti, kisha jaribu tena.'
+}
+async function submit(){
   setError('');setNotice('')
   if(!form||!title.trim()){setError('Chagua kidato na jaza jina la ombi.');return}
   const chosen=subjects.filter(s=>(assigned[s.id]||[]).length>0)
@@ -57,10 +74,8 @@ export default function ResultsRequests(){
    setNotice('Ombi limetumwa kwa walimu '+chosen.reduce((n,s)=>n+(assigned[s.id]||[]).length,0)+'. Wanafunzi wamefungwa kwenye orodha ya kila mwalimu kwa kila somo.')
    setTitle('');setAssigned({})
   }catch(e){
-   const value=e as {message?:unknown;details?:unknown;hint?:unknown;code?:unknown}
-   const parts=[value?.message,value?.details,value?.hint].filter(x=>typeof x==='string'&&x.trim()).map(String)
-   setError(parts.length?parts.join(' — '):'Ombi halikufanikiwa. Tafadhali hakikisha kikao cha Secretary bado kipo, kisha jaribu tena.')
-   console.error('Results request submission failed',value?.code,value?.message,value?.details)
+   setError(explainRequestError(e))
+   console.error('Results request submission failed',e)
   }
   finally{setBusy(false)}
  }
