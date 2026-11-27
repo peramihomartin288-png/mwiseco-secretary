@@ -45,7 +45,7 @@ async function submit(){
    if(!roster.data?.length)throw new Error('Hakuna wanafunzi waliohifadhiwa kwenye '+form.name+' kwa mwaka '+year+'. Nenda Usimamizi > Wanafunzi, pakia Excel yenye Jina, Jinsia na Masomo, kisha jaribu tena.')
    const prepared: Array<{subject:SubjectRow;students:typeof roster.data}> = []
    for(const subject of chosen){
-    const enrollment=await supabase.from('student_subjects').select('student_id').eq('subject_id',subject.id).eq('academic_year',year).in('student_id',roster.data.map(s=>s.id))
+    const enrollment=await supabase.from('student_subjects').select('student_id').eq('subject_id',subject.id).eq('academic_year',year).eq('approval_status','approved').in('student_id',roster.data.map(s=>s.id))
     if(enrollment.error)throw enrollment.error
     const ids=new Set((enrollment.data||[]).map(x=>x.student_id))
     const students=roster.data.filter(s=>ids.has(s.id))
