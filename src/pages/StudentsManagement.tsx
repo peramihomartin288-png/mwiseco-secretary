@@ -7,6 +7,7 @@ type FormRow = { id: string; name: string }
 type SubjectRow = { id: string; name: string }
 type StudentRow = { id: string; student_number: string; full_name: string; sex: 'F' | 'M'; form_id: string; academic_year: string }
 type ImportRow = { full_name: string; sex: 'F' | 'M'; subjects: string[] }
+type SubjectImportRow = { full_name:string; sex:'F'|'M'; student_id:string; subject_ids:string[] }
 
 const yearNow = String(new Date().getFullYear())
 const norm = (value: unknown) => String(value ?? '').trim()
@@ -21,6 +22,7 @@ function parseSex(value: unknown): 'F' | 'M' | null {
 
 export default function StudentsManagement() {
   const fileRef = useRef<HTMLInputElement>(null)
+  const subjectFileRef = useRef<HTMLInputElement>(null)
   const [forms, setForms] = useState<FormRow[]>([])
   const [subjects, setSubjects] = useState<SubjectRow[]>([])
   const [students, setStudents] = useState<StudentRow[]>([])
@@ -30,6 +32,9 @@ export default function StudentsManagement() {
   const [sex, setSex] = useState<'F' | 'M'>('F')
   const [selectedSubjects, setSelectedSubjects] = useState<string[]>([])
   const [importRows, setImportRows] = useState<ImportRow[]>([])
+  const [subjectImportMode,setSubjectImportMode]=useState<'single'|'matrix'>('single')
+  const [subjectImportId,setSubjectImportId]=useState('')
+  const [subjectImportRows,setSubjectImportRows]=useState<SubjectImportRow[]>([])
   const [busy, setBusy] = useState(false)
   const [loading, setLoading] = useState(true)
   const [message, setMessage] = useState('')
@@ -92,6 +97,75 @@ export default function StudentsManagement() {
     }
     reader.onerror = () => setError('Imeshindikana kusoma faili la Excel.')
     reader.readAsArrayBuffer(file)
+  }
+
+
+  const optionalSubjectNames=['Literature in English','Elimu ya Dini ya Kiislamu','Fasihi ya Kiswahili','Biology','Physics','Chemistry','Computer Science']
+  const optionalSubjects=subjects.filter(s=>optionalSubjectNames.some(n=>key(n)===key(s.name)))
+  const ticked=(v:unknown)=>['✓','✔','☑','x','yes','y','1','true','ndio','ndiyo','selected','tick'].includes(norm(v).toLowerCase())
+
+  function parseSubjectWorkbook(file:File){
+    setError('');setMessage('');setSubjectImportRows([])
+    if(!formId){setError('Chagua kidato kabla ya kupakia Excel B.');return}
+    if(subjectImportMode==='single'&&!subjectImportId){setError('Chagua somo kwanza.');return}
+    const reader=new FileReader()
+    reader.onload=()=>{
+      try{
+        const wb=XLSX.read(reader.result,{type:'array'}), sheet=wb.Sheets[wb.SheetNames[0]]
+        if(!sheet)throw new Error('Excel haina worksheet.')
+        const raw=XLSX.utils.sheet_to_json<Record<string,unknown>>(sheet,{defval:''})
+        const names=['jina','majina','majina kamili','jina kamili','jina la mwanafunzi','majina ya mwanafunzi','full name','fullname','student name','name']
+        const sexes=['jinsia','jinsia ya mwanafunzi','sex','gender']
+        const val=(row:Record<string,unknown>,aliases:string[])=>Object.entries(row).find(([h])=>aliases.includes(key(h)))?.[1]
+        const columns=Object.keys(raw[0]||{}).filter(h=>optionalSubjects.some(s=>key(s.name)===key(h)))
+        if(subjectImportMode==='matrix'&&!columns.length)throw new Error('Excel lazima iwe na safu za masomo kati ya masomo saba ya kuchagua.')
+        const rows:{full_name:string;sex:'F'|'M';subject_ids:string[]}[]=[]
+        const invalid:number[]=[]
+        raw.forEach((row,i)=>{
+          const full_name=norm(val(row,names)).replace(/\s+/g,' '), sex=parseSex(val(row,sexes))
+          if(!full_name&&!norm(val(row,sexes)))return
+          if(!full_name||!sex){invalid.push(i+2);return}
+          const ids=subjectImportMode==='single'?[subjectImportId]:optionalSubjects.filter(s=>ticked(Object.entries(row).find(([h])=>key(h)===key(s.name))?.[1])).map(s=>s.id)
+          rows.push({full_name,sex,subject_ids:[...new Set(ids)]})
+        })
+        if(invalid.length)throw new Error('Jina au jinsia haijakamilika kwenye mistari: '+invalid.slice(0,10).join(', '))
+        if(!rows.length)throw new Error('Hakuna wanafunzi waliopatikana.')
+        const matched:SubjectImportRow[]=[],missing:string[]=[],ambiguous:string[]=[]
+        rows.forEach(row=>{
+          const found=students.filter(s=>key(s.full_name)===key(row.full_name)&&s.sex===row.sex&&s.form_id===formId&&s.academic_year===academicYear)
+          if(!found.length)missing.push(row.full_name)
+          else if(found.length>1)ambiguous.push(row.full_name)
+          else if(row.subject_ids.length)matched.push({...row,student_id:found[0].id})
+        })
+        if(missing.length)throw new Error('Hawajapatikana kwenye Excel A: '+missing.slice(0,8).join(', '))
+        if(ambiguous.length)throw new Error('Majina yanajirudia, hivyo hayawezi kulinganishwa kwa uhakika: '+ambiguous.slice(0,8).join(', '))
+        if(!matched.length)throw new Error('Hakuna masomo yaliyowekwa. Weka tiki angalau somo moja.')
+        setSubjectImportRows(matched)
+      }catch(e){setSubjectImportRows([]);setError(e instanceof Error?e.message:'Imeshindikana kusoma Excel B.')}
+    }
+    reader.onerror=()=>setError('Imeshindikana kusoma faili.')
+    reader.readAsArrayBuffer(file)
+  }
+
+  async function importSubjectRows(){
+    setBusy(true);setError('');setMessage('')
+    try{
+      if(!subjectImportRows.length)throw new Error('Pakia Excel B kwanza.')
+      const batch=await supabase.from('student_import_batches').insert({file_name:subjectImportMode==='single'?'Excel B - Somo moja':'Excel B - Jedwali la masomo',academic_year:academicYear,total_rows:subjectImportRows.length,status:'processing'}).select('id').single()
+      if(batch.error)throw batch.error
+      const links=subjectImportRows.flatMap(r=>r.subject_ids.map(subject_id=>({student_id:r.student_id,subject_id,academic_year:academicYear,approval_status:'pending',import_batch_id:batch.data.id})))
+      if(!links.length)throw new Error('Hakuna miunganisho ya somo ya kuhifadhi.')
+      const saved=await supabase.from('student_subjects').upsert(links,{onConflict:'student_id,subject_id,academic_year',ignoreDuplicates:true})
+      if(saved.error)throw saved.error
+      const count=await supabase.from('student_subjects').select('id',{count:'exact',head:true}).eq('import_batch_id',batch.data.id)
+      if(count.error)throw count.error
+      const imported=count.count||0
+      const update=await supabase.from('student_import_batches').update({imported_rows:imported,skipped_rows:links.length-imported,status:'completed'}).eq('id',batch.data.id)
+      if(update.error)throw update.error
+      setSubjectImportRows([]);if(subjectFileRef.current)subjectFileRef.current.value=''
+      setMessage(`Excel B imehifadhiwa: miunganisho mipya ${imported} iko Pending Approval; ${links.length-imported} ilikuwa tayari ipo na imerukwa.`)
+    }catch(e){setError(e instanceof Error?e.message:'Imeshindikana kuhifadhi masomo.')}
+    finally{setBusy(false)}
   }
 
   async function saveRows(rows: ImportRow[]) {
@@ -204,6 +278,19 @@ export default function StudentsManagement() {
           <input ref={fileRef} type="file" accept=".xlsx,.xls" onChange={e=>e.target.files?.[0]&&parseWorkbook(e.target.files[0])} className="block w-full text-sm"/>
           {importRows.length>0 && <><p className="text-sm font-semibold">{importRows.length} wanafunzi tayari kwa kuingizwa</p><div className="max-h-64 overflow-auto rounded-lg border"><table className="w-full text-sm"><thead className="bg-slate-50"><tr><th className="p-2 text-left">Jina</th><th className="p-2">Jinsia</th><th className="p-2 text-left">Masomo</th></tr></thead><tbody>{importRows.slice(0,100).map((r,i)=><tr key={i} className="border-t"><td className="p-2">{r.full_name}</td><td className="p-2 text-center">{r.sex}</td><td className="p-2">{r.subjects.join(', ')}</td></tr>)}</tbody></table></div><button disabled={busy||!formId} onClick={importExcel} className="rounded-xl bg-emerald-700 px-5 py-3 font-semibold text-white disabled:opacity-50">{busy?'Inaingiza…':'Thibitisha na hifadhi Excel'}</button></>}
         </section>
+      </section>
+
+      <section className="rounded-2xl border border-indigo-200 bg-white p-5 shadow-sm space-y-4">
+        <div><p className="text-xs font-semibold uppercase tracking-wider text-indigo-700">Excel B · Uchaguzi wa Masomo</p><h2 className="mt-1 text-lg font-bold">Pakia masomo ya wanafunzi waliosajiliwa</h2><p className="text-sm text-slate-600">Hii haitengenezi wanafunzi wapya; inalinganisha na Excel A kwa jina, jinsia, kidato na mwaka.</p></div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="flex gap-2 rounded-xl border p-3 text-sm"><input type="radio" checked={subjectImportMode==='single'} onChange={()=>{setSubjectImportMode('single');setSubjectImportRows([])}}/><span><b>Aina 1: Somo moja</b><span className="block text-slate-500">Faili la wanafunzi wa Physics pekee, au somo jingine moja.</span></span></label>
+          <label className="flex gap-2 rounded-xl border p-3 text-sm"><input type="radio" checked={subjectImportMode==='matrix'} onChange={()=>{setSubjectImportMode('matrix');setSubjectImportRows([])}}/><span><b>Aina 2: Jedwali la masomo</b><span className="block text-slate-500">Faili moja lenye tiki za masomo kwa kila mwanafunzi.</span></span></label>
+        </div>
+        {subjectImportMode==='single'&&<label className="block text-sm font-medium">Somo<select className="mt-1 w-full rounded-lg border p-3" value={subjectImportId} onChange={e=>setSubjectImportId(e.target.value)}><option value="">Chagua somo</option>{optionalSubjects.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}
+        <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-600">{subjectImportMode==='single'?'Excel iwe na Jina na Jinsia tu; wanafunzi wote kwenye faili wataongezewa somo ulilochagua.':'Excel iwe na Jina, Jinsia na safu za masomo. Weka ✓, X, 1 au Ndiyo kwenye masomo anayochagua mwanafunzi. Safu tupu hazifuti uchaguzi wa awali.'}</p>
+        <input ref={subjectFileRef} type="file" accept=".xlsx,.xls" onChange={e=>e.target.files?.[0]&&parseSubjectWorkbook(e.target.files[0])} className="block w-full text-sm"/>
+        {subjectImportRows.length>0&&<div className="space-y-3"><p className="text-sm font-semibold">{subjectImportRows.length} wanafunzi wamefananishwa na Excel A</p><div className="max-h-64 overflow-auto rounded-lg border"><table className="w-full text-sm"><thead className="bg-slate-50"><tr><th className="p-2 text-left">Jina</th><th className="p-2">Jinsia</th><th className="p-2 text-left">Masomo</th></tr></thead><tbody>{subjectImportRows.slice(0,100).map((r,i)=><tr key={i} className="border-t"><td className="p-2">{r.full_name}</td><td className="p-2 text-center">{r.sex}</td><td className="p-2">{r.subject_ids.map(id=>subjects.find(s=>s.id===id)?.name).filter(Boolean).join(', ')}</td></tr>)}</tbody></table></div><button disabled={busy||!formId} onClick={importSubjectRows} className="rounded-xl bg-indigo-700 px-5 py-3 font-semibold text-white disabled:opacity-50">{busy?'Inahifadhi…':'Thibitisha na hifadhi Excel B'}</button></div>}
+        <p className="text-xs text-amber-700">Masomo mapya yanawekwa Pending Approval. Miunganisho iliyopo haifutwi wala kubadilishwa.</p>
       </section>
       <section className="rounded-2xl border bg-white p-5 shadow-sm">
         <div className="mb-4 flex items-center justify-between"><h2 className="text-lg font-bold">Orodha ya Wanafunzi</h2><span className="rounded-full bg-blue-50 px-3 py-1 text-sm font-semibold text-blue-800">{students.length}</span></div>
