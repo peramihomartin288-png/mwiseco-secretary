@@ -95,9 +95,16 @@ const secureFetch: typeof fetch = async (input, init) => {
       // the request as an invalid body before proxyRest handles the real method.
       headers.delete('content-length')
       headers.delete('transfer-encoding')
-      const bodyBytes = ['GET', 'HEAD'].includes(method) ? null : await request.arrayBuffer()
-      const body = bodyBytes && bodyBytes.byteLength > 0 ? bodyBytes : undefined
-      if (!body) headers.delete('content-type')
+      const isBodylessRead = method === 'GET' || method === 'HEAD'
+      const bodyBytes = isBodylessRead ? null : await request.arrayBuffer()
+      // Supabase Edge rejects a POST transport with Content-Length: 0 before
+      // the function handler runs. Send a tiny JSON envelope for proxied reads;
+      // proxyRest consumes and discards it because the effective method is GET/HEAD.
+      const body = isBodylessRead
+        ? new TextEncoder().encode('{}')
+        : bodyBytes && bodyBytes.byteLength > 0 ? bodyBytes : undefined
+      if (isBodylessRead) headers.set('content-type', 'application/json')
+      else if (!body) headers.delete('content-type')
       const proxyRequest = new Request(proxyUrl.toString(), {
         method: 'POST',
         headers,
