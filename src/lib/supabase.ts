@@ -88,6 +88,9 @@ const secureFetch: typeof fetch = async (input, init) => {
       proxyUrl.searchParams.set('__mwiseco_method', method)
       headers.set('x-mwiseco-admin-session', token)
       headers.set('x-mwiseco-original-method', method)
+      // Carry the REST resource explicitly because some Edge routing layers
+      // normalize req.url to the function root and strip the path suffix.
+      headers.set('x-mwiseco-rest-path', restPath)
 
       // The proxy transport is always POST, but GET/HEAD must carry no body.
       // Strip transport framing inherited from the original request: a stale
