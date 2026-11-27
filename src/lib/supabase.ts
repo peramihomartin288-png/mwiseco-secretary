@@ -88,19 +88,25 @@ const secureFetch: typeof fetch = async (input, init) => {
       proxyUrl.searchParams.set('__mwiseco_method', method)
       headers.set('x-mwiseco-admin-session', token)
       headers.set('x-mwiseco-original-method', method)
+
+      // The proxy transport is always POST, but GET/HEAD must carry no body.
+      // Strip transport framing inherited from the original request: a stale
+      // Content-Length: 0 on the POST wrapper can cause Edge Runtime to reject
+      // the request as an invalid body before proxyRest handles the real method.
+      headers.delete('content-length')
+      headers.delete('transfer-encoding')
       const bodyBytes = ['GET', 'HEAD'].includes(method) ? null : await request.arrayBuffer()
-      // Do not attach a zero-byte body to proxied DELETE/PATCH requests.
       const body = bodyBytes && bodyBytes.byteLength > 0 ? bodyBytes : undefined
-      // A JSON content-type without a JSON body makes PostgREST reject DELETE requests.
       if (!body) headers.delete('content-type')
-      const proxyResponse = await fetch(new Request(proxyUrl.toString(), {
+      const proxyRequest = new Request(proxyUrl.toString(), {
         method: 'POST',
         headers,
-        body,
+        ...(body ? { body } : {}),
         signal: request.signal,
         redirect: request.redirect,
         cache: 'no-store',
-      }))
+      })
+      const proxyResponse = await fetch(proxyRequest)
 
       // The Edge Function returns { error } for rejected sessions. Normalize it
       // to PostgREST's error shape so supabase-js never displays undefined fields.
