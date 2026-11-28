@@ -1,0 +1,486 @@
+import "jsr:@supabase/functions-js/edge-runtime.d.ts"
+
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? ""
+const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""
+const SECRETARY_EMAIL = "mwishowashambasec07@gmail.com"
+const SESSION_MS = 15 * 60 * 1000
+const PASSWORD_ITERATIONS = 310000
+const encoder = new TextEncoder()
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-mwiseco-admin-session, x-mwiseco-original-method, x-mwiseco-rest-path, prefer, range, accept-profile, content-profile, if-match, if-none-match",
+  "Access-Control-Allow-Methods": "GET, HEAD, POST, PATCH, DELETE, OPTIONS",
+  "Access-Control-Max-Age": "86400",
+}
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store" },
+  })
+
+function hex(bytes: Uint8Array): string {
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("")
+}
+
+function fromHex(value: string): Uint8Array {
+  if (!/^(?:[a-f0-9]{2})+$/i.test(value)) throw new Error("Invalid encoded value")
+  return new Uint8Array(value.match(/.{2}/g)!.map((x) => parseInt(x, 16)))
+}
+
+async function sha256(value: string): Promise<string> {
+  return hex(new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(value))))
+}
+
+function safeEqual(a: string, b: string): boolean {
+  const left = encoder.encode(a)
+  const right = encoder.encode(b)
+  let diff = left.length ^ right.length
+  const length = Math.max(left.length, right.length)
+  for (let i = 0; i < length; i++) diff |= (left[i] ?? 0) ^ (right[i] ?? 0)
+  return diff === 0
+}
+
+async function derivePasswordHash(password: string, salt: Uint8Array, iterations: number): Promise<string> {
+  const key = await crypto.subtle.importKey("raw", encoder.encode(password), "PBKDF2", false, ["deriveBits"])
+  const bits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", salt, iterations, hash: "SHA-256" },
+    key,
+    256,
+  )
+  return hex(new Uint8Array(bits))
+}
+
+function serviceHeaders(extra: Record<string, string> = {}) {
+  return {
+    apikey: SERVICE_KEY,
+    Authorization: "Bearer " + SERVICE_KEY,
+    ...extra,
+  }
+}
+
+async function db(path: string, init: RequestInit = {}): Promise<Response> {
+  if (!SUPABASE_URL || !SERVICE_KEY) throw new Error("Server credentials are not configured")
+  const headers = new Headers(serviceHeaders())
+  new Headers(init.headers).forEach((value, key) => headers.set(key, value))
+  return await fetch(SUPABASE_URL + "/rest/v1/" + path, { ...init, headers })
+}
+
+async function getSession(token: string, renew = true): Promise<{ email: string; expiresAt: string } | null> {
+  if (!/^[a-f0-9]{64}$/i.test(token)) return null
+  const tokenHash = await sha256(token)
+  const now = new Date()
+  const expiresAt = new Date(Date.now() + SESSION_MS).toISOString()
+  const query = new URLSearchParams({
+    select: "email,expires_at",
+    token_hash: "eq." + tokenHash,
+    email: "eq." + SECRETARY_EMAIL,
+    expires_at: "gt." + now.toISOString(),
+    limit: "1",
+  })
+
+  // Verify and renew in one database round-trip instead of SELECT followed by PATCH.
+  // The filters ensure only a valid, unexpired Secretary session can be extended.
+  const response = renew
+    ? await db("mwiseco_admin_sessions?" + query.toString(), {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Prefer: "return=representation" },
+        body: JSON.stringify({ last_seen_at: now.toISOString(), expires_at: expiresAt }),
+      })
+    : await db("mwiseco_admin_sessions?" + query.toString())
+
+  if (!response.ok) throw new Error("Session verification failed")
+  const rows = await response.json()
+  const row = rows?.[0]
+  if (!row || row.email !== SECRETARY_EMAIL) return null
+  return { email: row.email, expiresAt: row.expires_at || expiresAt }
+}
+async function recordFailedLogin(ipHash: string) {
+  await db("mwiseco_admin_login_attempts", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Prefer: "return=minimal" },
+    body: JSON.stringify({ ip_hash: ipHash }),
+  })
+}
+
+async function handleLogin(body: Record<string, unknown>, req: Request): Promise<Response> {
+  const email = String(body.email ?? "").trim().toLowerCase()
+  const password = typeof body.password === "string" ? body.password : ""
+  if (email !== SECRETARY_EMAIL || password.length < 1 || password.length > 1024) {
+    return json({ error: "Barua pepe au nenosiri si sahihi" }, 401)
+  }
+
+  const ip = (req.headers.get("cf-connecting-ip") || req.headers.get("x-forwarded-for") || "unknown").split(",")[0].trim()
+  const ipHash = await sha256(ip)
+  const cutoff = new Date(Date.now() - 15 * 60 * 1000).toISOString()
+  const oldCutoff = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
+
+  await db("mwiseco_admin_login_attempts?attempted_at=lt." + encodeURIComponent(oldCutoff), { method: "DELETE" })
+  const attemptsQuery = new URLSearchParams({
+    select: "id",
+    ip_hash: "eq." + ipHash,
+    attempted_at: "gte." + cutoff,
+    limit: "8",
+  })
+  const attemptsResponse = await db("mwiseco_admin_login_attempts?" + attemptsQuery.toString())
+  if (!attemptsResponse.ok) throw new Error("Login protection is temporarily unavailable")
+  const attempts = await attemptsResponse.json()
+  if (attempts.length >= 8) return json({ error: "Majaribio mengi ya kuingia. Subiri dakika 15 kisha ujaribu tena." }, 429)
+
+  const credentialQuery = new URLSearchParams({
+    select: "salt,password_hash,iterations",
+    email: "eq." + email,
+    limit: "1",
+  })
+  const credentialResponse = await db("mwiseco_admin_credentials?" + credentialQuery.toString())
+  if (!credentialResponse.ok) throw new Error("Could not verify administrator credentials")
+  const credentials = (await credentialResponse.json())?.[0]
+
+  let valid = false
+  if (credentials) {
+    const iterations = Number(credentials.iterations)
+    if (iterations >= 100000 && iterations <= 1000000) {
+      const calculated = await derivePasswordHash(password, fromHex(credentials.salt), iterations)
+      valid = safeEqual(calculated, String(credentials.password_hash))
+    }
+  } else {
+    // One-time migration from the old password column. The password is never returned to the browser.
+    const legacyQuery = new URLSearchParams({ select: "password", email: "eq." + email, limit: "1" })
+    const legacyResponse = await db("admin_settings?" + legacyQuery.toString())
+    if (!legacyResponse.ok) throw new Error("Could not verify the existing password")
+    const legacyRow = (await legacyResponse.json())?.[0]
+    const legacyPassword = typeof legacyRow?.password === "string" ? legacyRow.password : ""
+    valid = legacyPassword.length > 0 && safeEqual(password, legacyPassword)
+
+    if (valid) {
+      const salt = crypto.getRandomValues(new Uint8Array(16))
+      const passwordHash = await derivePasswordHash(password, salt, PASSWORD_ITERATIONS)
+      const saveHash = await db("mwiseco_admin_credentials?on_conflict=email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Prefer: "resolution=merge-duplicates,return=minimal" },
+        body: JSON.stringify({
+          email,
+          salt: hex(salt),
+          password_hash: passwordHash,
+          iterations: PASSWORD_ITERATIONS,
+          updated_at: new Date().toISOString(),
+        }),
+      })
+      if (!saveHash.ok) throw new Error("Could not secure the existing password")
+      const clearLegacy = await db("admin_settings?email=eq." + encodeURIComponent(email), {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Prefer: "return=minimal" },
+        body: JSON.stringify({ password: null }),
+      })
+      if (!clearLegacy.ok) throw new Error("Password was verified but legacy password cleanup failed")
+    }
+  }
+
+  if (!valid) {
+    await recordFailedLogin(ipHash)
+    return json({ error: "Barua pepe au nenosiri si sahihi" }, 401)
+  }
+
+  await db("mwiseco_admin_login_attempts?ip_hash=eq." + ipHash, { method: "DELETE" })
+  const tokenBytes = crypto.getRandomValues(new Uint8Array(32))
+  const token = hex(tokenBytes)
+  const tokenHash = await sha256(token)
+  const expiresAt = new Date(Date.now() + SESSION_MS).toISOString()
+  const createSession = await db("mwiseco_admin_sessions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Prefer: "return=minimal" },
+    body: JSON.stringify({
+      token_hash: tokenHash,
+      email,
+      expires_at: expiresAt,
+    }),
+  })
+  if (!createSession.ok) throw new Error("Could not create a secure session")
+  return json({ token, email, expiresAt })
+}
+
+async function handleAuth(req: Request): Promise<Response> {
+  let body: Record<string, unknown>
+  try {
+    body = await req.json()
+  } catch {
+    return json({ error: "Invalid request body" }, 400)
+  }
+  const action = String(body.action ?? "")
+  if (action === "login") return await handleLogin(body, req)
+
+  const token = String(body.token ?? req.headers.get("x-mwiseco-admin-session") ?? "")
+  if (action === "save_teacher_forms") {
+    const session = await getSession(token, true)
+    if (!session) return json({ error: "Kikao cha Katibu kimeisha. Ingia tena." }, 401)
+    const teacherId = String(body.teacher_id ?? "").trim()
+    const forms = body.forms
+    if (!teacherId || !Array.isArray(forms) || forms.length > 4 ||
+        forms.some((form) => !["Form 1", "Form 2", "Form 3", "Form 4"].includes(form))) {
+      return json({ error: "Chagua mwalimu na vidato sahihi (Form 1–4)." }, 400)
+    }
+    const lookup = new URLSearchParams({
+      select: "id,role",
+      id: "eq." + teacherId,
+      limit: "1",
+    })
+    const teacherResponse = await db("profiles?" + lookup.toString())
+    if (!teacherResponse.ok) return json({ error: "Imeshindikana kuthibitisha mwalimu." }, 502)
+    const teacherRows = await teacherResponse.json()
+    const profile = teacherRows?.[0]
+    if (!profile) return json({ error: "Mwalimu huyu hakupatikana kwenye profiles." }, 404)
+    const credentialQuery = new URLSearchParams({
+      select: "profile_id",
+      profile_id: "eq." + teacherId,
+      is_active: "eq.true",
+      limit: "1",
+    })
+    const credentialResponse = await db("teacher_credentials?" + credentialQuery.toString())
+    if (!credentialResponse.ok) return json({ error: "Imeshindikana kuthibitisha akaunti ya PIN ya mwalimu." }, 502)
+    const credentialRows = await credentialResponse.json()
+    if (!credentialRows?.[0]) return json({ error: "Mwalimu huyu hana akaunti ya PIN iliyo hai." }, 404)
+    const update = await db("profiles?id=eq." + encodeURIComponent(teacherId), {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Prefer: "return=representation" },
+      body: JSON.stringify({ forms }),
+    })
+    const result = await update.text()
+    if (!update.ok) {
+      console.error("teacher forms update failed", update.status, result.slice(0, 400))
+      return json({ error: "Imeshindikana kuhifadhi vidato vya mwalimu.", details: result.slice(0, 400) }, update.status)
+    }
+    return json({ ok: true, data: result ? JSON.parse(result) : [] })
+  }
+  if (action === "save_exam_centre_summary") {
+    const session = await getSession(token, true)
+    if (!session) return json({ error: "Session imeisha. Ingia tena." }, 401)
+    const payload = body.payload
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+      return json({ error: "Taarifa za kituo hazijakamilika" }, 400)
+    }
+    const schoolNumber = String(payload.school_number ?? "").trim()
+    const examType = String(payload.exam_type ?? "").trim()
+    const form = String(payload.form ?? "").trim()
+    const year = String(payload.year ?? "").trim()
+    const numericFields = ["total_passed","centre_gpa","div_1","div_2","div_3","div_4","div_0"]
+    if (!schoolNumber || !examType || !form || year.length !== 4 || !Number.isInteger(Number(year))) {
+      return json({ error: "Namba ya shule, mtihani, kidato na mwaka vinahitajika" }, 400)
+    }
+    const safe: Record<string, string | number> = {
+      school_number: schoolNumber, exam_type: examType, form, year
+    }
+    for (const field of numericFields) {
+      const value = Number(payload[field] ?? 0)
+      if (!Number.isFinite(value) || value < 0) return json({ error: "Taarifa si sahihi: " + field }, 400)
+      safe[field] = value
+    }
+    const query = new URLSearchParams({ on_conflict: "school_number,exam_type,year,form" })
+    const response = await db("exam_centres?" + query.toString(), {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Prefer: "resolution=merge-duplicates,return=representation" },
+      body: JSON.stringify(safe),
+    })
+    const result = await response.text()
+    if (!response.ok) {
+      console.error("exam_centres summary save failed", response.status, result.slice(0, 500))
+      return json({ error: "Imeshindikana kuhifadhi kundi kwenye orodha ya matokeo", details: result.slice(0, 500) }, response.status)
+    }
+    return json({ ok: true, data: result ? JSON.parse(result) : [] })
+  }
+  if (action === "delete_school_results") {
+    const session = await getSession(token, true)
+    if (!session) return json({ error: "Session imeisha. Ingia tena." }, 401)
+    const payload = body.payload
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+      return json({ error: "Taarifa za kufuta matokeo hazijakamilika" }, 400)
+    }
+    const examType = String(payload.exam_type ?? "").trim()
+    const year = String(payload.year ?? "").trim()
+    const form = String(payload.form ?? "").trim()
+    const schoolNumber = String(payload.school_number ?? "").trim()
+    if (!examType || year.length !== 4 || !Number.isInteger(Number(year)) || !form || !schoolNumber) {
+      return json({ error: "Aina ya mtihani, mwaka, kidato na namba ya shule vinahitajika" }, 400)
+    }
+    const response = await db("rpc/delete_school_result_group", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        p_exam_type: examType,
+        p_year: year,
+        p_form: form,
+        p_school_number: schoolNumber,
+      }),
+    })
+    const result = await response.text()
+    if (!response.ok) {
+      console.error("school results delete failed", response.status, result.slice(0, 500))
+      return json({ error: "Supabase imeshindwa kufuta kundi la matokeo", details: result.slice(0, 500) }, response.status)
+    }
+    return json({ ok: true, data: result ? JSON.parse(result) : {} })
+  }
+  if (action === "verify") {
+    const session = await getSession(token, true)
+    return session ? json({ valid: true, expiresAt: session.expiresAt }) : json({ valid: false }, 401)
+  }
+  if (action === "save_report_info") {
+    const session = await getSession(token, true)
+    if (!session) return json({ error: "Session imeisha. Ingia tena." }, 401)
+    const payload = body.payload
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+      return json({ error: "Taarifa za ripoti hazijakamilika" }, 400)
+    }
+    const form = String(payload.form ?? "").trim()
+    const examType = String(payload.exam_type ?? "").trim()
+    const year = String(payload.year ?? "").trim()
+    if (!form || !examType || !/^\d{4}$/.test(year)) {
+      return json({ error: "Kidato, aina ya mtihani na mwaka vinahitajika" }, 400)
+    }
+    const fields = ["school_name","council_name","phone","email","postal_address","report_date","school_closed_date","school_open_date","return_items","class_teacher_name","class_teacher_comment","class_teacher_signature","headteacher_name","headteacher_comment","headteacher_signature"]
+    const safe: Record<string, unknown> = { form, exam_type: examType, year, updated_at: new Date().toISOString() }
+    for (const field of fields) {
+      if (Object.prototype.hasOwnProperty.call(payload, field)) {
+        const value = payload[field]
+        if (value !== null && typeof value !== "string") return json({ error: "Taarifa si sahihi: " + field }, 400)
+        safe[field] = value
+      }
+    }
+    const response = await db("report_info?on_conflict=form,exam_type,year", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Prefer: "resolution=merge-duplicates,return=representation" },
+      body: JSON.stringify(safe),
+    })
+    const result = await response.text()
+    if (!response.ok) {
+      console.error("report_info save failed", response.status, result.slice(0, 500))
+      return json({ error: "Imeshindikana kuhifadhi taarifa za ripoti" }, response.status)
+    }
+    return json({ ok: true, data: result ? JSON.parse(result) : [] })
+  }
+  if (action === "publish_exam_results") {
+    const session = await getSession(token, true)
+    if (!session) return json({ error: "Kikao cha Secretary kimeisha. Ingia tena." }, 401)
+    const requestId = String(body.requestId ?? "")
+    if (!/^[0-9a-f-]{36}$/i.test(requestId)) return json({ error: "Kitambulisho cha mtihani si sahihi." }, 400)
+    const response = await db("rpc/publish_teacher_exam_results", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ p_request_id: requestId }),
+    })
+    const result = await response.text()
+    if (!response.ok) {
+      let message = "Imeshindikana kuchapisha matokeo."
+      try { message = JSON.parse(result)?.message || JSON.parse(result)?.hint || message } catch {}
+      console.error("exam publication failed", response.status, result.slice(0, 500))
+      return json({ error: message }, response.status)
+    }
+    let payload: unknown = {}
+    try { payload = result ? JSON.parse(result) : {} } catch {}
+    return json({ ok: true, data: payload })
+  }
+  if (action === "logout") {
+    if (/^[a-f0-9]{64}$/i.test(token)) {
+      const tokenHash = await sha256(token)
+      await db("mwiseco_admin_sessions?token_hash=eq." + tokenHash, { method: "DELETE" })
+    }
+    return json({ ok: true })
+  }
+  return json({ error: "Unsupported action" }, 400)
+}
+
+const allowedTables = new Set([
+  "announcements", "annual_results", "events", "exam_centres", "forms", "library",
+  "messages", "profiles", "report_info", "results_necta", "results_school",
+  "results_report", "results_school_internal", "student_annual_results", "student_terminal_results",
+  "settings", "subjects", "terminal_results", "admin_settings",
+  "student_import_batches", "students", "student_subjects",
+  "result_requests", "result_request_subjects", "result_request_students",
+  "teacher_result_progress", "teacher_notifications",
+])
+
+async function proxyRest(req: Request, restPath: string, url: URL): Promise<Response> {
+  const token = req.headers.get("x-mwiseco-admin-session") || ""
+  const session = await getSession(token, true)
+  if (!session) return json({ error: "Session imeisha. Ingia tena." }, 401)
+
+  const table = decodeURIComponent(restPath.split("/")[0] || "")
+  if (!allowedTables.has(table) || restPath.includes("/rpc/") || table === "rpc") {
+    return json({ error: "Resource is not allowed" }, 403)
+  }
+
+  const method = (req.headers.get("x-mwiseco-original-method") || url.searchParams.get("__mwiseco_method") || req.method).toUpperCase()
+  if (!["GET", "HEAD", "POST", "PATCH", "DELETE"].includes(method)) {
+    return json({ error: "Method not allowed" }, 405)
+  }
+
+  if (table === "admin_settings") {
+    const safeSelect = url.searchParams.get("select")?.replace(/\s/g, "") === "id,email,created_at"
+    if (method !== "GET" || !safeSelect) return json({ error: "Only non-sensitive admin settings fields can be read" }, 403)
+  }
+
+  const contentLength = Number(req.headers.get("content-length") || "0")
+  if (contentLength > 20 * 1024 * 1024) return json({ error: "Request is too large" }, 413)
+
+  const target = new URL(SUPABASE_URL + "/rest/v1/" + restPath)
+  target.search = url.search
+  target.searchParams.delete("__mwiseco_method")
+  const forwardHeaders = new Headers({
+    apikey: SERVICE_KEY,
+    Authorization: "Bearer " + SERVICE_KEY,
+  })
+  for (const name of [
+    "accept", "content-type", "prefer", "range", "accept-profile",
+    "content-profile", "if-match", "if-none-match", "range-unit",
+  ]) {
+    const value = req.headers.get(name)
+    if (value) forwardHeaders.set(name, value)
+  }
+
+  const bodyBytes = ["GET", "HEAD"].includes(method) ? null : await req.arrayBuffer()
+  // Empty ArrayBuffers can be rejected as invalid request bodies by the upstream REST fetch.
+  const body = bodyBytes && bodyBytes.byteLength > 0 ? bodyBytes : undefined
+  // Forward Content-Type only when a request body is actually present.
+  if (!body) forwardHeaders.delete("content-type")
+  const upstream = await fetch(target, { method, headers: forwardHeaders, body })
+  if (!upstream.ok) {
+    const diagnostic = await upstream.clone().text()
+    console.error("MWISECO REST upstream error", method, restPath, upstream.status, diagnostic.slice(0, 500))
+  }
+  const responseHeaders = new Headers(corsHeaders)
+  for (const name of ["content-type", "content-range", "preference-applied", "etag", "cache-control", "location"]) {
+    const value = upstream.headers.get(name)
+    if (value) responseHeaders.set(name, value)
+  }
+  responseHeaders.set("Cache-Control", "no-store")
+  const responseBody = method === "HEAD" ? null : await upstream.arrayBuffer()
+  return new Response(responseBody, { status: upstream.status, headers: responseHeaders })
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders })
+  if (!SUPABASE_URL || !SERVICE_KEY) return json({ error: "Server credentials are not configured" }, 500)
+
+  try {
+    const url = new URL(req.url)
+    const marker = "/functions/v1/mwiseco-admin-api"
+    const markerIndex = url.pathname.indexOf(marker)
+    const suffix = markerIndex >= 0 ? url.pathname.slice(markerIndex + marker.length) : ""
+    // Explicit resource header survives edge routers that normalize req.url.
+    const explicitRestPath = req.headers.get("x-mwiseco-rest-path") || ""
+    const routedRestPath = explicitRestPath || (suffix.startsWith("/rest/v1/") ? suffix.slice("/rest/v1/".length) : "")
+
+    if (routedRestPath) {
+      return await proxyRest(req, routedRestPath, url)
+    }
+
+    if (suffix === "" || suffix === "/") {
+      if (req.method !== "POST") return json({ error: "Method not allowed" }, 405)
+      return await handleAuth(req)
+    }
+
+    return json({ error: "Not found" }, 404)
+  } catch (error) {
+    console.error("MWISECO admin API error:", error instanceof Error ? error.message : "unknown")
+    return json({ error: "Huduma haipatikani kwa sasa. Jaribu tena." }, 500)
+  }
+})
