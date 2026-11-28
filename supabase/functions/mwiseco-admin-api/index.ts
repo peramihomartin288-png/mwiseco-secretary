@@ -358,6 +358,45 @@ async function handleAuth(req: Request): Promise<Response> {
     }
     return json({ ok: true, data: result ? JSON.parse(result) : [] })
   }
+  if (action === "import_school_results") {
+    const session = await getSession(token, true)
+    if (!session) return json({ error: "Kikao cha Secretary kimeisha. Ingia tena." }, 401)
+    const payload = body.payload as Record<string, unknown>
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+      return json({ error: "Taarifa za kuingiza matokeo hazijakamilika." }, 400)
+    }
+    const rows = payload.rows
+    const examType = String(payload.exam_type ?? "").trim()
+    const form = String(payload.form ?? "").trim()
+    const year = String(payload.year ?? "").trim()
+    const schoolNumber = String(payload.school_number ?? "").trim()
+    if (!examType || !form || !/^\\d{4}$/.test(year) || !schoolNumber || !Array.isArray(rows) || rows.length < 1 || rows.length > 1000) {
+      return json({ error: "Aina ya mtihani, kidato, mwaka, namba ya shule na orodha ya wanafunzi vinahitajika." }, 400)
+    }
+    const response = await db("rpc/secretary_import_school_results_v2", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        p_token: token,
+        p_exam_type: examType,
+        p_form: form,
+        p_year: year,
+        p_school_number: schoolNumber,
+        p_rows: rows,
+        p_replace_existing: payload.replace_existing === true,
+      }),
+    })
+    const result = await response.text()
+    if (!response.ok) {
+      let message = "Imeshindikana kuhifadhi matokeo ya shule."
+      try { message = JSON.parse(result)?.message || message } catch {}
+      console.error("school results import failed", response.status, result.slice(0, 500))
+      return json({ error: message }, response.status)
+    }
+    let data: unknown = {}
+    try { data = result ? JSON.parse(result) : {} } catch {}
+    return json({ ok: true, data })
+  }
   if (action === "publish_exam_results") {
     const session = await getSession(token, true)
     if (!session) return json({ error: "Kikao cha Secretary kimeisha. Ingia tena." }, 401)
