@@ -44,8 +44,9 @@ function safeEqual(a: string, b: string): boolean {
 
 async function derivePasswordHash(password: string, salt: Uint8Array, iterations: number): Promise<string> {
   const key = await crypto.subtle.importKey("raw", encoder.encode(password), "PBKDF2", false, ["deriveBits"])
+  const safeSalt = new Uint8Array(salt)
   const bits = await crypto.subtle.deriveBits(
-    { name: "PBKDF2", salt, iterations, hash: "SHA-256" },
+    { name: "PBKDF2", salt: safeSalt, iterations, hash: "SHA-256" },
     key,
     256,
   )
@@ -255,7 +256,7 @@ async function handleAuth(req: Request): Promise<Response> {
   if (action === "save_exam_centre_summary") {
     const session = await getSession(token, true)
     if (!session) return json({ error: "Session imeisha. Ingia tena." }, 401)
-    const payload = body.payload
+    const payload = body.payload as Record<string, unknown>
     if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
       return json({ error: "Taarifa za kituo hazijakamilika" }, 400)
     }
@@ -291,7 +292,7 @@ async function handleAuth(req: Request): Promise<Response> {
   if (action === "delete_school_results") {
     const session = await getSession(token, true)
     if (!session) return json({ error: "Session imeisha. Ingia tena." }, 401)
-    const payload = body.payload
+    const payload = body.payload as Record<string, unknown>
     if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
       return json({ error: "Taarifa za kufuta matokeo hazijakamilika" }, 400)
     }
@@ -326,7 +327,7 @@ async function handleAuth(req: Request): Promise<Response> {
   if (action === "save_report_info") {
     const session = await getSession(token, true)
     if (!session) return json({ error: "Session imeisha. Ingia tena." }, 401)
-    const payload = body.payload
+    const payload = body.payload as Record<string, unknown>
     if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
       return json({ error: "Taarifa za ripoti hazijakamilika" }, 400)
     }
