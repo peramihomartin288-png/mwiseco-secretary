@@ -5,7 +5,8 @@ import AppLayout from '../components/layout/AppLayout'
 import './PeramihoAssistance.css'
 
 type AssistantAction = { label: string; url: string }
-type ChatMessage = { role: 'user' | 'assistant'; content: string; actions?: AssistantAction[]; fast?: boolean }
+type ApprovalInfo = { id: string; expires_at: string; operation: string; table: string; summary: string; preview?: Record<string, unknown>[] }
+type ChatMessage = { role: 'user' | 'assistant'; content: string; actions?: AssistantAction[]; fast?: boolean; approval?: ApprovalInfo }
 type HistoryRow = { id: number; role: 'user' | 'assistant'; content: string; created_at: string }
 type DataEvent = { id: number; table_name: string; operation: string; created_at: string }
 
@@ -111,9 +112,27 @@ export default function PeramihoAssistance() {
         content: data.reply,
         actions: Array.isArray(data.actions) ? data.actions as AssistantAction[] : [],
         fast: data.fast === true,
+        approval: data.approval && typeof data.approval.id === 'string' ? data.approval as ApprovalInfo : undefined,
       }])
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Hitilafu imetokea. Jaribu tena.')
+    } finally {
+      setSending(false)
+    }
+  }
+
+  const confirmApproval = async (approval: ApprovalInfo, messageIndex: number) => {
+    if (sending) return
+    setSending(true)
+    setError('')
+    try {
+      const data = await request({ action: 'approve', approval_id: approval.id })
+      const result = typeof data?.reply === 'string' ? data.reply : 'Ombi limepokelewa.'
+      setMessages(current => current.map((message, index) =>
+        index === messageIndex ? { ...message, content: result, approval: undefined } : message
+      ))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Uthibitisho haukukamilika. Jaribu tena.')
     } finally {
       setSending(false)
     }
@@ -204,6 +223,32 @@ export default function PeramihoAssistance() {
                     
                   </div>
                   {item.content}
+                  {item.approval?.operation === 'delete' && (
+                    <div className="mt-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-slate-900">
+                      <p className="font-semibold">Taarifa zitakazofutwa</p>
+                      <p className="mt-1 text-xs text-slate-600">Jedwali: {item.approval.table} · Rekodi 1</p>
+                      <dl className="mt-2 space-y-1 text-xs">
+                        {(item.approval.preview ?? []).flatMap((row, rowIndex) =>
+                          Object.entries(row).map(([key, value]) => (
+                            <div key={rowIndex + '-' + key} className="flex flex-wrap gap-2 border-b border-amber-200 py-1">
+                              <dt className="font-semibold">{key}:</dt>
+                              <dd className="break-all">{typeof value === 'object' ? JSON.stringify(value) : String(value ?? '—')}</dd>
+                            </div>
+                          ))
+                        )}
+                      </dl>
+                      <label className="mt-3 flex cursor-pointer items-start gap-2 text-sm font-semibold">
+                        <input
+                          type="checkbox"
+                          className="mt-1 h-4 w-4 accent-amber-700"
+                          disabled={sending}
+                          onChange={event => { if (event.target.checked) void confirmApproval(item.approval!, index) }}
+                        />
+                        <span>Nimehakiki rekodi hii na nakubali ifutwe.</span>
+                      </label>
+                      <p className="mt-2 text-[11px] text-slate-600">Ufutaji utafanyika mara tu utakapoweka tiki. Ombi linaisha: {new Date(item.approval.expires_at).toLocaleString()}.</p>
+                    </div>
+                  )}
                   {item.actions?.map(action => (
                     <Link key={action.url} to={action.url} className="pa-action-link mt-3 flex items-center justify-between gap-3 rounded-xl px-4 py-3 font-semibold">
                       <span>{action.label}</span><span aria-hidden="true">↗</span>
