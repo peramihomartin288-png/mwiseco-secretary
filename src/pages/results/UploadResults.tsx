@@ -133,17 +133,22 @@ export default function UploadResults() {
       if (category === 'SHULE') {
         const token = localStorage.getItem('mwiseco_admin_session')
         if (!token) throw new Error('Kikao cha Katibu kimeisha. Ingia tena kabla ya kuhifadhi.')
-        const { data: importResult, error: importError } = await supabase.rpc('secretary_import_school_results_v2', {
-          p_token: token,
-          p_exam_type: storedExamType,
-          p_form: form,
-          p_year: year,
-          p_school_number: targetSchoolNumber,
-          p_rows: allRows,
-          p_replace_existing: replaceExisting
+        const { data: importResult, error: importError } = await supabase.functions.invoke('mwiseco-admin-api', {
+          body: {
+            action: 'import_school_results',
+            payload: {
+              exam_type: storedExamType,
+              form,
+              year,
+              school_number: targetSchoolNumber,
+              rows: allRows,
+              replace_existing: replaceExisting,
+            },
+          },
         })
         if (importError) throw new Error(importError.message || 'Imeshindikana kuhifadhi wanafunzi.')
-        const inserted = Number(importResult?.inserted ?? 0)
+        if (!importResult?.ok) throw new Error(importResult?.error || 'Imeshindikana kuhifadhi wanafunzi.')
+        const inserted = Number(importResult?.data?.inserted ?? 0)
         if (inserted !== allRows.length) {
           throw new Error(`Seva imeripoti wanafunzi ${inserted} tu kati ya ${allRows.length}.`)
         }
