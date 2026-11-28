@@ -76,6 +76,14 @@ begin
     raise exception 'Mtihani lazima uwe umeidhinishwa kabla ya kuchapisha.' using errcode = '55000';
   end if;
   if v_request.max_marks <= 0 then raise exception 'Kiwango cha juu cha alama si sahihi.' using errcode = '22023'; end if;
+  if exists (
+    select 1 from public.results_school
+    where exam_type=v_request.exam_type and form=v_request.form and year=v_request.year
+      and coalesce(student_number,'') like 'S3375/%'
+      and source_request_id is distinct from p_request_id
+  ) then
+    raise exception 'Tayari kuna matokeo ya kundi hili yaliyowekwa nje ya mtihani huu. Kagua kundi la Matokeo kwanza.' using errcode='23505';
+  end if;
   select count(*) into v_links from public.result_request_subjects where request_id = p_request_id;
   if v_links = 0 then raise exception 'Mtihani hauna masomo yaliyopangiwa walimu.' using errcode = '22023'; end if;
   if exists (select 1 from public.result_request_subjects where request_id=p_request_id group by upper(btrim(subject_name)) having count(*)>1) then
