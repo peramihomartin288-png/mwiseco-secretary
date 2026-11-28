@@ -52,3 +52,94 @@ $$;
 drop trigger if exists teacher_mark_audit_trigger on public.teacher_result_entries;
 create trigger teacher_mark_audit_trigger after insert or update of marks on public.teacher_result_entries
 for each row execute function public.audit_teacher_mark_change();
+
+-- Connect approved teacher markbooks to the official school-results dataset.
+alter table public.results_school add column if not exists source_request_id uuid;
+create unique index if not exists results_school_source_request_student_uidx
+  on public.results_school (source_request_id, student_number);
+
+-- Publication is called only by the Secretary Edge Function after its session check.
+create or replace function public.publish_teacher_exam_results(p_request_id uuid)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = pg_catalog, public
+as $$
+declare
+  v_request public.result_requests%rowtype;
+  v_links integer;
+  v_published integer := 0;
+begin
+  select * into v_request from public.result_requests where id = p_request_id for update;
+  if not found then raise exception 'Ombi la mtihani halijapatikana.' using errcode = 'P0002'; end if;
+  if v_request.workflow_status <> 'approved' or v_request.status <> 'open' then
+    raise exception 'Mtihani lazima uwe umeidhinishwa kabla ya kuchapisha.' using errcode = '55000';
+  end if;
+  if v_request.max_marks <= 0 then raise exception 'Kiwango cha juu cha alama si sahihi.' using errcode = '22023'; end if;
+  select count(*) into v_links from public.result_request_subjects where request_id = p_request_id;
+  if v_links = 0 then raise exception 'Mtihani hauna masomo yaliyopangiwa walimu.' using errcode = '22023'; end if;
+  if exists (select 1 from public.result_request_subjects where request_id=p_request_id group by upper(btrim(subject_name)) having count(*)>1) then
+    raise exception 'Somo limepangiwa zaidi ya mwalimu mmoja. Chagua mwalimu mmoja kwa kila somo.' using errcode = '23505';
+  end if;
+  if exists (
+    select 1 from public.result_request_subjects l
+    left join public.teacher_result_progress p on p.request_subject_id=l.id and p.profile_id=l.assigned_profile_id
+    where l.request_id=p_request_id and (l.assigned_profile_id is null or p.id is null or p.status<>'completed' or p.students_total=0 or p.students_entered<>p.students_total)
+  ) then raise exception 'Bado kuna mwalimu ambaye hajakamilisha uingizaji wa alama.' using errcode = '55000'; end if;
+  if exists (
+    select 1 from public.result_request_subjects l
+    join public.result_request_students rs on rs.request_subject_id=l.id
+    left join public.teacher_result_entries e on e.request_subject_id=l.id and e.profile_id=l.assigned_profile_id and e.student_id=rs.student_id
+    where l.request_id=p_request_id and e.id is null
+  ) then raise exception 'Kuna mwanafunzi ambaye bado hana alama.' using errcode = '55000'; end if;
+
+  with raw_marks as (
+    select rs.student_id,rs.student_number,rs.student_name,
+      case when upper(btrim(coalesce(s.sex,''))) in ('M','MALE','ME') then 'M'
+           when upper(btrim(coalesce(s.sex,''))) in ('F','FEMALE','KE') then 'F' else 'U' end as sex,
+      l.subject_name,e.marks,round((e.marks/v_request.max_marks)*100,2) as percent_mark
+    from public.result_request_subjects l
+    join public.result_request_students rs on rs.request_subject_id=l.id
+    join public.teacher_result_entries e on e.request_subject_id=l.id and e.profile_id=l.assigned_profile_id and e.student_id=rs.student_id
+    left join public.students s on s.id=rs.student_id
+    where l.request_id=p_request_id
+  ), graded as (
+    select r.*,coalesce((select upper(g->>'grade') from jsonb_array_elements(v_request.grading_scale) g
+      where r.percent_mark >= (g->>'min')::numeric and r.percent_mark <= (g->>'max')::numeric
+      order by (g->>'min')::numeric desc limit 1),'F') as grade from raw_marks r
+  ), scored as (
+    select g.*,case g.grade when 'A' then 1 when 'B' then 2 when 'C' then 3 when 'D' then 4 else 5 end as grade_points from graded g
+  ), ranked as (
+    select s.*,row_number() over(partition by student_id order by grade_points,subject_name) as subject_rank,
+      count(*) over(partition by student_id) as subject_count from scored s
+  ), aggregated as (
+    select student_id,max(student_number) as student_number,max(student_name) as student_name,max(sex) as sex,
+      jsonb_object_agg(subject_name,grade||' | '||to_char(percent_mark,'FM999990.00')) as subjects,
+      round(avg(percent_mark),2) as total_average,
+      sum(grade_points) filter(where subject_rank<=7)+greatest(0,7-least(max(subject_count),7))*5 as points
+    from ranked group by student_id
+  ), final_rows as (
+    select *,case when points<=17 then 'I' when points<=21 then 'II' when points<=25 then 'III' when points<=33 then 'IV' else '0' end as division from aggregated
+  ), upserted as (
+    insert into public.results_school(source_request_id,student_number,student_name,exam_type,form,year,sex,points,division,subjects,total_average)
+    select p_request_id,student_number,student_name,v_request.exam_type,v_request.form,v_request.year,sex,points::text,division,subjects,total_average from final_rows
+    on conflict(source_request_id,student_number) do update set student_name=excluded.student_name,exam_type=excluded.exam_type,
+      form=excluded.form,year=excluded.year,sex=excluded.sex,points=excluded.points,division=excluded.division,
+      subjects=excluded.subjects,total_average=excluded.total_average returning id
+  ) select count(*) into v_published from upserted;
+  if v_published=0 then raise exception 'Hakuna matokeo yaliyotengenezwa.' using errcode='22023'; end if;
+  insert into public.exam_centres(school_number,exam_type,year,form,total_passed,centre_gpa,div_1,div_2,div_3,div_4,div_0)
+  select 'S3375',v_request.exam_type,v_request.year,v_request.form,
+    count(*) filter(where division in ('I','II','III','IV'))::integer,coalesce(round(avg(points::numeric)/7,4),0),
+    count(*) filter(where division='I')::integer,count(*) filter(where division='II')::integer,
+    count(*) filter(where division='III')::integer,count(*) filter(where division='IV')::integer,
+    count(*) filter(where division='0')::integer
+  from public.results_school where source_request_id=p_request_id
+  on conflict(school_number,exam_type,year,form) do update set total_passed=excluded.total_passed,centre_gpa=excluded.centre_gpa,
+    div_1=excluded.div_1,div_2=excluded.div_2,div_3=excluded.div_3,div_4=excluded.div_4,div_0=excluded.div_0;
+  update public.result_requests set workflow_status='published',status='closed',published_at=now() where id=p_request_id;
+  return jsonb_build_object('ok',true,'published',v_published,'request_id',p_request_id);
+end;
+$$;
+revoke all on function public.publish_teacher_exam_results(uuid) from public,anon,authenticated;
+grant execute on function public.publish_teacher_exam_results(uuid) to service_role;
