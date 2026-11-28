@@ -295,6 +295,13 @@ async function handleRequest(req:Request){
   if(!(await verify(token)))return json({error:"Kikao cha Secretary kimeisha au hakijaruhusiwa. Ingia tena."},401)
   const sessionHash=await digest(token),memoryHash=await digest("peramiho-memory:"+EMAIL)
   if(body?.action==="history")return json({messages:await history(memoryHash),events:await events()})
+  if(body?.action==="approve"){
+   const id=String(body?.approval_id??"")
+   if(!/^[0-9a-f-]{36}$/i.test(id))return json({error:"Kitambulisho cha uthibitisho si sahihi."},400)
+   const reply=await approve(token,sessionHash,id)
+   await save(memoryHash,"assistant",reply)
+   return json({reply,fast:true,approved:true})
+  }
   const prompt=typeof body?.message==="string"?body.message.trim():""
   if(!prompt||prompt.length>4000)return json({error:"Andika swali lenye herufi 1 hadi 4000."},400)
   const approvalMatch=prompt.match(/(?:thibitisha|approve)\s+([0-9a-f-]{36})/i)
@@ -390,8 +397,22 @@ async function handleRequest(req:Request){
    if(a?.operation==="clarify")return json({reply:a.question??"Tafadhali fafanua rekodi na taarifa husika."})
    if(!valid(a))return json({reply:"Tafadhali taja jedwali, rekodi lengwa na taarifa kamili. Sijabadilisha chochote."})
    
-   const pending=await createApproval(sessionHash,a),reply="Ombi limeandaliwa; bado sijabadilisha wala kufuta data. "+a.summary+". Ili kuruhusu, andika THIBITISHA "+pending.id+" ndani ya dakika 10."
-   await save(memoryHash,"assistant",reply);return json({reply,approval:{id:pending.id,expires_at:pending.expires_at}})
+   let preview:any[]=[]
+   if(a.operation==="delete"){
+    const columns=readable[a.table]??["id"]
+    const q=new URLSearchParams({select:columns.join(","),limit:"2"})
+    Object.entries(a.filters??{}).forEach(([k,v])=>q.set(k,"eq."+String(v)))
+    const check=await db(a.table+"?"+q)
+    if(!check.ok)return json({reply:"Sikuweza kuhakiki rekodi kabla ya kufuta. Hakuna data iliyofutwa."})
+    preview=await check.json()
+    if(preview.length!==1)return json({reply:"Ombi la kufuta limesitishwa: nimepata rekodi "+preview.length+". Ili kuepuka kufuta rekodi zisizokusudiwa, fafanua zaidi mpaka rekodi moja tu ipatikane. Hakuna data iliyofutwa."})
+   }
+   const pending=await createApproval(sessionHash,a)
+   const reply=a.operation==="delete"
+    ?"Nimepata rekodi moja inayolingana na ombi lako kwenye jedwali "+a.table+". Kagua taarifa zilizoonyeshwa hapa chini. Hakuna kilichofutwa bado. Weka tiki kwenye kisanduku cha kukubali ili kutekeleza ufutaji."
+    :"Ombi limeandaliwa; bado sijabadilisha data. "+a.summary+". Ombi hili linasubiri uthibitisho wako."
+   await save(memoryHash,"assistant",reply)
+   return json({reply,approval:{id:pending.id,expires_at:pending.expires_at,operation:a.operation,table:a.table,summary:a.summary,preview}})
   }
   const live=liveNeeded(prompt),parts:string[]=[]
   if(live){if(/(idadi|wangapi|ngapi|matokeo|results|division|gpa|wastani)/i.test(prompt))parts.push("SUPABASE RESULTS SUMMARY: "+JSON.stringify(await resultSummary(prompt)));parts.push("SUPABASE TABLE COUNTS: "+JSON.stringify(await counts()));if(/(github|repository|repo|code|commit|build|workflow|deployment|edge function)/i.test(prompt))parts.push("GITHUB REPOSITORY CONTEXT: "+JSON.stringify(await github(prompt)));if(/(taarifa mpya|imeongezwa|imeingizwa|new data)/i.test(prompt))parts.push("LATEST DATABASE EVENTS: "+JSON.stringify(await events()))}
