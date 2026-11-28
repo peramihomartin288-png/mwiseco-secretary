@@ -151,3 +151,9 @@ end;
 $$;
 revoke all on function public.publish_teacher_exam_results(uuid) from public,anon,authenticated;
 grant execute on function public.publish_teacher_exam_results(uuid) to service_role;
+
+-- Lock result-import SECURITY DEFINER RPCs behind the Secretary Edge Function.
+revoke all on function public.secretary_import_school_results(text,text,text,text,jsonb,boolean) from public, anon, authenticated;
+revoke all on function public.secretary_import_school_results_v2(text,text,text,text,text,jsonb,boolean) from public, anon, authenticated;
+grant execute on function public.secretary_import_school_results(text,text,text,text,jsonb,boolean) to service_role;
+grant execute on function public.secretary_import_school_results_v2(text,text,text,text,text,jsonb,boolean) to service_role;
