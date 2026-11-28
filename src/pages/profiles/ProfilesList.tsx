@@ -422,7 +422,7 @@ export default function ProfilesList() {
                     </div>
                   </div>
 
-                  <div className="absolute top-3 right-3 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition">
+                  <div className="absolute top-3 right-3 flex items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition">
                     <button
                       onClick={() => openEdit(item)}
                       className="p-1.5 text-cyan-700 bg-cyan-50 hover:bg-cyan-100 border border-cyan-100 rounded-lg transition"
@@ -437,7 +437,7 @@ export default function ProfilesList() {
                   {/* Delete button (hover) */}
                   <button 
                     onClick={() => setDeleteId(item.id)}
-                    className="absolute top-3 right-3 p-1.5 text-red-500 bg-red-50 hover:bg-red-100 border border-red-100 rounded-lg transition opacity-0 group-hover:opacity-100"
+                    className="absolute top-3 right-12 p-1.5 text-red-500 bg-red-50 hover:bg-red-100 border border-red-100 rounded-lg transition opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
                     title="Futa mwalimu"
                   >
                     <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
