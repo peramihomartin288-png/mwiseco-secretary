@@ -62,17 +62,8 @@ const secureFetch: typeof fetch = async (input, init) => {
     const method = request.method.toUpperCase()
     const isRead = method === 'GET' || method === 'HEAD'
     const canReadDirectly = isRead && PUBLIC_READ_TABLES.has(resource)
-    // This single RPC is callable with the public key because it validates a
-    // short-lived random Secretary session token before any database write.
-    const allowedSecretaryImportRpcs = new Set([
-      '/rest/v1/rpc/secretary_import_school_results',
-      '/rest/v1/rpc/secretary_import_school_results_v2',
-    ])
-    const canCallSecretaryImportDirectly =
-      allowedSecretaryImportRpcs.has(targetUrl.pathname) && method === 'POST'
-
-    // All other writes and private resources remain behind the authenticated admin proxy.
-    if (!canReadDirectly && !canCallSecretaryImportDirectly) {
+    // All writes and private resources remain behind the authenticated admin proxy.
+    if (!canReadDirectly) {
       if (!token) {
         return sessionError(
           'Kikao cha Katibu hakipo au kimeisha. Ingia tena kabla ya kuhifadhi matokeo.',
