@@ -7,6 +7,7 @@ export default function ProfilesList() {
   const [profiles, setProfiles] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [isModalOpen, setIsModalOpen] = useState(false)
+  const [editingProfile, setEditingProfile] = useState<any | null>(null)
   const [isSaving, setIsSaving] = useState(false)
   const [searchTerm, setSearchTerm] = useState('')
   const [roleFilter, setRoleFilter] = useState<string>('all')
@@ -63,18 +64,36 @@ export default function ProfilesList() {
   }
 
   const resetForm = () => {
+    setEditingProfile(null)
     setFullName(''); setRole('Mwalimu'); setSubject(''); setBio('')
     setSelectedFile(null); setPreviewUrl(null); setImageUrlInput('')
     if (fileInputRef.current) fileInputRef.current.value = ''
   }
 
+  const openEdit = (profile: any) => {
+    setEditingProfile(profile)
+    setFullName(profile.full_name || '')
+    setRole(profile.role || 'Mwalimu')
+    setSubject(profile.subject || '')
+    setBio(profile.bio || '')
+    setImageUrlInput(profile.image_url || '')
+    setSelectedFile(null)
+    setPreviewUrl(profile.image_url || null)
+    if (fileInputRef.current) fileInputRef.current.value = ''
+    setIsModalOpen(true)
+  }
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (!fullName.trim()) {
+      showToast('Jina kamili linahitajika.', 'error')
+      return
+    }
     setIsSaving(true)
 
-    let imageUrl: string | null = null
+    let imageUrl: string | null = editingProfile?.image_url || null
 
-    // 1. Upload picha
+    // Pakia picha mpya pale tu mtumiaji anapochagua faili jipya.
     if (selectedFile) {
       const { data: uploadData, error: uploadError } = await supabase.functions.invoke('uploadcare-storage', {
         body: (() => {
@@ -91,29 +110,34 @@ export default function ProfilesList() {
         setIsSaving(false)
         return
       }
-
       imageUrl = uploadData.url
+    } else if (editingProfile && imageUrlInput.trim()) {
+      imageUrl = imageUrlInput.trim()
+    } else if (editingProfile && !imageUrlInput.trim()) {
+      imageUrl = null
+    } else if (!editingProfile && imageUrlInput.trim()) {
+      imageUrl = imageUrlInput.trim()
     }
 
-    // 2. Save kwenye database
-    const { error } = await supabase
-      .from('profiles')
-      .insert([{ 
-        id: crypto.randomUUID(),
-        full_name: fullName, 
-        role, 
-        subject, 
-        bio,
-        image_url: imageUrl
-      }])
+    const payload = {
+      full_name: fullName.trim(),
+      role: role.trim(),
+      subject: subject.trim(),
+      bio: bio.trim(),
+      image_url: imageUrl,
+    }
 
-    if (!error) {
+    const result = editingProfile
+      ? await supabase.from('profiles').update(payload).eq('id', editingProfile.id)
+      : await supabase.from('profiles').insert([{ id: crypto.randomUUID(), ...payload }])
+
+    if (!result.error) {
       setIsModalOpen(false)
       resetForm()
-      fetchProfiles()
-      showToast('Mwalimu ameongezwa kikamilifu!', 'success')
+      await fetchProfiles()
+      showToast(editingProfile ? 'Taarifa za mwalimu zimeboreshwa.' : 'Mwalimu ameongezwa kikamilifu!', 'success')
     } else {
-      showToast('Kosa: ' + error.message, 'error')
+      showToast('Kosa: ' + result.error.message, 'error')
     }
     setIsSaving(false)
   }
@@ -232,7 +256,7 @@ export default function ProfilesList() {
             </div>
 
             <button 
-              onClick={() => setIsModalOpen(true)} 
+              onClick={() => { resetForm(); setIsModalOpen(true) }} 
               className="group relative inline-flex items-center gap-2 px-5 py-3 rounded-xl font-bold text-cyan-900 bg-white hover:bg-cyan-50 transition-all duration-300 shadow-md hover:shadow-lg hover:-translate-y-0.5 self-start sm:self-auto"
             >
               <svg className="w-4 h-4 group-hover:rotate-90 transition-transform duration-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -398,6 +422,18 @@ export default function ProfilesList() {
                     </div>
                   </div>
 
+                  <div className="absolute top-3 right-3 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition">
+                    <button
+                      onClick={() => openEdit(item)}
+                      className="p-1.5 text-cyan-700 bg-cyan-50 hover:bg-cyan-100 border border-cyan-100 rounded-lg transition"
+                      title="Hariri taarifa za mwalimu"
+                      aria-label="Hariri taarifa za mwalimu"
+                    >
+                      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M16.862 4.487l2.651 2.651M8 16l-1 4 4-1L20.5 9.5a2.121 2.121 0 00-3-3L8 16z" />
+                      </svg>
+                    </button>
+                  </div>
                   {/* Delete button (hover) */}
                   <button 
                     onClick={() => setDeleteId(item.id)}
@@ -429,12 +465,12 @@ export default function ProfilesList() {
                     </svg>
                   </div>
                   <div>
-                    <h3 className="text-white font-bold text-lg">Ongeza Mwalimu Mpya</h3>
+                    <h3 className="text-white font-bold text-lg">{editingProfile ? 'Hariri Taarifa za Mwalimu' : 'Ongeza Mwalimu Mpya'}</h3>
                     <p className="text-cyan-200/80 text-xs">Taarifa za mwalimu</p>
                   </div>
                 </div>
                 <button 
-                  onClick={() => setIsModalOpen(false)}
+                  onClick={() => { setIsModalOpen(false); resetForm() }}
                   className="p-1.5 rounded-lg text-cyan-200 hover:text-white hover:bg-white/10 transition"
                 >
                   <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -553,7 +589,7 @@ export default function ProfilesList() {
                         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M5 13l4 4L19 7" />
                         </svg>
-                        Hifadhi Mwalimu
+                        {editingProfile ? 'Hifadhi Mabadiliko' : 'Hifadhi Mwalimu'}
                       </>
                     )}
                   </span>
