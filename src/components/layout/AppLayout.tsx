@@ -104,12 +104,15 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         { name: 'Simamia Walimu', path: '/dashboard/profiles', icon: Icons.profiles },
         { name: 'Panga Walimu na Vidato', path: '/dashboard/teacher-assignments', icon: Icons.profiles },
         { name: 'Tuma Maombi ya Matokeo', path: '/dashboard/results-requests', icon: Icons.results },
+        { name: 'Advanced Examination', path: '/dashboard/examinations', icon: Icons.results },
+        { name: 'Teacher Performance', path: '/dashboard/teacher-performance', icon: Icons.profiles },
       ]
     },
     {
       label: 'Usimamizi',
       items: [
         { name: 'Matokeo', path: '/dashboard/results', icon: Icons.results },
+        { name: 'Academic Analytics', path: '/dashboard/academic-analytics', icon: Icons.reports },
         { name: 'Ripoti', path: '/dashboard/reports', icon: Icons.reports },
         { name: 'Wanafunzi', path: '/dashboard/students', icon: Icons.profiles },
         { name: 'Mipangilio', path: '/dashboard/settings', icon: Icons.settings },
@@ -124,6 +127,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     // Handle nested routes
     if (location.pathname.includes('/dashboard/results/view/')) return 'Matokeo ya Mwanafunzi'
     if (location.pathname === '/dashboard/reports') return 'Ripoti za Matokeo'
+    if (location.pathname === '/dashboard/academic-analytics') return 'Academic Analytics'
+    if (location.pathname === '/dashboard/examinations') return 'Advanced Examination Management'
+    if (location.pathname === '/dashboard/teacher-performance') return 'Teacher Performance'
     if (location.pathname === '/dashboard/backup') return 'Backup na Storage'
     const current = allItems.find(item => item.path === location.pathname)
     return current?.name || 'Dashibodi'
