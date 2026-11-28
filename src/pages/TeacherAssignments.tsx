@@ -22,7 +22,7 @@ export default function TeacherAssignments() {
       supabase.from('profiles').select('id,full_name,role,subject,forms').order('full_name'),
       supabase.from('forms').select('id,name').order('name'),
     ])
-    if(p.error)setError(p.error.message);else setProfiles((p.data||[]).filter(x=>['mwalimu','teacher'].some(role=>String(x.role||'').toLowerCase().includes(role))))
+    if(p.error)setError(p.error.message);else setProfiles((p.data||[]).filter(x=>['mwalimu','teacher','mkuu wa shule'].some(role=>String(x.role||'').trim().toLowerCase().includes(role))))
     if(f.error)setError(f.error.message);else setForms(f.data||[])
     setLoading(false)
   }
