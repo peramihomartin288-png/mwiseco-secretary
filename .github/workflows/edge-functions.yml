@@ -19,3 +19,5 @@ jobs:
           deno-version: v2.x
       - name: Type-check staff communication function
         run: deno check --no-lock supabase/functions/staff-communication/index.ts
+      - name: Type-check Secretary API
+        run: deno check --no-lock supabase/functions/mwiseco-admin-api/index.ts
