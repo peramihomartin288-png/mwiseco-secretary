@@ -11,11 +11,15 @@ export default function SettingsForm() {
   const [formData, setFormData] = useState({
     school_name: '',
     motto: '',
+    motto_en: '',
+    about_short: '',
+    about_short_en: '',
     contact_phone: '',
     contact_email: '',
     contact_address: '',
     headmaster_name: '',
-    headmaster_message: ''
+    headmaster_message: '',
+    headmaster_message_en: ''
   })
 
   // Toast
@@ -34,11 +38,15 @@ export default function SettingsForm() {
         setFormData({
           school_name: data.school_name || '',
           motto: data.motto || '',
+          motto_en: data.motto_en || '',
+          about_short: data.about_short || '',
+          about_short_en: data.about_short_en || '',
           contact_phone: data.contact_phone || '',
           contact_email: data.contact_email || '',
           contact_address: data.contact_address || '',
           headmaster_name: data.headmaster_name || '',
-          headmaster_message: data.headmaster_message || ''
+          headmaster_message: data.headmaster_message || '',
+          headmaster_message_en: data.headmaster_message_en || ''
         })
       }
       setLoading(false)
@@ -186,8 +194,16 @@ export default function SettingsForm() {
                     className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 focus:bg-white outline-none text-sm text-slate-800 transition-all" 
                     placeholder="Elimu kwa Maendeleo"
                   />
+                  <label className="block text-xs font-bold text-slate-700 mt-4 mb-2 uppercase tracking-widest">Motto in English (optional)</label>
+                  <input type="text" name="motto_en" value={formData.motto_en} onChange={handleChange} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm" placeholder="Knowledge for Development" />
                 </div>
               </div>
+            </div>
+
+            <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-5 space-y-4">
+              <h2 className="text-base font-bold text-slate-800">School introduction / Utambulisho wa shule</h2>
+              <div><label className="block text-xs font-bold text-slate-700 mb-2 uppercase tracking-widest">Maelezo mafupi (Kiswahili)</label><textarea name="about_short" value={formData.about_short} onChange={handleChange} rows={3} className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm" placeholder="Maelezo mafupi kuhusu shule..." /></div>
+              <div><label className="block text-xs font-bold text-slate-700 mb-2 uppercase tracking-widest">School introduction (English)</label><textarea name="about_short_en" value={formData.about_short_en} onChange={handleChange} rows={3} className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm" placeholder="A short introduction to the school..." /></div>
             </div>
 
             {/* Sehemu 2: Mawasiliano */}
@@ -322,6 +338,8 @@ export default function SettingsForm() {
                     className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-500/20 focus:border-amber-400 focus:bg-white outline-none resize-none text-sm text-slate-800 transition-all" 
                     placeholder="Karibu katika shule yetu..."
                   ></textarea>
+                  <label className="block text-xs font-bold text-slate-700 mt-4 mb-2 uppercase tracking-widest">Headteacher message (English)</label>
+                  <textarea name="headmaster_message_en" value={formData.headmaster_message_en} onChange={handleChange} rows={5} className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm" placeholder="Welcome to our school..." />
                   <p className="text-[10px] text-slate-400 mt-1.5 flex items-center gap-1">
                     <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />

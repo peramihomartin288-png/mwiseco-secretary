@@ -15,8 +15,11 @@ export default function ProfilesList() {
   // Hali za Fomu
   const [fullName, setFullName] = useState('')
   const [role, setRole] = useState('Mwalimu')
+  const [roleEn, setRoleEn] = useState('')
   const [subject, setSubject] = useState('')
+  const [subjectEn, setSubjectEn] = useState('')
   const [bio, setBio] = useState('')
+  const [bioEn, setBioEn] = useState('')
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const [imageUrlInput, setImageUrlInput] = useState('')
@@ -65,7 +68,7 @@ export default function ProfilesList() {
 
   const resetForm = () => {
     setEditingProfile(null)
-    setFullName(''); setRole('Mwalimu'); setSubject(''); setBio('')
+    setFullName(''); setRole('Mwalimu'); setRoleEn(''); setSubject(''); setSubjectEn(''); setBio(''); setBioEn('')
     setSelectedFile(null); setPreviewUrl(null); setImageUrlInput('')
     if (fileInputRef.current) fileInputRef.current.value = ''
   }
@@ -74,8 +77,11 @@ export default function ProfilesList() {
     setEditingProfile(profile)
     setFullName(profile.full_name || '')
     setRole(profile.role || 'Mwalimu')
+    setRoleEn(profile.role_en || '')
     setSubject(profile.subject || '')
+    setSubjectEn(profile.subject_en || '')
     setBio(profile.bio || '')
+    setBioEn(profile.bio_en || '')
     setImageUrlInput(profile.image_url || '')
     setSelectedFile(null)
     setPreviewUrl(profile.image_url || null)
@@ -122,8 +128,11 @@ export default function ProfilesList() {
     const payload = {
       full_name: fullName.trim(),
       role: role.trim(),
+      role_en: roleEn.trim() || null,
       subject: subject.trim(),
+      subject_en: subjectEn.trim() || null,
       bio: bio.trim(),
+      bio_en: bioEn.trim() || null,
       image_url: imageUrl,
     }
 
@@ -536,6 +545,8 @@ export default function ProfilesList() {
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1.5 uppercase tracking-widest">Cheo</label>
                   <input type="text" value={role} onChange={(e) => setRole(e.target.value)} required className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-400 focus:bg-white outline-none text-sm transition-all" placeholder="Mfano: Mwalimu, Mkuu..." />
+                  <label className="block text-xs font-bold text-slate-700 mt-3 mb-1.5 uppercase tracking-widest">Role (English)</label>
+                  <input type="text" value={roleEn} onChange={(e) => setRoleEn(e.target.value)} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm" placeholder="Teacher, Headteacher..." />
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1.5 uppercase tracking-widest">Somo (Hiari)</label>
@@ -546,6 +557,8 @@ export default function ProfilesList() {
                     className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-400 focus:bg-white outline-none text-sm transition-all" 
                     placeholder="Physics" 
                   />
+                  <label className="block text-xs font-bold text-slate-700 mt-3 mb-1.5 uppercase tracking-widest">Subject (English)</label>
+                  <input type="text" value={subjectEn} onChange={(e) => setSubjectEn(e.target.value)} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm" placeholder="Subject in English" />
                 </div>
               </div>
 
@@ -559,6 +572,8 @@ export default function ProfilesList() {
                   placeholder="Maelezo mafupi kuhusu mwalimu..."
                 ></textarea>
                 <p className="text-[10px] text-slate-400 mt-1.5">{bio.length} herufi</p>
+                <label className="block text-xs font-bold text-slate-700 mt-4 mb-1.5 uppercase tracking-widest">Biography (English)</label>
+                <textarea value={bioEn} onChange={(e) => setBioEn(e.target.value)} rows={3} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm" placeholder="Write the teacher biography in English..."></textarea>
               </div>
               
               <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">

@@ -41,8 +41,10 @@ export default function LibraryList() {
   // Hali za Fomu
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [title, setTitle] = useState('')
+  const [titleEn, setTitleEn] = useState('')
   const [form, setForm] = useState('Form 1')
   const [subject, setSubject] = useState('')
+  const [subjectEn, setSubjectEn] = useState('')
   const [fileType, setFileType] = useState('PDF')
   const [fileUrl, setFileUrl] = useState('')
   
@@ -81,7 +83,7 @@ export default function LibraryList() {
 
   // Reset modal
   const resetModal = () => {
-    setTitle(''); setSubject(''); setFileUrl('')
+    setTitle(''); setTitleEn(''); setSubject(''); setSubjectEn(''); setFileUrl('')
     setSelectedFile(null); setUploadMethod('url')
     setFileType('PDF'); setForm('Form 1')
     if (fileInputRef.current) fileInputRef.current.value = ''
@@ -162,8 +164,10 @@ export default function LibraryList() {
       .from('library')
       .insert([{ 
         title, 
+        title_en: titleEn.trim() || null,
         form, 
-        subject, 
+        subject,
+        subject_en: subjectEn.trim() || null,
         file_type: fileType, 
         file_url: finalFileUrl 
       }])
@@ -526,6 +530,8 @@ export default function LibraryList() {
                   className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-purple-500/20 focus:border-purple-400 focus:bg-white outline-none text-sm text-slate-800 transition-all" 
                   placeholder="Mfano: Notes za Hisabati" 
                 />
+                <label className="block text-xs font-bold text-slate-700 mt-3 mb-2 uppercase tracking-widest">Resource title (English)</label>
+                <input type="text" value={titleEn} onChange={(e) => setTitleEn(e.target.value)} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm" placeholder="Enter resource title in English" />
               </div>
               
               <div className="grid grid-cols-2 gap-3">
@@ -552,6 +558,8 @@ export default function LibraryList() {
                     className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-purple-500/20 focus:border-purple-400 focus:bg-white outline-none text-sm text-slate-800 transition-all" 
                     placeholder="Mfano: Physics" 
                   />
+                  <label className="block text-xs font-bold text-slate-700 mt-3 mb-2 uppercase tracking-widest">Subject (English)</label>
+                  <input type="text" value={subjectEn} onChange={(e) => setSubjectEn(e.target.value)} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm" placeholder="Enter subject in English" />
                 </div>
               </div>
 
