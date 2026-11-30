@@ -50,7 +50,9 @@ export default function AnnouncementsList() {
   // Hali za Fomu (Modal)
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [title, setTitle] = useState('')
+  const [titleEn, setTitleEn] = useState('')
   const [content, setContent] = useState('')
+  const [contentEn, setContentEn] = useState('')
   const [announcementFile, setAnnouncementFile] = useState<File | null>(null)
   const [mediaUrl, setMediaUrl] = useState('')
   const announcementFileRef = useRef<HTMLInputElement>(null)
@@ -104,12 +106,14 @@ export default function AnnouncementsList() {
     }
     const { error } = await supabase
       .from('announcements')
-      .insert([{ title, content, attachment_url: attachmentUrl }])
+      .insert([{ title, title_en: titleEn.trim() || null, content, content_en: contentEn.trim() || null, attachment_url: attachmentUrl }])
 
     if (!error) {
       setIsModalOpen(false)
       setTitle('')
+      setTitleEn('')
       setContent('')
+      setContentEn('')
       setMediaUrl('')
       setAnnouncementFile(null)
       if (announcementFileRef.current) announcementFileRef.current.value = ''
@@ -453,6 +457,10 @@ export default function AnnouncementsList() {
                 />
               </div>
               <div>
+                <label className="block text-xs font-bold text-slate-700 mb-2 uppercase tracking-widest">English title (optional)</label>
+                <input type="text" value={titleEn} onChange={(e) => setTitleEn(e.target.value)} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm" placeholder="Enter the announcement title in English" />
+              </div>
+              <div>
                 <label className="block text-xs font-bold text-slate-700 mb-2 uppercase tracking-widest">Picha au Faili (Hiari)</label>
                 <input value={mediaUrl} onChange={(e) => setMediaUrl(e.target.value)} type="text" placeholder="Weka URL ya picha au video (YouTube, Vimeo, MP4...)" className="w-full mb-3 px-3 py-2 border rounded-lg text-sm" />
                 <p className="text-xs text-slate-500 mb-2">Au pakia picha/PDF kutoka kwenye kifaa chako:</p>
@@ -472,6 +480,8 @@ export default function AnnouncementsList() {
                   placeholder="Andika ujumbe wote hapa..."
                 ></textarea>
                 <p className="text-[10px] text-slate-400 mt-1.5">{content.length} herufi</p>
+                <label className="block text-xs font-bold text-slate-700 mt-4 mb-2 uppercase tracking-widest">English content (optional)</label>
+                <textarea value={contentEn} onChange={(e) => setContentEn(e.target.value)} rows={5} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-800 transition-all" placeholder="Write the announcement in English..."></textarea>
               </div>
               
               <div className="flex justify-end gap-2 pt-2">

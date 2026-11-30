@@ -15,7 +15,9 @@ export default function EventsList() {
   // Hali za Fomu (Modal)
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [title, setTitle] = useState('')
+  const [titleEn, setTitleEn] = useState('')
   const [description, setDescription] = useState('')
+  const [descriptionEn, setDescriptionEn] = useState('')
   const [eventDate, setEventDate] = useState('')
   const [eventFile, setEventFile] = useState<File | null>(null)
   const [mediaUrl, setMediaUrl] = useState('')
@@ -69,12 +71,14 @@ export default function EventsList() {
     }
     const { error } = await supabase
       .from('events')
-      .insert([{ title, description, event_date: eventDate, image_url: imageUrl }])
+      .insert([{ title, title_en: titleEn.trim() || null, description, description_en: descriptionEn.trim() || null, event_date: eventDate, image_url: imageUrl }])
 
     if (!error) {
       setIsModalOpen(false)
       setTitle('')
+      setTitleEn('')
       setDescription('')
+      setDescriptionEn('')
       setEventDate('')
       setMediaUrl('')
       setEventFile(null)
@@ -445,6 +449,10 @@ export default function EventsList() {
               </div>
               
               <div>
+                <label className="block text-xs font-bold text-slate-700 mb-2 uppercase tracking-widest">English event title (optional)</label>
+                <input type="text" value={titleEn} onChange={(e) => setTitleEn(e.target.value)} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm" placeholder="Enter the event title in English" />
+              </div>
+              <div>
                 <label className="block text-xs font-bold text-slate-700 mb-2 uppercase tracking-widest">
                   Tarehe ya Tukio
                 </label>
@@ -475,6 +483,8 @@ export default function EventsList() {
                   className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-400 focus:bg-white outline-none resize-none text-sm text-slate-800 transition-all" 
                   placeholder="Maelezo zaidi kuhusu tukio hili..."
                 ></textarea>
+                <label className="block text-xs font-bold text-slate-700 mt-4 mb-2 uppercase tracking-widest">English description (optional)</label>
+                <textarea value={descriptionEn} onChange={(e) => setDescriptionEn(e.target.value)} rows={3} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-800 transition-all" placeholder="Describe the event in English..."></textarea>
               </div>
               
               <div className="flex justify-end gap-2 pt-2">
