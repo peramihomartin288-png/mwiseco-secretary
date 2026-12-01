@@ -3,6 +3,7 @@ import { useState, useEffect, useRef } from 'react'
 import { supabase } from '../../lib/supabase'
 import AppLayout from '../../components/layout/AppLayout'
 
+import { translatePublicText } from '../../lib/translatePublicText'
 export default function ProfilesList() {
   const [profiles, setProfiles] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
@@ -557,6 +558,7 @@ export default function ProfilesList() {
                     className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-400 focus:bg-white outline-none text-sm transition-all" 
                     placeholder="Physics" 
                   />
+                  <button type="button" disabled={!subject.trim()} onClick={async () => { try { setSubjectEn(await translatePublicText(subject, 'sw', 'en')); showToast('Somo limetafsiriwa', 'success'); } catch (err) { showToast('Translation imeshindwa: ' + (err instanceof Error ? err.message : String(err)), 'error'); } }} className="mt-3 px-3 py-2 rounded-lg bg-cyan-600 text-white text-xs font-semibold disabled:opacity-50">Tafsiri somo kwenda English</button>
                   <label className="block text-xs font-bold text-slate-700 mt-3 mb-1.5 uppercase tracking-widest">Subject (English)</label>
                   <input type="text" value={subjectEn} onChange={(e) => setSubjectEn(e.target.value)} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm" placeholder="Subject in English" />
                 </div>
@@ -572,6 +574,7 @@ export default function ProfilesList() {
                   placeholder="Maelezo mafupi kuhusu mwalimu..."
                 ></textarea>
                 <p className="text-[10px] text-slate-400 mt-1.5">{bio.length} herufi</p>
+                <button type="button" disabled={!bio.trim()} onClick={async () => { try { setBioEn(await translatePublicText(bio, 'sw', 'en')); showToast('Wasifu umetafsiriwa', 'success'); } catch (err) { showToast('Translation imeshindwa: ' + (err instanceof Error ? err.message : String(err)), 'error'); } }} className="mt-4 mb-2 px-3 py-2 rounded-lg bg-cyan-600 text-white text-xs font-semibold disabled:opacity-50">Tafsiri wasifu kwenda English</button>
                 <label className="block text-xs font-bold text-slate-700 mt-4 mb-1.5 uppercase tracking-widest">Biography (English)</label>
                 <textarea value={bioEn} onChange={(e) => setBioEn(e.target.value)} rows={3} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm" placeholder="Write the teacher biography in English..."></textarea>
               </div>
