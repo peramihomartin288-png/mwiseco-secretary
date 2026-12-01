@@ -4,6 +4,7 @@ import { supabase } from '../../lib/supabase'
 import AppLayout from '../../components/layout/AppLayout'
 
 
+import { translatePublicText } from '../../lib/translatePublicText'
 export default function EventsList() {
   const [events, setEvents] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
@@ -449,6 +450,7 @@ export default function EventsList() {
               </div>
               
               <div>
+                <button type="button" disabled={!title.trim()} onClick={async () => { try { setTitleEn(await translatePublicText(title, 'sw', 'en')); showToast('Kichwa kimetafsiriwa', 'success'); } catch (err) { showToast('Translation imeshindwa: ' + (err instanceof Error ? err.message : String(err)), 'error'); } }} className="mb-2 px-3 py-2 rounded-lg bg-emerald-600 text-white text-xs font-semibold disabled:opacity-50">Tafsiri kichwa kwenda English</button>
                 <label className="block text-xs font-bold text-slate-700 mb-2 uppercase tracking-widest">English event title (optional)</label>
                 <input type="text" value={titleEn} onChange={(e) => setTitleEn(e.target.value)} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm" placeholder="Enter the event title in English" />
               </div>
@@ -483,6 +485,7 @@ export default function EventsList() {
                   className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-400 focus:bg-white outline-none resize-none text-sm text-slate-800 transition-all" 
                   placeholder="Maelezo zaidi kuhusu tukio hili..."
                 ></textarea>
+                <button type="button" disabled={!description.trim()} onClick={async () => { try { setDescriptionEn(await translatePublicText(description, 'sw', 'en')); showToast('Maelezo yametafsiriwa', 'success'); } catch (err) { showToast('Translation imeshindwa: ' + (err instanceof Error ? err.message : String(err)), 'error'); } }} className="mt-4 mb-2 px-3 py-2 rounded-lg bg-emerald-600 text-white text-xs font-semibold disabled:opacity-50">Tafsiri maelezo kwenda English</button>
                 <label className="block text-xs font-bold text-slate-700 mt-4 mb-2 uppercase tracking-widest">English description (optional)</label>
                 <textarea value={descriptionEn} onChange={(e) => setDescriptionEn(e.target.value)} rows={3} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-800 transition-all" placeholder="Describe the event in English..."></textarea>
               </div>
