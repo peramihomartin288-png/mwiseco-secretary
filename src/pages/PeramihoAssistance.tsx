@@ -6,7 +6,8 @@ import './PeramihoAssistance.css'
 
 type AssistantAction = { label: string; url: string }
 type ApprovalInfo = { id: string; expires_at: string; operation: string; table: string; summary: string; preview?: Record<string, unknown>[] }
-type ChatMessage = { role: 'user' | 'assistant'; content: string; actions?: AssistantAction[]; fast?: boolean; approval?: ApprovalInfo }
+type AgentProcess = { fast?: boolean; plan?: { goal?: string; mode?: string; execution_stage?: string }; toolActivity: string[]; verification: { tool?: string; status?: string; verified?: boolean; model?: string; tools?: string[] }[] }
+type ChatMessage = { role: 'user' | 'assistant'; content: string; actions?: AssistantAction[]; fast?: boolean; approval?: ApprovalInfo; process?: AgentProcess }
 type HistoryRow = { id: number; role: 'user' | 'assistant'; content: string; created_at: string }
 type DataEvent = { id: number; table_name: string; operation: string; created_at: string }
 
@@ -24,7 +25,6 @@ export default function PeramihoAssistance() {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
-  const [thinkingStage, setThinkingStage] = useState('')
   const [loadingHistory, setLoadingHistory] = useState(true)
   const [error, setError] = useState('')
   const [newEvents, setNewEvents] = useState<DataEvent[]>([])
@@ -81,21 +81,6 @@ export default function PeramihoAssistance() {
     return () => window.clearInterval(timer)
   }, [checkNewEvents])
 
-  useEffect(() => {
-    if (!sending) { setThinkingStage(''); return }
-    const steps = [
-      'Inachambua swali lako',
-      'Inachagua chanzo cha taarifa kinachohitajika',
-      'Inasoma na kukagua taarifa husika',
-      'Inatengeneza jibu linaloeleweka',
-    ]
-    setThinkingStage(steps[0])
-    const timer = window.setInterval(() => {
-      setThinkingStage(current => steps[Math.min(steps.indexOf(current) + 1, steps.length - 1)])
-    }, 2200)
-    return () => window.clearInterval(timer)
-  }, [sending])
-
   const sendMessage = async (event?: FormEvent, suggested?: string) => {
     event?.preventDefault()
     const message = (suggested ?? draft).trim()
@@ -112,6 +97,12 @@ export default function PeramihoAssistance() {
         content: data.reply,
         actions: Array.isArray(data.actions) ? data.actions as AssistantAction[] : [],
         fast: data.fast === true,
+        process: {
+          fast: data.fast === true,
+          plan: data.agent_plan && typeof data.agent_plan === 'object' ? data.agent_plan : undefined,
+          toolActivity: Array.isArray(data.tool_activity) ? data.tool_activity.filter((value: unknown): value is string => typeof value === 'string') : [],
+          verification: Array.isArray(data.tool_verification) ? data.tool_verification : [],
+        },
         approval: data.approval && typeof data.approval.id === 'string' ? data.approval as ApprovalInfo : undefined,
       }])
     } catch (err) {
@@ -223,6 +214,18 @@ export default function PeramihoAssistance() {
                     
                   </div>
                   {item.content}
+                  {item.process && (item.process.plan || item.process.toolActivity.length > 0 || item.process.verification.length > 0) && (
+                    <details className="pa-process mt-3 rounded-xl">
+                      <summary className="cursor-pointer select-none px-3 py-2 text-xs font-semibold">Tazama mchakato halisi wa kazi</summary>
+                      <div className="space-y-3 px-3 pb-3 text-xs">
+                        {item.process.plan?.mode && <p><span className="font-semibold">Njia iliyotumika:</span> {item.process.plan.mode}</p>}
+                        {item.process.plan?.execution_stage && <p><span className="font-semibold">Hatua ya utekelezaji:</span> {item.process.plan.execution_stage}</p>}
+                        {item.process.plan?.goal && <p className="break-words"><span className="font-semibold">Lengo lililotambuliwa:</span> {item.process.plan.goal}</p>}
+                        {item.process.toolActivity.length > 0 && <div><p className="mb-1 font-semibold">Vitendo vilivyoripotiwa na backend:</p><ul className="list-disc space-y-1 pl-5">{item.process.toolActivity.map((activity, i) => <li key={i} className="break-all">{activity}</li>)}</ul></div>}
+                        {item.process.verification.length > 0 && <div><p className="mb-1 font-semibold">Uhakiki wa zana:</p><ul className="space-y-1">{item.process.verification.map((entry, i) => <li key={i} className="flex flex-wrap items-center gap-2"><span className="break-all">{entry.tool ?? 'tool'}</span><span className="rounded-full bg-white/70 px-2 py-0.5">{entry.status ?? 'status unknown'}</span>{entry.model && <span className="break-all">Model: {entry.model}</span>}</li>)}</ul></div>}
+                      </div>
+                    </details>
+                  )}
                   {item.approval?.operation === 'delete' && (
                     <div className="mt-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-slate-900">
                       <p className="font-semibold">Taarifa zitakazofutwa</p>
@@ -260,9 +263,8 @@ export default function PeramihoAssistance() {
             {sending && <div className="mx-auto flex w-full max-w-[92%] items-start gap-3 rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-950 sm:max-w-[82%]" role="status" aria-live="polite">
                 <span className="mt-0.5 inline-block h-4 w-4 animate-spin rounded-full border-2 border-sky-300 border-t-sky-700" />
                 <div className="min-w-0">
-                  <p className="font-semibold">Peramiho Assistance inafikiri</p>
-                  <p className="mt-1">{thinkingStage || 'Inaanza kuchambua ombi...'}</p>
-                  <p className="mt-1 text-xs text-sky-700">Hatua hizi zinaonyesha mchakato wa kazi kwa ujumla, si mawazo ya ndani ya AI.</p>
+                  <p className="font-semibold">Peramiho Assistance inachakata ombi lako</p>
+                  <p className="mt-1">Jibu litatolewa baada ya hatua halisi za mfumo kukamilika.</p>
                 </div>
               </div>}
             {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
