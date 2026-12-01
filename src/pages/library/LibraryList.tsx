@@ -3,6 +3,7 @@ import { useState, useEffect, useRef } from 'react'
 import { supabase } from '../../lib/supabase'
 import AppLayout from '../../components/layout/AppLayout'
 
+import { translatePublicText } from '../../lib/translatePublicText'
 const FileTypeIcon = ({ type }: { type: string }) => {
   const t = type?.toUpperCase()
   const config = {
@@ -530,6 +531,7 @@ export default function LibraryList() {
                   className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-purple-500/20 focus:border-purple-400 focus:bg-white outline-none text-sm text-slate-800 transition-all" 
                   placeholder="Mfano: Notes za Hisabati" 
                 />
+                <button type="button" disabled={!title.trim()} onClick={async () => { try { setTitleEn(await translatePublicText(title, 'sw', 'en')); showToast('Kichwa kimetafsiriwa', 'success'); } catch (err) { showToast('Translation imeshindwa: ' + (err instanceof Error ? err.message : String(err)), 'error'); } }} className="mt-3 px-3 py-2 rounded-lg bg-purple-600 text-white text-xs font-semibold disabled:opacity-50">Tafsiri kichwa kwenda English</button>
                 <label className="block text-xs font-bold text-slate-700 mt-3 mb-2 uppercase tracking-widest">Resource title (English)</label>
                 <input type="text" value={titleEn} onChange={(e) => setTitleEn(e.target.value)} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm" placeholder="Enter resource title in English" />
               </div>
@@ -558,6 +560,7 @@ export default function LibraryList() {
                     className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-purple-500/20 focus:border-purple-400 focus:bg-white outline-none text-sm text-slate-800 transition-all" 
                     placeholder="Mfano: Physics" 
                   />
+                  <button type="button" disabled={!subject.trim()} onClick={async () => { try { setSubjectEn(await translatePublicText(subject, 'sw', 'en')); showToast('Somo limetafsiriwa', 'success'); } catch (err) { showToast('Translation imeshindwa: ' + (err instanceof Error ? err.message : String(err)), 'error'); } }} className="mt-3 px-3 py-2 rounded-lg bg-purple-600 text-white text-xs font-semibold disabled:opacity-50">Tafsiri somo kwenda English</button>
                   <label className="block text-xs font-bold text-slate-700 mt-3 mb-2 uppercase tracking-widest">Subject (English)</label>
                   <input type="text" value={subjectEn} onChange={(e) => setSubjectEn(e.target.value)} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm" placeholder="Enter subject in English" />
                 </div>
