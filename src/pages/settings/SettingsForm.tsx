@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { supabase } from '../../lib/supabase'
 import AppLayout from '../../components/layout/AppLayout'
 
+import { translatePublicText } from '../../lib/translatePublicText'
 export default function SettingsForm() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -194,7 +195,8 @@ export default function SettingsForm() {
                     className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 focus:bg-white outline-none text-sm text-slate-800 transition-all" 
                     placeholder="Elimu kwa Maendeleo"
                   />
-                  <label className="block text-xs font-bold text-slate-700 mt-4 mb-2 uppercase tracking-widest">Motto in English (optional)</label>
+                  <button type="button" disabled={!formData.motto.trim()} onClick={async () => { try { const translated = await translatePublicText(formData.motto, 'sw', 'en'); setFormData(prev => ({ ...prev, motto_en: translated })); showToast('Maandishi yametafsiriwa', 'success'); } catch (err) { showToast('Translation imeshindwa: ' + (err instanceof Error ? err.message : String(err)), 'error'); } }} className="mb-2 px-3 py-2 rounded-lg bg-blue-600 text-white text-xs font-semibold disabled:opacity-50">Tafsiri kaulimbiu kwenda English</button>
+<label className="block text-xs font-bold text-slate-700 mt-4 mb-2 uppercase tracking-widest">Motto in English (optional)</label>
                   <input type="text" name="motto_en" value={formData.motto_en} onChange={handleChange} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm" placeholder="Knowledge for Development" />
                 </div>
               </div>
@@ -203,7 +205,8 @@ export default function SettingsForm() {
             <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-5 space-y-4">
               <h2 className="text-base font-bold text-slate-800">School introduction / Utambulisho wa shule</h2>
               <div><label className="block text-xs font-bold text-slate-700 mb-2 uppercase tracking-widest">Maelezo mafupi (Kiswahili)</label><textarea name="about_short" value={formData.about_short} onChange={handleChange} rows={3} className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm" placeholder="Maelezo mafupi kuhusu shule..." /></div>
-              <div><label className="block text-xs font-bold text-slate-700 mb-2 uppercase tracking-widest">School introduction (English)</label><textarea name="about_short_en" value={formData.about_short_en} onChange={handleChange} rows={3} className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm" placeholder="A short introduction to the school..." /></div>
+              <div><button type="button" disabled={!formData.about_short.trim()} onClick={async () => { try { const translated = await translatePublicText(formData.about_short, 'sw', 'en'); setFormData(prev => ({ ...prev, about_short_en: translated })); showToast('Maandishi yametafsiriwa', 'success'); } catch (err) { showToast('Translation imeshindwa: ' + (err instanceof Error ? err.message : String(err)), 'error'); } }} className="mb-2 px-3 py-2 rounded-lg bg-blue-600 text-white text-xs font-semibold disabled:opacity-50">Tafsiri utambulisho kwenda English</button>
+<label className="block text-xs font-bold text-slate-700 mb-2 uppercase tracking-widest">School introduction (English)</label><textarea name="about_short_en" value={formData.about_short_en} onChange={handleChange} rows={3} className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm" placeholder="A short introduction to the school..." /></div>
             </div>
 
             {/* Sehemu 2: Mawasiliano */}
@@ -338,7 +341,8 @@ export default function SettingsForm() {
                     className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-500/20 focus:border-amber-400 focus:bg-white outline-none resize-none text-sm text-slate-800 transition-all" 
                     placeholder="Karibu katika shule yetu..."
                   ></textarea>
-                  <label className="block text-xs font-bold text-slate-700 mt-4 mb-2 uppercase tracking-widest">Headteacher message (English)</label>
+                  <button type="button" disabled={!formData.headmaster_message.trim()} onClick={async () => { try { const translated = await translatePublicText(formData.headmaster_message, 'sw', 'en'); setFormData(prev => ({ ...prev, headmaster_message_en: translated })); showToast('Maandishi yametafsiriwa', 'success'); } catch (err) { showToast('Translation imeshindwa: ' + (err instanceof Error ? err.message : String(err)), 'error'); } }} className="mb-2 px-3 py-2 rounded-lg bg-blue-600 text-white text-xs font-semibold disabled:opacity-50">Tafsiri ujumbe kwenda English</button>
+<label className="block text-xs font-bold text-slate-700 mt-4 mb-2 uppercase tracking-widest">Headteacher message (English)</label>
                   <textarea name="headmaster_message_en" value={formData.headmaster_message_en} onChange={handleChange} rows={5} className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm" placeholder="Welcome to our school..." />
                   <p className="text-[10px] text-slate-400 mt-1.5 flex items-center gap-1">
                     <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
