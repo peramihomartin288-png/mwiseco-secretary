@@ -44,3 +44,16 @@
 .pa-message-row{animation:pa-message-in .2s ease-out both}
 @keyframes pa-message-in{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
 @media(prefers-reduced-motion:reduce){.pa-message-row{animation:none}}
+
+/* Live, server-emitted execution progress. Each row maps to a real backend event. */
+.pa-live-process{background:linear-gradient(145deg,#f8fbff,#eef5ff);border:1px solid #d7e5fb;color:#243653;box-shadow:0 8px 24px rgba(37,99,235,.06)}
+.pa-live-caption,.pa-live-detail{color:#71819a}
+.pa-live-pulse{background:#2563eb;box-shadow:0 0 0 5px rgba(37,99,235,.12);animation:pa-live-pulse 1.5s ease-in-out infinite}
+.pa-live-step-icon{display:inline-flex;align-items:center;justify-content:center;flex:0 0 19px;width:19px;height:19px;border-radius:50%;font-size:11px;font-weight:800}
+.pa-live-step-icon.completed{background:#dcfce7;color:#15803d}
+.pa-live-step-icon.failed{background:#fee2e2;color:#b91c1c}
+.pa-live-step-icon.running{background:#dbeafe;color:#1d4ed8}
+.pa-live-spinner{width:10px;height:10px;border:2px solid #93c5fd;border-top-color:#1d4ed8;border-radius:50%;animation:pa-live-spin .8s linear infinite}
+@keyframes pa-live-spin{to{transform:rotate(360deg)}}
+@keyframes pa-live-pulse{50%{box-shadow:0 0 0 8px rgba(37,99,235,.04)}}
+@media(prefers-reduced-motion:reduce){.pa-live-pulse,.pa-live-spinner{animation:none}}
