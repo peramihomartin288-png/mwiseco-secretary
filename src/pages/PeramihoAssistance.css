@@ -31,3 +31,16 @@
 .pa-shell button:focus-visible,.pa-shell a:focus-visible,.pa-shell textarea:focus-visible{outline:3px solid rgba(14,165,233,.45);outline-offset:3px}
 @media(max-width:640px){.pa-hero{border-radius:22px;padding:22px}.pa-presence{max-width:none;width:100%}.pa-chat{min-height:70vh;border-radius:18px}.pa-chat-head{align-items:flex-start;gap:10px;padding:16px}.pa-clear{font-size:11px;padding:8px}.pa-thread{padding:14px}.pa-bubble{max-width:96%;padding:12px}.pa-composer{padding:12px}.pa-input{font-size:16px}.pa-send{padding:0 16px}}
 @media(prefers-reduced-motion:no-preference){.pa-starter,.pa-send{transition:transform .18s ease,background .18s ease,border-color .18s ease,box-shadow .18s ease}}
+
+/* Transparent, source-backed execution details returned by the assistant API. */
+.pa-process{background:#f4f7fc;border:1px solid #dfe7f2;color:#41516a}
+.pa-process summary{color:#31558f;list-style:none}
+.pa-process summary::-webkit-details-marker{display:none}
+.pa-process summary:after{content:'＋';float:right;color:#6481b1}
+.pa-process[open] summary:after{content:'−'}
+.pa-process>div{border-top:1px solid #e1e8f2;color:#53627a}
+.pa-process .font-semibold{color:#263b5b}
+.pa-bubble-assistant{line-height:1.75}
+.pa-message-row{animation:pa-message-in .2s ease-out both}
+@keyframes pa-message-in{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){.pa-message-row{animation:none}}
