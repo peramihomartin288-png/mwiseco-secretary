@@ -32,6 +32,7 @@ export default function PeramihoAssistance() {
   const [newEvents, setNewEvents] = useState<DataEvent[]>([])
   const [lastEventId, setLastEventId] = useState(0)
   const bottomRef = useRef<HTMLDivElement>(null)
+  const activeRequestRef = useRef<AbortController | null>(null)
 
   const request = useCallback(async (payload: Record<string, unknown>) => {
     const token = localStorage.getItem(SESSION_KEY)
@@ -48,13 +49,13 @@ export default function PeramihoAssistance() {
     return data
   }, [])
 
-  const requestWithProgress = useCallback(async (payload: Record<string, unknown>, onProgress: (step: LiveStep) => void) => {
+  const requestWithProgress = useCallback(async (payload: Record<string, unknown>, onProgress: (step: LiveStep) => void, signal: AbortSignal) => {
     const token = localStorage.getItem(SESSION_KEY)
     if (!token) throw new Error('Kikao cha Secretary hakipo. Tafadhali ingia tena.')
     const response = await fetch(`${API_URL}/functions/v1/peramiho-assistance`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', apikey: API_KEY, 'x-mwiseco-admin-session': token, Accept: 'text/event-stream' },
-      body: JSON.stringify({ ...payload, stream: true }), cache: 'no-store', signal: AbortSignal.timeout(120000),
+      body: JSON.stringify({ ...payload, stream: true }), cache: 'no-store', signal,
     })
     if (!response.ok) {
       const raw = await response.text()
@@ -126,13 +127,15 @@ export default function PeramihoAssistance() {
     setDraft('')
     setError('')
     setMessages(current => [...current, { role: 'user', content: message }])
+    const controller = new AbortController()
+    activeRequestRef.current = controller
     setSending(true)
     setLiveSteps([])
     try {
       const data = await requestWithProgress({ message }, step => setLiveSteps(current => {
         const index = current.findIndex(item => item.id === step.id)
         return index < 0 ? [...current, step] : current.map((item, itemIndex) => itemIndex === index ? step : item)
-      }))
+      }), controller.signal)
       if (typeof data?.reply !== 'string') throw new Error('Jibu la AI halijatambulika.')
       setMessages(current => [...current, {
         role: 'assistant',
@@ -148,11 +151,20 @@ export default function PeramihoAssistance() {
         approval: data.approval && typeof data.approval.id === 'string' ? data.approval as ApprovalInfo : undefined,
       }])
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Hitilafu imetokea. Jaribu tena.')
+      if (controller.signal.aborted) {
+        setError('Umeisimamisha Peramiho Assistance. Hakuna jibu lililorejeshwa.')
+      } else {
+        setError(err instanceof Error ? err.message : 'Hitilafu imetokea. Jaribu tena.')
+      }
     } finally {
+      if (activeRequestRef.current === controller) activeRequestRef.current = null
       setSending(false)
       setLiveSteps([])
     }
+  }
+
+  const stopGeneration = () => {
+    activeRequestRef.current?.abort()
   }
 
   const confirmApproval = async (approval: ApprovalInfo, messageIndex: number) => {
@@ -195,7 +207,7 @@ export default function PeramihoAssistance() {
               <div className="flex items-center gap-3">
                 <div className="pa-brand-mark flex h-11 w-11 items-center justify-center rounded-xl text-xl font-bold">✦</div>
                 <div>
-                  <p className="font-semibold text-white">Peramiho Assistant</p>
+                  <p className="font-semibold text-white">Peramiho Assistance</p>
                   <p className="mt-1 flex items-center gap-2 text-xs text-emerald-200"><span className="h-2 w-2 rounded-full bg-emerald-400"/> Tayari kukusaidia</p>
                 </div>
               </div>
@@ -325,11 +337,15 @@ export default function PeramihoAssistance() {
                 placeholder="Andika swali lako hapa..."
                 className="pa-input min-h-[48px] flex-1 resize-y rounded-xl px-4 py-3 text-sm outline-none transition"
               />
-              <button type="submit" disabled={sending || !draft.trim()} className="pa-send rounded-xl px-5 py-3 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-50">
-                {sending ? '...' : 'Tuma'}
-              </button>
+              {sending ? (
+                <button type="button" onClick={stopGeneration} className="pa-stop rounded-xl px-4 py-3 text-sm font-bold transition" aria-label="Simamisha Peramiho Assistance">
+                  <span className="mr-2 inline-block h-2.5 w-2.5 rounded-sm bg-current" /> Stop
+                </button>
+              ) : (
+                <button type="submit" disabled={!draft.trim()} className="pa-send rounded-xl px-5 py-3 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-50">Tuma</button>
+              )}
             </div>
-            <p className="pa-hint mt-2 text-[11px]">Andika kwa lugha ya kawaida. Peramiho Assistance itakuelekeza hatua kwa hatua; mabadiliko ya taarifa yatahitaji uthibitisho wako.</p>
+            <p className="pa-hint mt-2 text-[11px]">Andika kwa lugha ya kawaida. Peramiho Assistance itakuelekeza hatua kwa hatua; bonyeza Stop kusimamisha jibu wakati wowote. Mabadiliko ya taarifa yatahitaji uthibitisho wako.</p>
           </form>
         </section>
       </div>
