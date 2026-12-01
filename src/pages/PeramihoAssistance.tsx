@@ -71,7 +71,7 @@ export default function PeramihoAssistance() {
       buffer += decoder.decode(value, { stream: true })
       const frames = buffer.split('\n\n'); buffer = frames.pop() ?? ''
       for (const frame of frames) {
-        const line = frame.split('\\n').find(part => part.startsWith('data: '))
+        const line = frame.split('\n').find(part => part.startsWith('data: '))
         if (!line) continue
         let event: any
         try { event = JSON.parse(line.slice(6)) } catch { continue }
