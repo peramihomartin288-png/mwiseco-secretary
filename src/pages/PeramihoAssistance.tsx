@@ -10,6 +10,7 @@ type AgentProcess = { fast?: boolean; plan?: { goal?: string; mode?: string; exe
 type ChatMessage = { role: 'user' | 'assistant'; content: string; actions?: AssistantAction[]; fast?: boolean; approval?: ApprovalInfo; process?: AgentProcess }
 type HistoryRow = { id: number; role: 'user' | 'assistant'; content: string; created_at: string }
 type DataEvent = { id: number; table_name: string; operation: string; created_at: string }
+type LiveStep = { id: string; label: string; status: 'running' | 'completed' | 'failed'; detail?: string }
 
 const API_URL = import.meta.env.VITE_SUPABASE_URL as string
 const API_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string
@@ -25,6 +26,7 @@ export default function PeramihoAssistance() {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
+  const [liveSteps, setLiveSteps] = useState<LiveStep[]>([])
   const [loadingHistory, setLoadingHistory] = useState(true)
   const [error, setError] = useState('')
   const [newEvents, setNewEvents] = useState<DataEvent[]>([])
@@ -44,6 +46,42 @@ export default function PeramihoAssistance() {
     const data = await response.json().catch(() => ({}))
     if (!response.ok) throw new Error(data?.error || 'Imeshindikana kupata jibu la AI.')
     return data
+  }, [])
+
+  const requestWithProgress = useCallback(async (payload: Record<string, unknown>, onProgress: (step: LiveStep) => void) => {
+    const token = localStorage.getItem(SESSION_KEY)
+    if (!token) throw new Error('Kikao cha Secretary hakipo. Tafadhali ingia tena.')
+    const response = await fetch(`${API_URL}/functions/v1/peramiho-assistance`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', apikey: API_KEY, 'x-mwiseco-admin-session': token, Accept: 'text/event-stream' },
+      body: JSON.stringify({ ...payload, stream: true }), cache: 'no-store', signal: AbortSignal.timeout(120000),
+    })
+    if (!response.ok) {
+      const raw = await response.text()
+      let message = 'Imeshindikana kupata jibu la AI.'
+      try { message = JSON.parse(raw)?.error || message } catch { /* default message */ }
+      throw new Error(message)
+    }
+    if (!response.body) throw new Error('Live progress haipatikani kwenye kivinjari hiki.')
+    const reader = response.body.getReader(), decoder = new TextDecoder()
+    let buffer = '', finalPayload: any = null
+    while (true) {
+      const { value, done } = await reader.read()
+      if (done) break
+      buffer += decoder.decode(value, { stream: true })
+      const frames = buffer.split('\\n\\n'); buffer = frames.pop() ?? ''
+      for (const frame of frames) {
+        const line = frame.split('\\n').find(part => part.startsWith('data: '))
+        if (!line) continue
+        let event: any
+        try { event = JSON.parse(line.slice(6)) } catch { continue }
+        if (event.type === 'progress' && typeof event.id === 'string') onProgress({ id: event.id, label: String(event.label || 'Inatekeleza ombi'), status: event.status === 'completed' || event.status === 'failed' ? event.status : 'running', detail: typeof event.detail === 'string' ? event.detail : undefined })
+        if (event.type === 'final') finalPayload = event.payload
+      }
+    }
+    if (!finalPayload) throw new Error('Muunganisho umeisha kabla jibu la AI halijafika.')
+    if (finalPayload.error) throw new Error(finalPayload.error)
+    return finalPayload
   }, [])
 
   const loadHistory = useCallback(async () => {
@@ -89,8 +127,12 @@ export default function PeramihoAssistance() {
     setError('')
     setMessages(current => [...current, { role: 'user', content: message }])
     setSending(true)
+    setLiveSteps([])
     try {
-      const data = await request({ message })
+      const data = await requestWithProgress({ message }, step => setLiveSteps(current => {
+        const index = current.findIndex(item => item.id === step.id)
+        return index < 0 ? [...current, step] : current.map((item, itemIndex) => itemIndex === index ? step : item)
+      }))
       if (typeof data?.reply !== 'string') throw new Error('Jibu la AI halijatambulika.')
       setMessages(current => [...current, {
         role: 'assistant',
@@ -109,6 +151,7 @@ export default function PeramihoAssistance() {
       setError(err instanceof Error ? err.message : 'Hitilafu imetokea. Jaribu tena.')
     } finally {
       setSending(false)
+      setLiveSteps([])
     }
   }
 
@@ -260,13 +303,13 @@ export default function PeramihoAssistance() {
                 </div>
               </div>
             ))}
-            {sending && <div className="mx-auto flex w-full max-w-[92%] items-start gap-3 rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-950 sm:max-w-[82%]" role="status" aria-live="polite">
-                <span className="mt-0.5 inline-block h-4 w-4 animate-spin rounded-full border-2 border-sky-300 border-t-sky-700" />
-                <div className="min-w-0">
-                  <p className="font-semibold">Peramiho Assistance inachakata ombi lako</p>
-                  <p className="mt-1">Jibu litatolewa baada ya hatua halisi za mfumo kukamilika.</p>
-                </div>
-              </div>}
+            {sending && <div className="pa-live-process mx-auto w-full max-w-[92%] rounded-2xl p-4 text-sm sm:max-w-[82%]" role="status" aria-live="polite">
+              <div className="flex items-center gap-3"><span className="pa-live-pulse inline-block h-3 w-3 rounded-full" /><div><p className="font-semibold">Peramiho Assistance inafanya kazi</p><p className="pa-live-caption mt-0.5 text-xs">Mchakato halisi unaendelea</p></div></div>
+              <ol className="pa-live-steps mt-3 space-y-2">
+                {liveSteps.map(step => <li key={step.id} className="flex items-start gap-2.5"><span className={`pa-live-step-icon ${step.status}`}>{step.status === 'completed' ? '✓' : step.status === 'failed' ? '!' : <span className="pa-live-spinner" />}</span><span className="min-w-0 flex-1"><span className={step.status === 'running' ? 'font-semibold' : ''}>{step.label}</span>{step.detail && <span className="pa-live-detail mt-0.5 block break-words text-[11px]">{step.detail}</span>}</span></li>)}
+                {liveSteps.length === 0 && <li className="pa-live-caption text-xs">Inasubiri hatua ya kwanza kutoka kwenye seva...</li>}
+              </ol>
+            </div>}
             {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
             <div ref={bottomRef} />
           </div>
