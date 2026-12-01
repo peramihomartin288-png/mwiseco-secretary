@@ -57,3 +57,7 @@
 @keyframes pa-live-spin{to{transform:rotate(360deg)}}
 @keyframes pa-live-pulse{50%{box-shadow:0 0 0 8px rgba(37,99,235,.04)}}
 @media(prefers-reduced-motion:reduce){.pa-live-pulse,.pa-live-spinner{animation:none}}
+
+.pa-stop{background:#fee2e2;color:#b91c1c;border:1px solid #fecaca;box-shadow:0 2px 8px rgba(185,28,28,.08)}
+.pa-stop:hover{background:#fecaca}
+.pa-stop:focus-visible{outline:3px solid rgba(220,38,38,.3);outline-offset:2px}
