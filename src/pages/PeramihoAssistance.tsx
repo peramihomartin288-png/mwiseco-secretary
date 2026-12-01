@@ -69,7 +69,7 @@ export default function PeramihoAssistance() {
       const { value, done } = await reader.read()
       if (done) break
       buffer += decoder.decode(value, { stream: true })
-      const frames = buffer.split('\\n\\n'); buffer = frames.pop() ?? ''
+      const frames = buffer.split('\n\n'); buffer = frames.pop() ?? ''
       for (const frame of frames) {
         const line = frame.split('\\n').find(part => part.startsWith('data: '))
         if (!line) continue
