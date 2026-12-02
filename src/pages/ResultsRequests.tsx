@@ -37,49 +37,41 @@ export default function ResultsRequests(){
 async function submit(){
   setError('');setNotice('')
   if(!form||!title.trim()){setError('Chagua kidato na jaza jina la ombi.');return}
-  const bands=[Number(gradeA),Number(gradeB),Number(gradeC),Number(gradeD)];if(bands.some(n=>!Number.isFinite(n)||n<0||n>100)||!(bands[0]>bands[1]&&bands[1]>bands[2]&&bands[2]>bands[3])){setError('Viwango vya madaraja viwe kati ya 0–100 na vipungue kutoka A hadi D.');return}
+  if(!/^\\d{4}$/.test(year)){setError('Weka mwaka sahihi wenye tarakimu nne.');return}
+  const maximum=Number(maxMarks)
+  if(!Number.isFinite(maximum)||maximum<=0||maximum>10000){setError('Alama za juu lazima ziwe kati ya 1 na 10000.');return}
+  const bands=[Number(gradeA),Number(gradeB),Number(gradeC),Number(gradeD)]
+  if(bands.some(n=>!Number.isFinite(n)||n<0||n>100)||!(bands[0]>bands[1]&&bands[1]>bands[2]&&bands[2]>bands[3])){setError('Viwango vya madaraja viwe kati ya 0–100 na vipungue kutoka A hadi D.');return}
   const chosen=subjects.filter(s=>(assigned[s.id]||[]).length>0)
   if(!chosen.length){setError('Chagua angalau somo moja na mwalimu mmoja.');return}
+  const assignments=chosen.flatMap(subject=>(assigned[subject.id]||[]).map(teacherId=>({subjectId:subject.id,teacherId})))
+  if(assignments.length!==chosen.length){setError('Chagua mwalimu mmoja kwa kila somo.');return}
+  const token=localStorage.getItem('mwiseco_admin_session')||''
+  if(!/^[a-f0-9]{64}$/i.test(token)){setError('Kikao cha Secretary kimeisha. Ingia tena kisha ujaribu.');return}
   setBusy(true)
   try{
-   const roster=await supabase.from('students').select('id,student_number,full_name').eq('form_id',form.id).eq('academic_year',year).eq('is_active',true)
-   if(roster.error)throw roster.error
-   if(!roster.data?.length)throw new Error('Hakuna wanafunzi waliohifadhiwa kwenye '+form.name+' kwa mwaka '+year+'. Nenda Usimamizi > Wanafunzi, pakia Excel yenye Jina, Jinsia na Masomo, kisha jaribu tena.')
-   const prepared: Array<{subject:SubjectRow;students:typeof roster.data}> = []
-   for(const subject of chosen){
-    const enrollment=await supabase.from('student_subjects').select('student_id').eq('subject_id',subject.id).eq('academic_year',year).eq('approval_status','approved').in('student_id',roster.data.map(s=>s.id))
-    if(enrollment.error)throw enrollment.error
-    const ids=new Set((enrollment.data||[]).map(x=>x.student_id))
-    const students=roster.data.filter(s=>ids.has(s.id))
-    if(!students.length)throw new Error('Hakuna wanafunzi waliounganishwa na somo '+subjectLabel(subject.name)+' katika '+form.name+' kwa mwaka '+year+'. Kagua safu ya Masomo kwenye Excel ya wanafunzi.')
-    prepared.push({subject,students})
-   }
-   const req=await supabase.from('result_requests').insert({title:title.trim(),exam_type:examType,form:form.name,year,exam_date:examDate||null,max_marks:Number(maxMarks)||100,grading_scale:[{grade:'A',min:bands[0],max:100},{grade:'B',min:bands[1],max:bands[0]-0.01},{grade:'C',min:bands[2],max:bands[1]-0.01},{grade:'D',min:bands[3],max:bands[2]-0.01},{grade:'F',min:0,max:bands[3]-0.01}],workflow_status:'open',instructions:'Ingiza alama kwa wanafunzi waliopo kwenye orodha.',due_at:dueAt||null,status:'open',created_by:'secretary'}).select('id').single()
-   if(req.error)throw req.error
-   for(const {subject,students} of prepared){
-    for(const teacherId of assigned[subject.id]||[]){
-     const link=await supabase.from('result_request_subjects').insert({request_id:req.data.id,subject_id:subject.id,subject_name:subjectLabel(subject.name),assigned_profile_id:teacherId}).select('id').single()
-     if(link.error)throw link.error
-     const snapshot=await supabase.from('result_request_students').insert(students.map(s=>({request_subject_id:link.data.id,student_id:s.id,student_number:s.student_number,student_name:s.full_name})))
-     if(snapshot.error)throw snapshot.error
-     const progress=await supabase.from('teacher_result_progress').insert({request_subject_id:link.data.id,profile_id:teacherId,students_total:students.length,students_entered:0,status:'in_progress'})
-     if(progress.error)throw progress.error
-     const notification=await supabase.from('teacher_notifications').insert({profile_id:teacherId,request_id:req.data.id,request_subject_id:link.data.id,title:'Ombi jipya la matokeo',message:'Unaombwa kuingiza matokeo ya '+subjectLabel(subject.name)+' — '+form.name+'.'})
-     if(notification.error)throw notification.error
-     const adminToken=localStorage.getItem('mwiseco_admin_session')||''
-     if(adminToken){
-      const pushResult=await supabase.functions.invoke('staff-communication',{body:{action:'staff_notify_result_request',token:adminToken,teacherProfileId:teacherId,requestId:req.data.id,requestSubjectId:link.data.id,title:'Ombi jipya la matokeo',message:'Unaombwa kuingiza matokeo ya '+subjectLabel(subject.name)+' — '+form.name+'.'}})
-      if(pushResult.error||pushResult.data?.error)console.warn('Push delivery could not be confirmed:',pushResult.error?.message||pushResult.data?.error)
-     }
-    }
-   }
-   setNotice('Ombi limetumwa kwa walimu '+chosen.reduce((n,s)=>n+(assigned[s.id]||[]).length,0)+'. Wanafunzi wamefungwa kwenye orodha ya kila mwalimu kwa kila somo.')
-   setTitle('');setAssigned({})
+   const gradingScale=[
+    {grade:'A',min:bands[0],max:100},
+    {grade:'B',min:bands[1],max:Number((bands[0]-0.01).toFixed(2))},
+    {grade:'C',min:bands[2],max:Number((bands[1]-0.01).toFixed(2))},
+    {grade:'D',min:bands[3],max:Number((bands[2]-0.01).toFixed(2))},
+    {grade:'F',min:0,max:Number((bands[3]-0.01).toFixed(2))}
+   ]
+   const {data,error:invokeError}=await supabase.functions.invoke('result-request-admin',{body:{
+    token,formId:form.id,year,title:title.trim(),examType,examDate:examDate||null,
+    dueAt:dueAt?new Date(dueAt).toISOString():null,maxMarks:maximum,gradingScale,
+    instructions:'Ingiza alama kwa wanafunzi waliopo kwenye orodha.',assignments
+   }})
+   if(invokeError)throw invokeError
+   if(data?.error)throw new Error(String(data.error))
+   if(!data?.ok||!data?.requestId)throw new Error('Supabase haijathibitisha kuhifadhi ombi. Hakuna ujumbe wa mafanikio uliotolewa.')
+   setNotice('Ombi limetumwa kwa walimu '+assignments.length+'. Orodha za wanafunzi, maendeleo na taarifa za walimu zimehifadhiwa pamoja.')
+   setTitle('')
+   setAssigned(Object.fromEntries(subjects.map(s=>[s.id,eligible(s).slice(0,1).map(t=>t.id)])))
   }catch(e){
    setError(explainRequestError(e))
    console.error('Results request submission failed',e)
-  }
-  finally{setBusy(false)}
+  }finally{setBusy(false)}
  }
  return <AppLayout><div className="mx-auto max-w-5xl space-y-5">
   <header className="rounded-2xl bg-gradient-to-r from-indigo-950 to-blue-900 p-6 text-white"><p className="text-xs uppercase tracking-widest text-blue-200">Examination Workflow</p><h1 className="mt-2 text-2xl font-bold">Maombi ya Matokeo</h1><p className="mt-1 text-sm text-blue-100">Chagua kidato; walimu wanaoonekana ni wale wenye somo hilo kwenye profiles.subject na kidato kwenye profiles.forms.</p></header>
