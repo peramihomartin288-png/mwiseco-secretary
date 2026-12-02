@@ -59,30 +59,39 @@ export default function StudentsManagement() {
     ])
     if (f.error) setError(f.error.message); else setForms(f.data || [])
     if (s.error) setError(s.error.message); else setSubjects(s.data || [])
-    const st = await supabase.from('students')
-      .select('id,student_number,full_name,sex,form_id,academic_year')
-      .eq('is_active', true)
-      .order('full_name', { ascending: true })
-    if (st.error) {
-      setError(st.error.message)
-      setStudents([])
-      setLoading(false)
-      return
+    // Read every active student in bounded pages; PostgREST otherwise caps results.
+    const studentRows: Array<{id:string;student_number:string;full_name:string;sex:'F'|'M';form_id:string;academic_year:string}> = []
+    const pageSize = 500
+    for (let offset = 0; ; offset += pageSize) {
+      const st = await supabase.from('students')
+        .select('id,student_number,full_name,sex,form_id,academic_year')
+        .eq('is_active', true)
+        .order('full_name', { ascending: true })
+        .range(offset, offset + pageSize - 1)
+      if (st.error) {
+        setError(st.error.message)
+        setStudents([])
+        setLoading(false)
+        return
+      }
+      studentRows.push(...(st.data || []))
+      if (!st.data || st.data.length < pageSize) break
     }
-    const studentRows = st.data || []
+    // Keep each student_subjects request small enough for mobile networks and URL limits.
+    const counts = new Map<string, number>()
     const ids = studentRows.map(row => row.id)
-    let counts = new Map<string, number>()
-    if (ids.length) {
+    for (let offset = 0; offset < ids.length; offset += 80) {
+      const chunk = ids.slice(offset, offset + 80)
       const registrations = await supabase.from('student_subjects')
         .select('student_id,academic_year')
-        .in('student_id', ids)
-      if (registrations.error) setError(registrations.error.message)
-      else {
-        counts = new Map<string, number>()
-        for (const row of registrations.data || []) {
-          const countKey = row.student_id + ':' + row.academic_year
-          counts.set(countKey, (counts.get(countKey) || 0) + 1)
-        }
+        .in('student_id', chunk)
+      if (registrations.error) {
+        setError(registrations.error.message)
+        break
+      }
+      for (const row of registrations.data || []) {
+        const countKey = row.student_id + ':' + row.academic_year
+        counts.set(countKey, (counts.get(countKey) || 0) + 1)
       }
     }
     setStudents(studentRows.map(row => ({ ...row, subject_count: counts.get(row.id + ':' + row.academic_year) || 0 })))
