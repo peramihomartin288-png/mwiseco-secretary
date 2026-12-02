@@ -289,7 +289,7 @@ export default function StudentsManagement() {
   async function saveStudentEdits(event: React.FormEvent) {
     event.preventDefault()
     if (!editingStudent) return
-    const cleanedName = editFullName.trim().replace(/\\s+/g, ' ')
+    const cleanedName = editFullName.trim().replace(/\s+/g, ' ')
     if (cleanedName.length < 2) {
       setError('Andika jina kamili la mwanafunzi.')
       return
