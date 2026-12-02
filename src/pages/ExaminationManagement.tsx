@@ -109,6 +109,7 @@ export default function ExaminationManagement() {
   const [links, setLinks] = useState<LinkRow[]>([])
   const [progress, setProgress] = useState<Progress[]>([])
   const [savedEntryCounts, setSavedEntryCounts] = useState<Record<string, number> | null>(null)
+  const [rosterCounts, setRosterCounts] = useState<Record<string, number>>({})
   const [profiles, setProfiles] = useState<Profile[]>([])
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState('')
@@ -124,6 +125,7 @@ export default function ExaminationManagement() {
     setLoading(true)
     setError('')
     setSavedEntryCounts(null)
+    setRosterCounts({})
     const [e, l, p, t] = await Promise.all([
       supabase.from('result_requests')
         .select('id,title,exam_type,form,year,due_at,status,workflow_status,created_at,published_at,max_marks,grading_scale')
@@ -144,10 +146,28 @@ export default function ExaminationManagement() {
       setProgress((p.data || []) as Progress[])
       setProfiles((t.data || []) as Profile[])
 
-      // Hesabu alama halisi zilizohifadhiwa, si progress cache ya mwalimu pekee.
-      const counts: Record<string, number> = {}
+      // Hesabu wanafunzi waliopo kwenye orodha kwa kila somo.
       const subjectIds = loadedLinks.map(link => link.id)
+      const rosterBySubject: Record<string, Set<string>> = {}
       try {
+        for (let offset = 0; subjectIds.length; offset += 1000) {
+          const { data, error: rosterError } = await supabase.from('result_request_students')
+            .select('request_subject_id,student_id,student_number')
+            .in('request_subject_id', subjectIds).range(offset, offset + 999)
+          if (rosterError) throw rosterError
+          const page = data || []
+          page.forEach((row: { request_subject_id: string; student_id: string | null; student_number: string }) => {
+            if (!rosterBySubject[row.request_subject_id]) rosterBySubject[row.request_subject_id] = new Set<string>()
+            rosterBySubject[row.request_subject_id].add(row.student_id || row.student_number)
+          })
+          if (page.length < 1000) break
+        }
+        const rosterTotals: Record<string, number> = {}
+        Object.entries(rosterBySubject).forEach(([id, students]) => { rosterTotals[id] = students.size })
+        setRosterCounts(rosterTotals)
+
+        // Hesabu alama halisi zilizohifadhiwa, si progress cache ya mwalimu pekee.
+        const counts: Record<string, number> = {}
         const uniqueEntries = new Set<string>()
         for (let offset = 0; subjectIds.length; offset += 1000) {
           const { data, error: entriesError } = await supabase.from('teacher_result_entries')
@@ -167,6 +187,7 @@ export default function ExaminationManagement() {
         setSavedEntryCounts(counts)
       } catch (entriesError) {
         setSavedEntryCounts(null)
+        setRosterCounts({})
         setError(entriesError instanceof Error
           ? 'Imeshindikana kuthibitisha alama zilizohifadhiwa: ' + entriesError.message
           : 'Imeshindikana kuthibitisha alama zilizohifadhiwa.')
@@ -373,6 +394,16 @@ export default function ExaminationManagement() {
 
   async function move(item: Exam, next: string) {
     if (!stages.includes(next)) return
+    if (next === 'published') {
+      const subjectIds = links.filter(link => link.request_id === item.id).map(link => link.id)
+      const savedCount = subjectIds.reduce((sum, id) => sum + Number(savedEntryCounts?.[id] || 0), 0)
+      if (savedEntryCounts === null || savedCount === 0) {
+        setError(savedEntryCounts === null
+          ? 'Imeshindikana kuthibitisha alama zilizohifadhiwa. Sasisha ukurasa kisha ujaribu tena.'
+          : 'Hakuna alama zilizohifadhiwa na walimu bado. Huwezi kuchapisha matokeo mpaka angalau alama moja ihifadhiwe.')
+        return
+      }
+    }
     const order = ['open', 'submitted', 'reviewed', 'approved', 'published']
     const current = item.workflow_status || 'open'
     if (order.indexOf(next) !== order.indexOf(current) + 1) {
@@ -423,7 +454,7 @@ export default function ExaminationManagement() {
           {items.map(item => {
             const subjectLinks = links.filter(link => link.request_id === item.id)
             const requestProgress = subjectLinks.flatMap(link => progress.filter(p => p.request_subject_id === link.id))
-            const total = requestProgress.reduce((sum, row) => sum + Number(row.students_total || 0), 0)
+            const total = subjectLinks.reduce((sum, link) => sum + Number(rosterCounts[link.id] || 0), 0)
             const entered = requestProgress.reduce((sum, row) => sum + Number(row.students_entered || 0), 0)
             const overallPercent = percent(entered, total)
             const stage = item.workflow_status || 'open'
@@ -468,7 +499,7 @@ export default function ExaminationManagement() {
                   {subjectLinks.length === 0 ? <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">Mtihani huu bado hauna masomo yaliyopangiwa walimu.</p>
                     : subjectLinks.map(link => {
                       const teachers = progress.filter(row => row.request_subject_id === link.id)
-                      const subjectTotal = teachers.reduce((sum, row) => sum + Number(row.students_total || 0), 0)
+                      const subjectTotal = Number(rosterCounts[link.id] || 0)
                       const subjectEntered = Number(savedEntryCounts?.[link.id] || 0)
                       const subjectPercent = percent(subjectEntered, subjectTotal)
                       return <div key={link.id} className="rounded-xl border border-slate-200 p-3">
