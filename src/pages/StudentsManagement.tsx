@@ -6,6 +6,8 @@ import * as XLSX from 'xlsx'
 type FormRow = { id: string; name: string }
 type SubjectRow = { id: string; name: string }
 type StudentRow = { id: string; student_number: string; full_name: string; sex: 'F' | 'M'; form_id: string; academic_year: string; cohort_start_year?: number | null; subject_count: number }
+type StudentSchoolResult = { id: string; student_number: string; student_name: string; exam_type: string; form: string; year: string; sex: string | null; points: string | null; division: string | null; subjects: Record<string, unknown> | null; total_average: number | null }
+type StudentNectaResult = { id: string; exam_number: string; exam_type: string; year: string; points: string | null; division: string | null; subjects: Record<string, unknown> | null }
 type ImportRow = { full_name: string; sex: 'F' | 'M'; subjects: string[] }
 type SubjectImportRow = { full_name:string; sex:'F'|'M'; student_id:string; subject_ids:string[] }
 
@@ -51,6 +53,11 @@ export default function StudentsManagement() {
   const [editSubjectsLoading, setEditSubjectsLoading] = useState(false)
   const [editBusy, setEditBusy] = useState(false)
   const [archiveBusy, setArchiveBusy] = useState<string | null>(null)
+  const [profileStudent, setProfileStudent] = useState<StudentRow | null>(null)
+  const [profileLoading, setProfileLoading] = useState(false)
+  const [profileError, setProfileError] = useState('')
+  const [profileSchoolResults, setProfileSchoolResults] = useState<StudentSchoolResult[]>([])
+  const [profileNectaResults, setProfileNectaResults] = useState<StudentNectaResult[]>([])
 
   async function load() {
     setLoading(true)
@@ -111,6 +118,29 @@ export default function StudentsManagement() {
       return matchesSearch && matchesForm && matchesYear
     })
   }, [students, rosterSearch, rosterFormFilter, rosterYearFilter])
+
+  const profileTimeline = useMemo(() => {
+    if (!profileStudent) return []
+    const currentFormLabel = forms.find(form => form.id === profileStudent.form_id)?.name || 'Form 1'
+    const currentFormNumber = Number((currentFormLabel.match(/\\d+/) || ['1'])[0])
+    const currentYear = Number(profileStudent.academic_year)
+    const startYear = profileStudent.cohort_start_year ?? currentYear - currentFormNumber + 1
+    return Array.from({ length: Math.max(1, currentFormNumber) }, (_, index) => {
+      const formNumber = index + 1
+      const year = startYear + index
+      const formName = 'Form ' + formNumber
+      return {
+        formName,
+        year,
+        isCurrent: formNumber === currentFormNumber,
+        school: profileSchoolResults.filter(result => Number(result.year) === year && result.form === formName),
+        necta: profileNectaResults.filter(result =>
+          (formNumber === 2 && result.exam_type.toUpperCase() === 'FTNA' && Number(result.year) === year) ||
+          (formNumber === 4 && result.exam_type.toUpperCase() === 'CSEE' && Number(result.year) === year)
+        ),
+      }
+    })
+  }, [profileStudent, forms, profileSchoolResults, profileNectaResults])
 
   const subjectMap = useMemo(() => new Map<string, string>(subjects.map(s => [key(s.name), s.id] as [string, string])), [subjects])
   
@@ -295,6 +325,53 @@ export default function StudentsManagement() {
       setMessage('Mwaka ' + fromYear + ' umeendelezwa kwenda ' + toYear + '. Wanafunzi waliohamia kidato kinachofuata: ' + (data.promoted_students ?? 0) + '; waliohitimu Form Four: ' + (data.graduated_students ?? 0) + '; usajili wa masomo ulionakiliwa kwa mwaka mpya: ' + (data.copied_subject_registrations ?? 0) + '. Historia ya mwaka uliopita imehifadhiwa.')
     } catch (e) { setError(e instanceof Error ? e.message : 'Imeshindikana kuendeleza wanafunzi.') }
     finally { setProgressionBusy(false) }
+  }
+
+  async function openStudentProfile(student: StudentRow) {
+    setProfileStudent(student)
+    setProfileLoading(true)
+    setProfileError('')
+    setProfileSchoolResults([])
+    setProfileNectaResults([])
+    setEditingStudent(null)
+    try {
+      const currentFormLabel = forms.find(form => form.id === student.form_id)?.name || 'Form 1'
+      const currentFormNumber = Number((currentFormLabel.match(/\\d+/) || ['1'])[0])
+      const currentYear = Number(student.academic_year)
+      const startYear = student.cohort_start_year ?? currentYear - currentFormNumber + 1
+      const school = await supabase.from('results_school')
+        .select('id,student_number,student_name,exam_type,form,year,sex,points,division,subjects,total_average')
+        .eq('student_number', student.student_number)
+        .gte('year', String(startYear))
+        .lte('year', String(currentYear))
+        .order('year', { ascending: true })
+      if (school.error) throw school.error
+      const validSchoolResults = (school.data || []).filter(result => {
+        const resultYear = Number(result.year)
+        const resultFormNumber = resultYear - startYear + 1
+        return resultFormNumber >= 1 && resultFormNumber <= currentFormNumber && result.form === 'Form ' + resultFormNumber
+      }) as StudentSchoolResult[]
+      setProfileSchoolResults(validSchoolResults)
+
+      const expectedNectaYears = [startYear + 1, startYear + 3].filter(year => year <= currentYear).map(String)
+      if (expectedNectaYears.length) {
+        const necta = await supabase.from('results_necta')
+          .select('id,exam_number,exam_type,year,points,division,subjects')
+          .eq('exam_number', student.student_number)
+          .in('year', expectedNectaYears)
+        if (necta.error) throw necta.error
+        const validNectaResults = (necta.data || []).filter(result => {
+          const type = String(result.exam_type || '').toUpperCase()
+          return (type === 'FTNA' && Number(result.year) === startYear + 1) ||
+            (type === 'CSEE' && Number(result.year) === startYear + 3)
+        }) as StudentNectaResult[]
+        setProfileNectaResults(validNectaResults)
+      }
+    } catch (e) {
+      setProfileError(e instanceof Error ? e.message : 'Imeshindikana kupakia historia ya matokeo.')
+    } finally {
+      setProfileLoading(false)
+    }
   }
 
   async function openStudentEditor(student: StudentRow) {
@@ -495,10 +572,43 @@ export default function StudentsManagement() {
             </label>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2.5"><p className="text-sm text-slate-600">Matokeo ya utafutaji: <b className="text-slate-900">{filteredStudents.length}</b> mwanafunzi/wanafunzi</p><button type="button" onClick={()=>{setRosterSearch('');setRosterFormFilter('all');setRosterYearFilter('all')}} className="text-sm font-semibold text-indigo-700 hover:text-indigo-900">Futa vichujio</button></div>
-          {loading ? <div className="py-12 text-center text-sm text-slate-500">Inapakia orodha ya wanafunzi…</div> : filteredStudents.length===0 ? <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 px-4 py-12 text-center"><span className="text-3xl">🔎</span><p className="mt-2 font-semibold text-slate-800">Hakuna mwanafunzi aliyepatikana</p><p className="mt-1 text-sm text-slate-500">Jaribu jina tofauti au ondoa vichujio ulivyoweka.</p></div> : <div className="overflow-x-auto rounded-xl border border-slate-200"><table className="w-full min-w-[760px] text-sm"><thead className="bg-slate-100 text-xs uppercase tracking-wide text-slate-500"><tr><th className="p-3 text-left">Namba</th><th className="p-3 text-left">Jina kamili</th><th className="p-3 text-center">Jinsia</th><th className="p-3 text-left">Kidato</th><th className="p-3 text-center">Mwaka</th><th className="p-3 text-center">Masomo</th><th className="p-3 text-center">Vitendo</th></tr></thead><tbody>{filteredStudents.map(s=><tr key={s.id} className="border-t border-slate-100 transition hover:bg-indigo-50/40"><td className="whitespace-nowrap p-3 font-mono text-xs text-slate-500">{s.student_number}</td><td className="min-w-48 p-3"><p className="font-semibold text-slate-900">{s.full_name}</p></td><td className="p-3 text-center"><span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">{s.sex==='F'?'Msichana':'Mvulana'}</span></td><td className="p-3 text-slate-600">{forms.find(f=>f.id===s.form_id)?.name || '—'}</td><td className="p-3 text-center tabular-nums text-slate-600">{s.academic_year}</td><td className="p-3 text-center"><span className="rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-700">{s.subject_count}</span></td><td className="p-3"><div className="flex justify-center gap-2"><button type="button" onClick={()=>void openStudentEditor(s)} className="rounded-lg border border-indigo-200 bg-white px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-50">Hariri</button><button type="button" disabled={archiveBusy===s.id} onClick={()=>void archiveStudent(s)} className="rounded-lg border border-rose-200 bg-white px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50">{archiveBusy===s.id?'Inaondoa…':'Ondoa'}</button></div></td></tr>)}</tbody></table></div>}
+          {loading ? <div className="py-12 text-center text-sm text-slate-500">Inapakia orodha ya wanafunzi…</div> : filteredStudents.length===0 ? <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 px-4 py-12 text-center"><span className="text-3xl">🔎</span><p className="mt-2 font-semibold text-slate-800">Hakuna mwanafunzi aliyepatikana</p><p className="mt-1 text-sm text-slate-500">Jaribu jina tofauti au ondoa vichujio ulivyoweka.</p></div> : <div className="overflow-x-auto rounded-xl border border-slate-200"><table className="w-full min-w-[760px] text-sm"><thead className="bg-slate-100 text-xs uppercase tracking-wide text-slate-500"><tr><th className="p-3 text-left">Namba</th><th className="p-3 text-left">Jina kamili</th><th className="p-3 text-center">Jinsia</th><th className="p-3 text-left">Kidato</th><th className="p-3 text-center">Mwaka</th><th className="p-3 text-center">Masomo</th><th className="p-3 text-center">Vitendo</th></tr></thead><tbody>{filteredStudents.map(s=><tr key={s.id} className="border-t border-slate-100 transition hover:bg-indigo-50/40"><td className="whitespace-nowrap p-3 font-mono text-xs text-slate-500">{s.student_number}</td><td className="min-w-48 p-3"><button type="button" onClick={()=>void openStudentProfile(s)} className="text-left font-semibold text-indigo-800 underline-offset-2 hover:text-indigo-950 hover:underline">{s.full_name}</button><p className="mt-0.5 text-[11px] text-slate-400">Bonyeza kuona historia ya matokeo</p></td><td className="p-3 text-center"><span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">{s.sex==='F'?'Msichana':'Mvulana'}</span></td><td className="p-3 text-slate-600">{forms.find(f=>f.id===s.form_id)?.name || '—'}</td><td className="p-3 text-center tabular-nums text-slate-600">{s.academic_year}</td><td className="p-3 text-center"><span className="rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-700">{s.subject_count}</span></td><td className="p-3"><div className="flex justify-center gap-2"><button type="button" onClick={()=>void openStudentEditor(s)} className="rounded-lg border border-indigo-200 bg-white px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-50">Hariri</button><button type="button" disabled={archiveBusy===s.id} onClick={()=>void archiveStudent(s)} className="rounded-lg border border-rose-200 bg-white px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50">{archiveBusy===s.id?'Inaondoa…':'Ondoa'}</button></div></td></tr>)}</tbody></table></div>}
           <p className="text-xs leading-5 text-slate-500">Kumbuka: kitendo cha <b>Ondoa</b> humfanya mwanafunzi asiwe kwenye orodha hai; hakifuti historia ya matokeo, masomo au kumbukumbu za miaka iliyopita.</p>
         </div>
       </section>}
+
+      {profileStudent && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-2 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="student-history-title">
+        <section className="flex max-h-[94vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+          <header className="flex items-start justify-between gap-3 bg-gradient-to-r from-slate-950 via-blue-950 to-indigo-900 p-5 text-white sm:p-6">
+            <div className="min-w-0"><p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-blue-200">Student academic profile</p><h2 id="student-history-title" className="mt-1 text-xl font-bold sm:text-2xl">{profileStudent.full_name}</h2><p className="mt-1 text-sm text-blue-100">{profileStudent.student_number} · {forms.find(form => form.id === profileStudent.form_id)?.name || 'Kidato kisichojulikana'} · {profileStudent.academic_year}</p><p className="mt-1 text-xs text-blue-200">Historia ya matokeo kuanzia Form One hadi kidato cha sasa</p></div>
+            <button type="button" onClick={()=>setProfileStudent(null)} className="shrink-0 rounded-lg border border-white/25 bg-white/10 px-3 py-2 text-sm font-semibold text-white hover:bg-white/20">Funga ✕</button>
+          </header>
+          <div className="overflow-y-auto p-4 sm:p-5">
+            {profileLoading ? <div className="py-12 text-center text-sm text-slate-500">Inapakia historia ya matokeo…</div> : profileError ? <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{profileError}</div> : <div className="space-y-4">
+              <div className="rounded-xl border border-blue-100 bg-blue-50/60 p-3 text-sm leading-6 text-blue-900">Matokeo yanayoonekana hapa ni yale yaliyohifadhiwa kwenye mfumo. Kidato au mwaka usio na rekodi utaonyesha kuwa matokeo hayajapatikana; hakuna matokeo yanayotengenezwa au kubadilishwa.</div>
+              {profileTimeline.map(step=><article key={step.formName} className="overflow-hidden rounded-xl border border-slate-200">
+                <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 px-4 py-3">
+                  <div><h3 className="font-bold text-slate-900">{step.formName}</h3><p className="text-xs text-slate-500">Mwaka wa masomo: {step.year}</p></div>
+                  {step.isCurrent && <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-800">Kidato cha sasa</span>}
+                </div>
+                <div className="space-y-3 p-3 sm:p-4">
+                  {step.school.length === 0 && step.necta.length === 0 ? <p className="rounded-lg border border-dashed border-slate-200 px-3 py-4 text-center text-sm text-slate-500">Hakuna matokeo yaliyohifadhiwa kwa {step.formName} mwaka {step.year}.</p> : <>
+                    {step.school.map(result=><section key={result.id} className="rounded-xl border border-indigo-100 bg-white p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2"><div><p className="text-xs font-semibold uppercase tracking-wide text-indigo-700">Matokeo ya shule · {result.exam_type}</p><p className="text-xs text-slate-500">{result.form} · {result.year}</p></div><div className="flex gap-2 text-xs"><span className="rounded-lg bg-slate-100 px-2.5 py-1 font-semibold text-slate-700">Pointi: {result.points || '—'}</span><span className="rounded-lg bg-indigo-50 px-2.5 py-1 font-bold text-indigo-800">Division {result.division || '—'}</span></div></div>
+                      {result.total_average != null && <p className="mt-2 text-xs text-slate-600">Wastani: <b>{Number(result.total_average).toFixed(2)}</b></p>}
+                      <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">{Object.entries(result.subjects || {}).map(([subject,grade])=><div key={subject} className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-2.5 py-2 text-xs"><span className="min-w-0 break-words text-slate-600">{subject}</span><b className="shrink-0 text-slate-900">{String(grade ?? '—')}</b></div>)}</div>
+                    </section>)}
+                    {step.necta.map(result=><section key={result.id} className="rounded-xl border border-emerald-100 bg-emerald-50/30 p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2"><div><p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">Matokeo ya NECTA · {result.exam_type}</p><p className="text-xs text-slate-500">Mtihani wa {result.year}</p></div><div className="flex gap-2 text-xs"><span className="rounded-lg bg-white px-2.5 py-1 font-semibold text-slate-700">Pointi: {result.points || '—'}</span><span className="rounded-lg bg-emerald-100 px-2.5 py-1 font-bold text-emerald-800">Division {result.division || '—'}</span></div></div>
+                      <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">{Object.entries(result.subjects || {}).map(([subject,grade])=><div key={subject} className="flex items-center justify-between gap-2 rounded-lg bg-white px-2.5 py-2 text-xs"><span className="min-w-0 break-words text-slate-600">{subject}</span><b className="shrink-0 text-slate-900">{String(grade ?? '—')}</b></div>)}</div>
+                    </section>)}
+                  </>}
+                </div>
+              </article>)}
+            </div>}
+          </div>
+        </section>
+      </div>}
 
       {editingStudent && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="edit-student-title">
         <form onSubmit={saveStudentEdits} className="w-full max-w-lg overflow-hidden rounded-2xl bg-white shadow-2xl">
