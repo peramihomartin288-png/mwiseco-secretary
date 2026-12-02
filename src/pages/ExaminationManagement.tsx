@@ -346,6 +346,9 @@ export default function ExaminationManagement() {
         })
         if (error) throw error
         if (!data?.ok) throw new Error(data?.error || 'Imeshindikana kuchapisha matokeo.')
+        const { error: stageError } = await supabase.from('result_requests')
+          .update({ workflow_status: 'published' }).eq('id', item.id)
+        if (stageError) throw stageError
       } else {
         const now = new Date().toISOString()
         const patch: Record<string, unknown> = { workflow_status: next }
@@ -466,7 +469,7 @@ export default function ExaminationManagement() {
                   {next && <button disabled={busy !== '' || (next === 'submitted' && !readyToSubmit)}
                     onClick={() => void move(item, next)}
                     className="rounded-xl bg-indigo-700 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-40">
-                    {busy === item.id ? 'Inahifadhi…' : ({ submitted: 'Thibitisha kupokea', reviewed: 'Weka kuwa imekaguliwa', approved: 'Idhinisha matokeo', published: 'Chapisha na funga mtihani' } as Record<string, string>)[next]}
+                    {busy === item.id ? 'Inahifadhi…' : ({ submitted: 'Thibitisha kupokea', reviewed: 'Weka kuwa imekaguliwa', approved: 'Idhinisha matokeo', published: 'Chapisha matokeo rasmi' } as Record<string, string>)[next]}
                   </button>}
                 </div>
               </div>
