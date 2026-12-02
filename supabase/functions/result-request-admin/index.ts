@@ -29,23 +29,29 @@ Deno.serve(async(req:Request)=>{
   // Persisted teacher_notifications are already available in the Teacher app.
   // Also attempt Web Push delivery without allowing a push outage to undo the request.
   try {
-    const linksResponse = await db("result_request_subjects?select=id,assigned_profile_id,subject_name&request_id=eq." + encodeURIComponent(String(requestId)))
+    const linksResponse = await db("result_request_subjects?select=id,subject_name&request_id=eq." + encodeURIComponent(String(requestId)))
     if (linksResponse.ok) {
       const links = await linksResponse.json()
       await Promise.allSettled(links.map(async (link: any) => {
-        if (!link.assigned_profile_id || !link.id) return
-        const pushResponse = await fetch(URL + "/functions/v1/staff-communication", {
-          method: "POST",
-          headers: { apikey: KEY, Authorization: "Bearer " + KEY, "Content-Type": "application/json" },
-          body: JSON.stringify({
-            action: "staff_notify_result_request", token: body.token,
-            teacherProfileId: link.assigned_profile_id, requestId,
-            requestSubjectId: link.id,
-            title: "Ombi jipya la matokeo",
-            message: "Unaombwa kuingiza matokeo ya " + String(link.subject_name || "somo") + ". Fungua Teacher app kuona orodha ya wanafunzi na tarehe ya mwisho.",
-          }),
-        })
-        if (!pushResponse.ok) console.warn("Optional teacher push notification failed", pushResponse.status)
+        if (!link.id) return
+        const rosterResponse = await db("result_request_students?select=assigned_profile_id&request_subject_id=eq." +
+          encodeURIComponent(link.id) + "&assigned_profile_id=not.is.null")
+        if (!rosterResponse.ok) return
+        const roster = await rosterResponse.json()
+        const teacherIds = [...new Set(roster.map((row: any) => String(row.assigned_profile_id)).filter(Boolean))]
+        await Promise.allSettled(teacherIds.map(async (teacherProfileId: string) => {
+          const pushResponse = await fetch(URL + "/functions/v1/staff-communication", {
+            method: "POST",
+            headers: { apikey: KEY, Authorization: "Bearer " + KEY, "Content-Type": "application/json" },
+            body: JSON.stringify({
+              action: "staff_notify_result_request", token: body.token,
+              teacherProfileId, requestId, requestSubjectId: link.id,
+              title: "Ombi jipya la matokeo",
+              message: "Unaombwa kuingiza matokeo ya " + String(link.subject_name || "somo") + ". Fungua Teacher app kuona wanafunzi uliopangiwa na jumla ya somo.",
+            }),
+          })
+          if (!pushResponse.ok) console.warn("Optional teacher push notification failed", pushResponse.status)
+        }))
       }))
     }
   } catch (pushError) {
