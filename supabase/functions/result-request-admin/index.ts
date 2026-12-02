@@ -26,6 +26,31 @@ Deno.serve(async(req:Request)=>{
   if(!result.ok){const detail=(await result.text()).slice(0,1000);console.error("Atomic result request failed",result.status,detail);let message="Ombi halijahifadhiwa. Kagua kidato, walimu na usajili wa masomo.";try{const parsed=JSON.parse(detail);if(typeof parsed.message==="string"&&parsed.message.trim())message=parsed.message}catch{}return json({error:message})}
   const requestId=await result.json()
   if(!requestId)return json({error:"Supabase haikurudisha kitambulisho cha ombi."},500)
+  // Persisted teacher_notifications are already available in the Teacher app.
+  // Also attempt Web Push delivery without allowing a push outage to undo the request.
+  try {
+    const linksResponse = await db("result_request_subjects?select=id,assigned_profile_id,subject_name&request_id=eq." + encodeURIComponent(String(requestId)))
+    if (linksResponse.ok) {
+      const links = await linksResponse.json()
+      await Promise.allSettled(links.map(async (link: any) => {
+        if (!link.assigned_profile_id || !link.id) return
+        const pushResponse = await fetch(URL + "/functions/v1/staff-communication", {
+          method: "POST",
+          headers: { apikey: KEY, Authorization: "Bearer " + KEY, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "staff_notify_result_request", token: body.token,
+            teacherProfileId: link.assigned_profile_id, requestId,
+            requestSubjectId: link.id,
+            title: "Ombi jipya la matokeo",
+            message: "Unaombwa kuingiza matokeo ya " + String(link.subject_name || "somo") + ". Fungua Teacher app kuona orodha ya wanafunzi na tarehe ya mwisho.",
+          }),
+        })
+        if (!pushResponse.ok) console.warn("Optional teacher push notification failed", pushResponse.status)
+      }))
+    }
+  } catch (pushError) {
+    console.warn("Optional teacher push notification failed", pushError)
+  }
   return json({ok:true,requestId})
  }catch(error){console.error("Result request admin error",error instanceof Error?error.message:"unknown");return json({error:"Huduma haipatikani kwa sasa. Jaribu tena."},500)}
 })
