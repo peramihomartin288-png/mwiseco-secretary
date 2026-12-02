@@ -41,7 +41,7 @@ export default function StudentsManagement() {
   const [loading, setLoading] = useState(true)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
-  const [activeService, setActiveService] = useState<'single'|'excel'|'roster'|'subjects'|'progression'|null>(null)
+  const [activeService, setActiveService] = useState<'single'|'excel'|'roster'|'progression'|null>(null)
   const [rosterSearch, setRosterSearch] = useState('')
   const [rosterFormFilter, setRosterFormFilter] = useState('all')
   const [rosterYearFilter, setRosterYearFilter] = useState('all')
@@ -493,16 +493,13 @@ export default function StudentsManagement() {
           <button type="button" onClick={()=>setActiveService('roster')} className={`rounded-2xl border p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${activeService==='roster'?'border-indigo-500 bg-indigo-50 ring-2 ring-indigo-100':'border-slate-200 bg-white'}`}>
             <span className="text-2xl">📋</span><h3 className="mt-2 font-bold text-slate-900">Orodha ya wanafunzi</h3><p className="mt-1 text-sm text-slate-500">Angalia majina, namba, jinsia na idadi ya masomo.</p><span className="mt-3 inline-block text-sm font-semibold text-indigo-700">Fungua huduma →</span>
           </button>
-          <button type="button" onClick={()=>setActiveService('subjects')} className={`rounded-2xl border p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${activeService==='subjects'?'border-violet-500 bg-violet-50 ring-2 ring-violet-100':'border-slate-200 bg-white'}`}>
-            <span className="text-2xl">📚</span><h3 className="mt-2 font-bold text-slate-900">Ongeza masomo ya ziada</h3><p className="mt-1 text-sm text-slate-500">Ongeza masomo ya kuchagua kwa wanafunzi waliopo kupitia Excel B.</p><span className="mt-3 inline-block text-sm font-semibold text-violet-700">Fungua huduma →</span>
-          </button>
           <button type="button" onClick={()=>setActiveService('progression')} className={`rounded-2xl border p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${activeService==='progression'?'border-amber-500 bg-amber-50 ring-2 ring-amber-100':'border-amber-200 bg-white'}`}>
             <span className="text-2xl">🎓</span><h3 className="mt-2 font-bold text-slate-900">Endeleza kidato kwa mwaka</h3><p className="mt-1 text-sm text-slate-500">Hamisha wanafunzi kwenda kidato kinachofuata.</p><span className="mt-3 inline-block text-sm font-semibold text-amber-700">Fungua huduma →</span>
           </button>
         </div>
       </section>
 
-      {activeService && <div className="flex items-center justify-between rounded-xl border border-blue-100 bg-blue-50 px-4 py-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-blue-700">Huduma iliyochaguliwa</p><p className="font-bold text-slate-900">{({single:'Sajili mwanafunzi mmoja',excel:'Sajili wanafunzi wengi kwa Excel',roster:'Orodha ya wanafunzi',subjects:'Ongeza masomo ya ziada',progression:'Uendelezaji wa kidato'})[activeService]}</p></div><button type="button" onClick={()=>setActiveService(null)} className="rounded-lg border border-blue-200 bg-white px-3 py-2 text-sm font-semibold text-blue-700">Funga huduma ✕</button></div>}
+      {activeService && <div className="flex items-center justify-between rounded-xl border border-blue-100 bg-blue-50 px-4 py-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-blue-700">Huduma iliyochaguliwa</p><p className="font-bold text-slate-900">{({single:'Sajili mwanafunzi mmoja',excel:'Sajili wanafunzi wengi kwa Excel',roster:'Orodha ya wanafunzi',progression:'Uendelezaji wa kidato'})[activeService]}</p></div><button type="button" onClick={()=>setActiveService(null)} className="rounded-lg border border-blue-200 bg-white px-3 py-2 text-sm font-semibold text-blue-700">Funga huduma ✕</button></div>}
       {!activeService && <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-8 text-center"><p className="text-3xl">☝️</p><p className="mt-2 font-semibold text-slate-800">Chagua huduma unayotaka kuanza nayo</p><p className="mt-1 text-sm text-slate-500">Sehemu za kazi zitaonekana baada ya kuchagua card hapo juu.</p></div>}
 
       {activeService==='single' && <section className="rounded-2xl border border-blue-100 bg-white p-4 shadow-sm sm:p-5">
@@ -536,6 +533,24 @@ export default function StudentsManagement() {
             <input ref={fileRef} type="file" accept=".xlsx,.xls" onChange={e=>e.target.files?.[0]&&parseWorkbook(e.target.files[0])} className="mt-4 block w-full rounded-lg border border-slate-200 bg-white p-2 text-sm"/>
             {importRows.length>0 && <div className="mt-3 space-y-3"><p className="text-sm font-semibold text-emerald-800">{importRows.length} wamehakikiwa na wako tayari kuingizwa.</p><div className="max-h-52 overflow-auto rounded-lg border bg-white"><table className="w-full text-sm"><thead className="bg-slate-100"><tr><th className="p-2 text-left">Jina</th><th className="p-2">Jinsia</th></tr></thead><tbody>{importRows.slice(0,100).map((r,i)=><tr key={i} className="border-t"><td className="p-2">{r.full_name}</td><td className="p-2 text-center">{r.sex}</td></tr>)}</tbody></table></div><button disabled={busy||!formId} onClick={importExcel} className="w-full rounded-xl bg-emerald-700 px-5 py-3 font-semibold text-white disabled:opacity-50">{busy?'Inaingiza…':'Thibitisha na hifadhi orodha'}</button></div>}
             {!formId && <p className="mt-2 text-xs text-amber-700">Chagua kidato kwanza kabla ya kuingiza Excel.</p>}
+          </div>
+
+          <div className="mt-5 rounded-2xl border border-violet-200 bg-violet-50/30 p-4">
+            <div className="mb-3"><p className="text-xs font-semibold uppercase tracking-wide text-violet-700">Hatua ya pili · Excel B</p><h3 className="mt-1 font-bold text-slate-900">Ongeza masomo ya ziada kwa wanafunzi</h3><p className="mt-1 text-sm text-slate-600">Baada ya kusajili orodha ya wanafunzi kwa Excel A, tumia Excel B kuonyesha wanafunzi wanaosoma kila somo la kuchagua. Mfumo utalinganisha majina na jinsia na orodha ya kidato na mwaka uliochagua.</p></div>
+            <details className="rounded-xl border border-violet-200 bg-white p-4">
+              <summary className="cursor-pointer font-semibold text-slate-800">Fungua uingizaji wa masomo (Excel B)</summary>
+              <div className="mt-4 space-y-3">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="flex gap-2 rounded-xl border p-3 text-sm"><input type="radio" checked={subjectImportMode==='single'} onChange={()=>{setSubjectImportMode('single');setSubjectImportRows([])}}/><span><b>Somo moja</b><span className="block text-xs text-slate-500">Kwa mfano Physics pekee.</span></span></label>
+                  <label className="flex gap-2 rounded-xl border p-3 text-sm"><input type="radio" checked={subjectImportMode==='matrix'} onChange={()=>{setSubjectImportMode('matrix');setSubjectImportRows([])}}/><span><b>Jedwali la masomo</b><span className="block text-xs text-slate-500">Excel B yenye safu za masomo na alama za wanafunzi.</span></span></label>
+                </div>
+                {subjectImportMode==='single'&&<label className="block text-sm font-medium">Somo<select className="mt-1 w-full rounded-xl border p-3" value={subjectImportId} onChange={e=>setSubjectImportId(e.target.value)}><option value="">Chagua somo</option>{optionalSubjects.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}
+                <p className="rounded-lg bg-slate-50 p-3 text-xs leading-5 text-slate-600">{subjectImportMode==='single'?'Excel B iwe na Jina na Jinsia; wanafunzi wanaolingana wataongezewa somo ulilochagua.':'Excel B iwe na Jina, Jinsia na safu za masomo. Weka ✓, X, 1 au Ndiyo kwenye somo analosoma mwanafunzi. Safu tupu haziongezi somo na hazifuti uchaguzi wa awali.'}</p>
+                <input ref={subjectFileRef} type="file" accept=".xlsx,.xls" onChange={e=>e.target.files?.[0]&&parseSubjectWorkbook(e.target.files[0])} className="block w-full text-sm"/>
+                {subjectImportRows.length>0&&<div className="space-y-3"><p className="text-sm font-semibold">{subjectImportRows.length} wanafunzi wamefananishwa na orodha.</p><div className="max-h-52 overflow-auto rounded-lg border"><table className="w-full text-sm"><thead className="bg-slate-50"><tr><th className="p-2 text-left">Jina</th><th className="p-2">Masomo ya ziada</th></tr></thead><tbody>{subjectImportRows.slice(0,100).map((r,i)=><tr key={i} className="border-t"><td className="p-2">{r.full_name}</td><td className="p-2">{r.subject_ids.map(id=>subjects.find(s=>s.id===id)?.name).filter(Boolean).join(', ')}</td></tr>)}</tbody></table></div><button disabled={busy||!formId} onClick={importSubjectRows} className="w-full rounded-xl bg-violet-700 px-5 py-3 font-semibold text-white disabled:opacity-50">{busy?'Inahifadhi…':'Thibitisha na hifadhi masomo ya ziada'}</button></div>}
+                <p className="text-xs text-amber-700">Masomo mapya yanawekwa Pending Approval. Miunganisho iliyopo haifutwi.</p>
+              </div>
+            </details>
           </div>
       </section>}
 
@@ -614,22 +629,6 @@ export default function StudentsManagement() {
           <div className="flex flex-col-reverse gap-2 border-t border-slate-100 bg-slate-50 p-4 sm:flex-row sm:justify-end"><button type="button" onClick={()=>setEditingStudent(null)} disabled={editBusy} className="rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-700">Ghairi</button><button type="submit" disabled={editBusy} className="rounded-xl bg-indigo-700 px-5 py-3 text-sm font-semibold text-white shadow-sm disabled:opacity-50">{editBusy?'Inahifadhi…':'Hifadhi mabadiliko'}</button></div>
         </form>
       </div>}
-
-      {activeService==='subjects' && <section className="rounded-2xl border border-violet-100 bg-white p-4 shadow-sm sm:p-5"><h2 className="mb-4 font-bold text-slate-900">Ongeza masomo ya ziada kwa wanafunzi waliopo</h2>{serviceScopeSelector}<details className="rounded-xl border p-4">
-            <summary className="cursor-pointer font-semibold text-slate-800">Ongeza masomo kwa wanafunzi waliopo (Excel B)</summary>
-            <div className="mt-4 space-y-3">
-              <p className="text-sm text-slate-600">Hii haitengenezi wanafunzi wapya. Inalinganisha majina na orodha ya wanafunzi wa kidato na mwaka uliochagua.</p>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label className="flex gap-2 rounded-xl border p-3 text-sm"><input type="radio" checked={subjectImportMode==='single'} onChange={()=>{setSubjectImportMode('single');setSubjectImportRows([])}}/><span><b>Somo moja</b><span className="block text-xs text-slate-500">Kwa mfano Physics pekee.</span></span></label>
-                <label className="flex gap-2 rounded-xl border p-3 text-sm"><input type="radio" checked={subjectImportMode==='matrix'} onChange={()=>{setSubjectImportMode('matrix');setSubjectImportRows([])}}/><span><b>Jedwali la masomo</b><span className="block text-xs text-slate-500">Faili moja lenye tiki za masomo.</span></span></label>
-              </div>
-              {subjectImportMode==='single'&&<label className="block text-sm font-medium">Somo<select className="mt-1 w-full rounded-xl border p-3" value={subjectImportId} onChange={e=>setSubjectImportId(e.target.value)}><option value="">Chagua somo</option>{optionalSubjects.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}
-              <p className="rounded-lg bg-slate-50 p-3 text-xs leading-5 text-slate-600">{subjectImportMode==='single'?'Excel iwe na Jina na Jinsia; wanafunzi wataongezewa somo ulilochagua.':'Excel iwe na Jina, Jinsia na safu za masomo. Weka ✓, X, 1 au Ndiyo kwenye masomo anayochagua. Safu tupu hazifuti uchaguzi wa awali.'}</p>
-              <input ref={subjectFileRef} type="file" accept=".xlsx,.xls" onChange={e=>e.target.files?.[0]&&parseSubjectWorkbook(e.target.files[0])} className="block w-full text-sm"/>
-              {subjectImportRows.length>0&&<div className="space-y-3"><p className="text-sm font-semibold">{subjectImportRows.length} wanafunzi wamefananishwa na orodha.</p><div className="max-h-52 overflow-auto rounded-lg border"><table className="w-full text-sm"><thead className="bg-slate-50"><tr><th className="p-2 text-left">Jina</th><th className="p-2">Masomo</th></tr></thead><tbody>{subjectImportRows.slice(0,100).map((r,i)=><tr key={i} className="border-t"><td className="p-2">{r.full_name}</td><td className="p-2">{r.subject_ids.map(id=>subjects.find(s=>s.id===id)?.name).filter(Boolean).join(', ')}</td></tr>)}</tbody></table></div><button disabled={busy||!formId} onClick={importSubjectRows} className="w-full rounded-xl bg-indigo-700 px-5 py-3 font-semibold text-white disabled:opacity-50">{busy?'Inahifadhi…':'Thibitisha na hifadhi masomo'}</button></div>}
-              <p className="text-xs text-amber-700">Masomo mapya yanawekwa Pending Approval. Miunganisho iliyopo haifutwi.</p>
-            </div>
-          </details></section>}
 
       {activeService==='progression' && <section className="rounded-2xl border border-amber-200 bg-white p-4 shadow-sm sm:p-5"><h2 className="mb-4 font-bold text-slate-900">Uendelezaji wa kidato</h2><details className="rounded-xl border border-amber-200 bg-amber-50/40 p-4">
             <summary className="cursor-pointer font-semibold text-slate-800">Uendelezaji wa kidato kwenda mwaka unaofuata</summary>
