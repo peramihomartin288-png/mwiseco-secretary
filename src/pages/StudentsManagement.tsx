@@ -7,7 +7,6 @@ type FormRow = { id: string; name: string }
 type SubjectRow = { id: string; name: string }
 type StudentRow = { id: string; student_number: string; full_name: string; sex: 'F' | 'M'; form_id: string; academic_year: string; cohort_start_year?: number | null; subject_count: number }
 type StudentSchoolResult = { id: string; student_number: string; student_name: string; exam_type: string; form: string; year: string; sex: string | null; points: string | null; division: string | null; subjects: Record<string, unknown> | null; total_average: number | null }
-type StudentNectaResult = { id: string; exam_number: string; exam_type: string; year: string; points: string | null; division: string | null; subjects: Record<string, unknown> | null }
 type ImportRow = { full_name: string; sex: 'F' | 'M'; subjects: string[] }
 type SubjectImportRow = { full_name:string; sex:'F'|'M'; student_id:string; subject_ids:string[] }
 
@@ -57,7 +56,6 @@ export default function StudentsManagement() {
   const [profileLoading, setProfileLoading] = useState(false)
   const [profileError, setProfileError] = useState('')
   const [profileSchoolResults, setProfileSchoolResults] = useState<StudentSchoolResult[]>([])
-  const [profileNectaResults, setProfileNectaResults] = useState<StudentNectaResult[]>([])
 
   async function load() {
     setLoading(true)
@@ -140,13 +138,9 @@ export default function StudentsManagement() {
         year,
         isCurrent: formNumber === currentFormNumber,
         school: profileSchoolResults.filter(result => Number(result.year) === year && result.form === formName),
-        necta: profileNectaResults.filter(result =>
-          (formNumber === 2 && result.exam_type.toUpperCase() === 'FTNA' && Number(result.year) === year) ||
-          (formNumber === 4 && result.exam_type.toUpperCase() === 'CSEE' && Number(result.year) === year)
-        ),
       }
     })
-  }, [profileStudent, forms, profileSchoolResults, profileNectaResults])
+  }, [profileStudent, forms, profileSchoolResults])
 
   const subjectMap = useMemo(() => new Map<string, string>(subjects.map(s => [key(s.name), s.id] as [string, string])), [subjects])
   
@@ -338,7 +332,6 @@ export default function StudentsManagement() {
     setProfileLoading(true)
     setProfileError('')
     setProfileSchoolResults([])
-    setProfileNectaResults([])
     setEditingStudent(null)
     try {
       const currentFormLabel = forms.find(form => form.id === student.form_id)?.name || 'Form 1'
@@ -359,20 +352,6 @@ export default function StudentsManagement() {
       }) as StudentSchoolResult[]
       setProfileSchoolResults(validSchoolResults)
 
-      const expectedNectaYears = [startYear + 1, startYear + 3].filter(year => year <= currentYear).map(String)
-      if (expectedNectaYears.length) {
-        const necta = await supabase.from('results_necta')
-          .select('id,exam_number,exam_type,year,points,division,subjects')
-          .eq('exam_number', student.student_number)
-          .in('year', expectedNectaYears)
-        if (necta.error) throw necta.error
-        const validNectaResults = (necta.data || []).filter(result => {
-          const type = String(result.exam_type || '').toUpperCase()
-          return (type === 'FTNA' && Number(result.year) === startYear + 1) ||
-            (type === 'CSEE' && Number(result.year) === startYear + 3)
-        }) as StudentNectaResult[]
-        setProfileNectaResults(validNectaResults)
-      }
     } catch (e) {
       setProfileError(e instanceof Error ? e.message : 'Imeshindikana kupakia historia ya matokeo.')
     } finally {
@@ -598,15 +577,11 @@ export default function StudentsManagement() {
                   {step.isCurrent && <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-800">Kidato cha sasa</span>}
                 </div>
                 <div className="space-y-3 p-3 sm:p-4">
-                  {step.school.length === 0 && step.necta.length === 0 ? <p className="rounded-lg border border-dashed border-slate-200 px-3 py-4 text-center text-sm text-slate-500">Hakuna matokeo yaliyohifadhiwa kwa {step.formName} mwaka {step.year}.</p> : <>
+                  {step.school.length === 0 ? <p className="rounded-lg border border-dashed border-slate-200 px-3 py-4 text-center text-sm text-slate-500">Hakuna matokeo yaliyohifadhiwa kwa {step.formName} mwaka {step.year}.</p> : <>
                     {step.school.map(result=><section key={result.id} className="rounded-xl border border-indigo-100 bg-white p-3">
                       <div className="flex flex-wrap items-center justify-between gap-2"><div><p className="text-xs font-semibold uppercase tracking-wide text-indigo-700">Matokeo ya shule · {result.exam_type}</p><p className="text-xs text-slate-500">{result.form} · {result.year}</p></div><div className="flex gap-2 text-xs"><span className="rounded-lg bg-slate-100 px-2.5 py-1 font-semibold text-slate-700">Pointi: {result.points || '—'}</span><span className="rounded-lg bg-indigo-50 px-2.5 py-1 font-bold text-indigo-800">Division {result.division || '—'}</span></div></div>
                       {result.total_average != null && <p className="mt-2 text-xs text-slate-600">Wastani: <b>{Number(result.total_average).toFixed(2)}</b></p>}
                       <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">{Object.entries(result.subjects || {}).map(([subject,grade])=><div key={subject} className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-2.5 py-2 text-xs"><span className="min-w-0 break-words text-slate-600">{subject}</span><b className="shrink-0 text-slate-900">{String(grade ?? '—')}</b></div>)}</div>
-                    </section>)}
-                    {step.necta.map(result=><section key={result.id} className="rounded-xl border border-emerald-100 bg-emerald-50/30 p-3">
-                      <div className="flex flex-wrap items-center justify-between gap-2"><div><p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">Matokeo ya NECTA · {result.exam_type}</p><p className="text-xs text-slate-500">Mtihani wa {result.year}</p></div><div className="flex gap-2 text-xs"><span className="rounded-lg bg-white px-2.5 py-1 font-semibold text-slate-700">Pointi: {result.points || '—'}</span><span className="rounded-lg bg-emerald-100 px-2.5 py-1 font-bold text-emerald-800">Division {result.division || '—'}</span></div></div>
-                      <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">{Object.entries(result.subjects || {}).map(([subject,grade])=><div key={subject} className="flex items-center justify-between gap-2 rounded-lg bg-white px-2.5 py-2 text-xs"><span className="min-w-0 break-words text-slate-600">{subject}</span><b className="shrink-0 text-slate-900">{String(grade ?? '—')}</b></div>)}</div>
                     </section>)}
                   </>}
                 </div>
