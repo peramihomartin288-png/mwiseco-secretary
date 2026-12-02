@@ -66,11 +66,19 @@ export default function ResultsRequests(){
  },[formId,year])
 
  const studentIds=useMemo(()=>new Set(students.map(s=>s.id)),[students])
+ const studentsBySubject=useMemo(()=>{
+  const map:Record<string,Student[]>={}
+  subjects.forEach(subject=>{
+   const enrolled=new Set(registrations.filter(r=>r.subject_id===subject.id&&studentIds.has(r.student_id)).map(r=>r.student_id))
+   map[subject.id]=students.filter(st=>enrolled.has(st.id))
+  })
+  return map
+ },[subjects,registrations,students,studentIds])
  const subjectCounts=useMemo(()=>{
   const counts:Record<string,number>={}
-  registrations.forEach(r=>{if(studentIds.has(r.student_id))counts[r.subject_id]=(counts[r.subject_id]||0)+1})
+  Object.entries(studentsBySubject).forEach(([id,list])=>{counts[id]=list.length})
   return counts
- },[registrations,studentIds])
+ },[studentsBySubject])
  const subjectsForForm=useMemo(()=>subjects.filter(s=>(subjectCounts[s.id]||0)>0||eligible(s).length>0),[subjects,subjectCounts,teachers,formId])
  const selectedIds=(subjectId:string)=>Object.keys(allocations[subjectId]||{})
 
@@ -145,7 +153,7 @@ export default function ResultsRequests(){
    }
    assignments.push({
     subjectId:subject.id,
-    teacherAssignments:ranges.map(range=>({teacherId:range.id,studentIds:students.slice(range.start-1,range.end).filter(st=>registrations.some(r=>r.student_id===st.id&&r.subject_id===subject.id)).map(st=>st.id)}))
+    teacherAssignments:ranges.map(range=>({teacherId:range.id,studentIds:(studentsBySubject[subject.id]||[]).slice(range.start-1,range.end).map(st=>st.id)}))
    })
   }
   const token=localStorage.getItem('mwiseco_admin_session')||''
@@ -205,8 +213,9 @@ export default function ResultsRequests(){
      <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><div><h3 className="font-bold">{subjectLabel(subject.name)}</h3><p className="text-xs text-slate-500">{count} wanafunzi wamesajiliwa kwenye somo hili</p></div><span className="text-xs font-semibold text-slate-600">{ids.length} walimu wamechaguliwa</span></div>
      {count===0?<p className="text-sm text-amber-700">Hakuna mwanafunzi aliyesajiliwa kwenye somo hili kwa sasa.</p>:list.length===0?<p className="text-sm text-amber-700">Hakuna mwalimu anayekidhi somo na kidato hiki. Somo litasubiri na litapangiwa mwalimu akipatikana.</p>:<div className="space-y-2">{list.map(t=>{
       const range=selected[t.id]
-      const first=range?students[range.start-1]?.student_number:''
-      const last=range?students[range.end-1]?.student_number:''
+      const subjectRoster=studentsBySubject[subject.id]||[]
+      const first=range?subjectRoster[range.start-1]?.student_number:''
+      const last=range?subjectRoster[range.end-1]?.student_number:''
       return <div key={t.id} className="rounded-lg bg-slate-50 p-3">
        <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={!!range} onChange={()=>toggleTeacher(subject.id,t.id)}/>{t.full_name}</label>
        {range&&<div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
