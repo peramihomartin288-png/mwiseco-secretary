@@ -105,7 +105,7 @@ export default function StudentsManagement() {
     setLoading(false)
   }
 
-  useEffect(() => { void load() }, [academicYear, formId])
+  useEffect(() => { void load() }, [])
 
   const filteredStudents = useMemo(() => {
     const q = rosterSearch.trim().toLocaleLowerCase()
@@ -451,6 +451,20 @@ export default function StudentsManagement() {
     finally { setBusy(false) }
   }
 
+  const serviceScopeSelector = <div className="mb-4 rounded-xl border border-blue-100 bg-blue-50/50 p-4">
+    <div className="mb-3"><h3 className="font-bold text-slate-900">Chagua kidato na mwaka wa usajili</h3><p className="text-xs text-slate-600">Chagua taarifa hizi kabla ya kuhifadhi wanafunzi.</p></div>
+    <div className="grid gap-3 sm:grid-cols-2">
+      <label className="text-sm font-semibold text-slate-700">Kidato
+        <select required className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white p-3 font-normal" value={formId} onChange={e=>setFormId(e.target.value)}>
+          <option value="">Chagua kidato</option>{forms.map(f=><option key={f.id} value={f.id}>{f.name}</option>)}
+        </select>
+      </label>
+      <label className="text-sm font-semibold text-slate-700">Mwaka wa masomo
+        <input required pattern="[0-9]{4}" title="Weka mwaka kwa tarakimu nne" className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white p-3 font-normal" value={academicYear} onChange={e=>setAcademicYear(e.target.value)} inputMode="numeric" maxLength={4}/>
+      </label>
+    </div>
+  </div>
+
   return <AppLayout>
     <div className="mx-auto max-w-6xl space-y-5 px-1 sm:px-0">
       <header className="overflow-hidden rounded-2xl bg-gradient-to-r from-slate-950 via-blue-950 to-indigo-900 p-5 text-white shadow-sm sm:p-7">
@@ -466,20 +480,6 @@ export default function StudentsManagement() {
 
       {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800"><b>Kuna tatizo:</b> {error}</div>}
       {message && <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">{message}</div>}
-
-      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-        <div className="mb-3"><h2 className="font-bold text-slate-900">Chagua kidato na mwaka</h2><p className="text-xs text-slate-500">Mipangilio hii itatumika kwenye huduma utakayochagua.</p></div>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="text-sm font-semibold text-slate-700">Kidato
-            <select className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white p-3 font-normal outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100" value={formId} onChange={e=>setFormId(e.target.value)}>
-              <option value="">Chagua kidato</option>{forms.map(f=><option key={f.id} value={f.id}>{f.name}</option>)}
-            </select>
-          </label>
-          <label className="text-sm font-semibold text-slate-700">Mwaka wa masomo
-            <input className="mt-1.5 w-full rounded-xl border border-slate-300 p-3 font-normal outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100" value={academicYear} onChange={e=>setAcademicYear(e.target.value)} inputMode="numeric" maxLength={4}/>
-          </label>
-        </div>
-      </section>
 
       <section>
         <div className="mb-3"><h2 className="text-lg font-bold text-slate-900">Huduma za usimamizi</h2><p className="text-sm text-slate-500">Bonyeza card moja kufungua huduma husika.</p></div>
@@ -507,6 +507,7 @@ export default function StudentsManagement() {
 
       {activeService==='single' && <section className="rounded-2xl border border-blue-100 bg-white p-4 shadow-sm sm:p-5">
         <h2 className="mb-4 font-bold text-slate-900">Sajili mwanafunzi mmoja</h2>
+          {serviceScopeSelector}
           <form onSubmit={addOne} className="rounded-xl border border-blue-100 bg-blue-50/40 p-4">
             <div className="mb-3 flex items-center gap-2"><span className="text-xl">👤</span><h3 className="font-bold text-slate-900">Ongeza mwanafunzi mmoja</h3></div>
             <label className="block text-sm font-medium text-slate-700">Majina matatu kamili
@@ -527,6 +528,7 @@ export default function StudentsManagement() {
 
       {activeService==='excel' && <section className="rounded-2xl border border-emerald-100 bg-white p-4 shadow-sm sm:p-5">
         <h2 className="mb-4 font-bold text-slate-900">Sajili wanafunzi wengi kwa Excel</h2>
+          {serviceScopeSelector}
           <div className="rounded-xl border border-emerald-100 bg-emerald-50/40 p-4">
             <div className="mb-3 flex items-center gap-2"><span className="text-xl">📄</span><h3 className="font-bold text-slate-900">Ingiza wanafunzi wengi kwa Excel</h3></div>
             <p className="text-sm leading-6 text-slate-600">Tumia njia hii ikiwa una orodha ya wanafunzi. Faili linahitaji safu mbili tu: <b>Jina</b> na <b>Jinsia</b>. Mfumo utapuuza safu nyingine.</p>
@@ -613,7 +615,7 @@ export default function StudentsManagement() {
         </form>
       </div>}
 
-      {activeService==='subjects' && <section className="rounded-2xl border border-violet-100 bg-white p-4 shadow-sm sm:p-5"><h2 className="mb-4 font-bold text-slate-900">Ongeza masomo ya ziada kwa wanafunzi waliopo</h2><details className="rounded-xl border p-4">
+      {activeService==='subjects' && <section className="rounded-2xl border border-violet-100 bg-white p-4 shadow-sm sm:p-5"><h2 className="mb-4 font-bold text-slate-900">Ongeza masomo ya ziada kwa wanafunzi waliopo</h2>{serviceScopeSelector}<details className="rounded-xl border p-4">
             <summary className="cursor-pointer font-semibold text-slate-800">Ongeza masomo kwa wanafunzi waliopo (Excel B)</summary>
             <div className="mt-4 space-y-3">
               <p className="text-sm text-slate-600">Hii haitengenezi wanafunzi wapya. Inalinganisha majina na orodha ya wanafunzi wa kidato na mwaka uliochagua.</p>
@@ -631,7 +633,7 @@ export default function StudentsManagement() {
 
       {activeService==='progression' && <section className="rounded-2xl border border-amber-200 bg-white p-4 shadow-sm sm:p-5"><h2 className="mb-4 font-bold text-slate-900">Uendelezaji wa kidato</h2><details className="rounded-xl border border-amber-200 bg-amber-50/40 p-4">
             <summary className="cursor-pointer font-semibold text-slate-800">Uendelezaji wa kidato kwenda mwaka unaofuata</summary>
-            <div className="mt-3 space-y-3"><p className="text-sm leading-6 text-slate-600">Hii ni kazi ya kila mwaka, si ya usajili wa kawaida. Mfumo huhamisha Form 1→2, Form 2→3 na Form 3→4, huhifadhi historia na masomo ya miaka iliyopita, na kuweka Form Four kuwa inactive.</p><p className="text-xs font-semibold text-amber-800">Tahadhari: hatua hii inahusu wanafunzi wote hai wa mwaka uliochaguliwa.</p><button type="button" onClick={advanceAcademicYear} disabled={progressionBusy || loading} className="w-full rounded-xl bg-amber-700 px-5 py-3 font-semibold text-white disabled:opacity-50">{progressionBusy ? "Inaendeleza wanafunzi…" : "Endeleza " + academicYear + " kwenda " + (Number(academicYear)+1)}</button></div>
+            <div className="mt-3 space-y-3"><label className="block text-sm font-semibold text-slate-700">Mwaka wa kuendeleza<input required pattern="[0-9]{4}" title="Weka mwaka kwa tarakimu nne" inputMode="numeric" maxLength={4} value={academicYear} onChange={e=>setAcademicYear(e.target.value)} className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white p-3 font-normal"/></label><p className="text-sm leading-6 text-slate-600">Hii ni kazi ya kila mwaka, si ya usajili wa kawaida. Mfumo huhamisha Form 1→2, Form 2→3 na Form 3→4, huhifadhi historia na masomo ya miaka iliyopita, na kuweka Form Four kuwa inactive.</p><p className="text-xs font-semibold text-amber-800">Tahadhari: hatua hii inahusu wanafunzi wote hai wa mwaka uliochaguliwa.</p><button type="button" onClick={advanceAcademicYear} disabled={progressionBusy || loading} className="w-full rounded-xl bg-amber-700 px-5 py-3 font-semibold text-white disabled:opacity-50">{progressionBusy ? "Inaendeleza wanafunzi…" : "Endeleza " + academicYear + " kwenda " + (Number(academicYear)+1)}</button></div>
           </details></section>}
     </div>
   </AppLayout>
