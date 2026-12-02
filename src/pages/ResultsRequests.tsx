@@ -68,10 +68,8 @@ async function submit(){
    setNotice('Ombi limetumwa kwa walimu '+assignments.length+'. Orodha za wanafunzi, maendeleo na taarifa za walimu zimehifadhiwa pamoja.')
    setTitle('')
    setAssigned(Object.fromEntries(subjects.map(s=>[s.id,eligible(s).slice(0,1).map(t=>t.id)])))
-  }catch(e){
-   setError(explainRequestError(e))
-   console.error('Results request submission failed',e)
-  }finally{setBusy(false)}
+  }catch(e){setError(explainRequestError(e));console.error('Results request submission failed',e)}
+  finally{setBusy(false)}
  }
  return <AppLayout><div className="mx-auto max-w-5xl space-y-5">
   <header className="rounded-2xl bg-gradient-to-r from-indigo-950 to-blue-900 p-6 text-white"><p className="text-xs uppercase tracking-widest text-blue-200">Examination Workflow</p><h1 className="mt-2 text-2xl font-bold">Maombi ya Matokeo</h1><p className="mt-1 text-sm text-blue-100">Chagua kidato; walimu wanaoonekana ni wale wenye somo hilo kwenye profiles.subject na kidato kwenye profiles.forms.</p></header>
