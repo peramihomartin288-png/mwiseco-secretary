@@ -108,6 +108,7 @@ export default function ExaminationManagement() {
   const [items, setItems] = useState<Exam[]>([])
   const [links, setLinks] = useState<LinkRow[]>([])
   const [progress, setProgress] = useState<Progress[]>([])
+  const [savedEntryCounts, setSavedEntryCounts] = useState<Record<string, number> | null>(null)
   const [profiles, setProfiles] = useState<Profile[]>([])
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState('')
@@ -122,6 +123,7 @@ export default function ExaminationManagement() {
   async function load() {
     setLoading(true)
     setError('')
+    setSavedEntryCounts(null)
     const [e, l, p, t] = await Promise.all([
       supabase.from('result_requests')
         .select('id,title,exam_type,form,year,due_at,status,workflow_status,created_at,published_at,max_marks,grading_scale')
@@ -134,11 +136,41 @@ export default function ExaminationManagement() {
     ])
     if (e.error || l.error || p.error || t.error) {
       setError(e.error?.message || l.error?.message || p.error?.message || t.error?.message || 'Imeshindikana kupakia taarifa za mitihani.')
+      setSavedEntryCounts(null)
     } else {
+      const loadedLinks = (l.data || []) as LinkRow[]
       setItems((e.data || []) as Exam[])
-      setLinks((l.data || []) as LinkRow[])
+      setLinks(loadedLinks)
       setProgress((p.data || []) as Progress[])
       setProfiles((t.data || []) as Profile[])
+
+      // Hesabu alama halisi zilizohifadhiwa, si progress cache ya mwalimu pekee.
+      const counts: Record<string, number> = {}
+      const subjectIds = loadedLinks.map(link => link.id)
+      try {
+        const uniqueEntries = new Set<string>()
+        for (let offset = 0; subjectIds.length; offset += 1000) {
+          const { data, error: entriesError } = await supabase.from('teacher_result_entries')
+            .select('request_subject_id,student_id,student_number')
+            .in('request_subject_id', subjectIds).range(offset, offset + 999)
+          if (entriesError) throw entriesError
+          const page = data || []
+          page.forEach((entry: { request_subject_id: string; student_id: string | null; student_number: string }) => {
+            uniqueEntries.add(entry.request_subject_id + ':' + (entry.student_id || entry.student_number))
+          })
+          if (page.length < 1000) break
+        }
+        uniqueEntries.forEach(key => {
+          const subjectId = key.split(':')[0]
+          counts[subjectId] = (counts[subjectId] || 0) + 1
+        })
+        setSavedEntryCounts(counts)
+      } catch (entriesError) {
+        setSavedEntryCounts(null)
+        setError(entriesError instanceof Error
+          ? 'Imeshindikana kuthibitisha alama zilizohifadhiwa: ' + entriesError.message
+          : 'Imeshindikana kuthibitisha alama zilizohifadhiwa.')
+      }
     }
     setLoading(false)
   }
@@ -279,6 +311,16 @@ export default function ExaminationManagement() {
 
 
   async function pushResults(item: Exam) {
+    const itemSubjectIds = links.filter(link => link.request_id === item.id).map(link => link.id)
+    const savedCount = itemSubjectIds.reduce((sum, id) => sum + Number(savedEntryCounts?.[id] || 0), 0)
+    if (savedEntryCounts === null) {
+      setError('Imeshindikana kuthibitisha alama zilizohifadhiwa. Sasisha ukurasa kisha ujaribu tena.')
+      return
+    }
+    if (savedCount === 0) {
+      setError('Hakuna alama zilizohifadhiwa na walimu bado. Huwezi kuhamisha matokeo mpaka angalau alama moja ihifadhiwe.')
+      return
+    }
     setBusy(item.id + ':push')
     setError('')
     try {
@@ -427,7 +469,7 @@ export default function ExaminationManagement() {
                     : subjectLinks.map(link => {
                       const teachers = progress.filter(row => row.request_subject_id === link.id)
                       const subjectTotal = teachers.reduce((sum, row) => sum + Number(row.students_total || 0), 0)
-                      const subjectEntered = teachers.reduce((sum, row) => sum + Number(row.students_entered || 0), 0)
+                      const subjectEntered = Number(savedEntryCounts?.[link.id] || 0)
                       const subjectPercent = percent(subjectEntered, subjectTotal)
                       return <div key={link.id} className="rounded-xl border border-slate-200 p-3">
                         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
@@ -453,12 +495,14 @@ export default function ExaminationManagement() {
                     })}
                 </div>
 
+                {savedEntryCounts !== null && subjectLinks.reduce((sum, link) => sum + Number(savedEntryCounts[link.id] || 0), 0) === 0 && <p className="mb-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">Hakuna alama zilizohifadhiwa na walimu bado (0%). Kitufe cha kuhamisha matokeo kitawezeshwa baada ya angalau alama moja kuhifadhiwa.</p>}
+                {savedEntryCounts === null && !loading && <p className="mb-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">Hatuwezi kuthibitisha alama zilizohifadhiwa kwa sasa; kitufe cha kuhamisha matokeo kimezimwa kwa usalama.</p>}
                 <div className="mt-4 flex flex-wrap gap-2">
                   <button onClick={() => void toggleAnalysis(item)} disabled={analysisLoading === item.id}
                     className="rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2.5 text-sm font-semibold text-indigo-800 disabled:opacity-50">
                     {analysisLoading === item.id ? 'Inaandaa uchambuzi…' : analysisOpen ? 'Ficha matokeo ya muda' : 'Tazama matokeo ya muda'}
                   </button>
-                  <button disabled={busy !== ''} onClick={() => void pushResults(item)}
+                  <button disabled={busy !== '' || savedEntryCounts === null || subjectLinks.reduce((sum, link) => sum + Number(savedEntryCounts?.[link.id] || 0), 0) === 0} onClick={() => void pushResults(item)}
                     className="rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-40">
                     {busy === item.id + ':push' ? 'Inasukuma matokeo…' : item.published_at ? 'Push matokeo mapya' : 'Badili kuwa matokeo'}
                   </button>
