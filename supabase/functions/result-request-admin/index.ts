@@ -2,7 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts"
 const URL = Deno.env.get("SUPABASE_URL") ?? ""
 const KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""
 const EMAIL = "mwishowashambasec07@gmail.com"
-const cors = {"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS"}
+const cors = {"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type, x-supabase-api-version, x-mwiseco-admin-session, x-mwiseco-original-method, x-mwiseco-rest-path, prefer, range, accept-profile, content-profile, if-match, if-none-match","Access-Control-Allow-Methods":"GET, HEAD, POST, PATCH, DELETE, OPTIONS","Access-Control-Max-Age":"86400","Vary":"Origin"}
 const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{...cors,"Content-Type":"application/json","Cache-Control":"no-store"}})
 async function db(path:string,init:RequestInit={}){return fetch(URL+"/rest/v1/"+path,{...init,headers:{apikey:KEY,Authorization:"Bearer "+KEY,...(init.headers||{})}})}
 async function validSession(token:string){
