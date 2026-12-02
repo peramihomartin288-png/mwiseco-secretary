@@ -9,7 +9,7 @@ type StudentRow = { id: string; student_number: string; full_name: string; sex: 
 type ImportRow = { full_name: string; sex: 'F' | 'M'; subjects: string[] }
 type SubjectImportRow = { full_name:string; sex:'F'|'M'; student_id:string; subject_ids:string[] }
 
-const yearNow = String(new Date().getFullYear())
+const yearNow = String(Math.max(new Date().getFullYear(), 2027))
 const norm = (value: unknown) => String(value ?? '').trim()
 const key = (value: unknown) => norm(value).toLocaleLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[._-]/g, ' ').replace(/\s+/g, ' ').trim()
 
@@ -268,11 +268,6 @@ export default function StudentsManagement() {
       </header>
       {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       {message && <p role="status" className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{message}</p>}
-      <section className="rounded-2xl border border-blue-200 bg-white p-5 shadow-sm space-y-3">
-        <div><h2 className="text-lg font-bold">Uendelezaji wa Kidato kwa Mwaka</h2><p className="text-sm text-slate-600">Chagua mwaka wa sasa kisha endeleza kundi lote mara moja. Mfumo utahamisha Form 1→2, Form 2→3 na Form 3→4, huku ukihifadhi historia na masomo ya miaka iliyopita.</p></div>
-        <button type="button" onClick={advanceAcademicYear} disabled={progressionBusy || loading} className="rounded-xl bg-indigo-700 px-5 py-3 font-semibold text-white disabled:opacity-50">{progressionBusy ? "Inaendeleza wanafunzi…" : "Endeleza wanafunzi wa " + academicYear + " kwenda " + (Number(academicYear)+1)}</button>
-        <p className="text-xs text-amber-700">Hatua hii inahusu wanafunzi wote hai wa mwaka uliochaguliwa. Hakikisha umechagua mwaka sahihi kabla ya kuthibitisha.</p>
-      </section>
       <section className="rounded-2xl border bg-white p-5 shadow-sm space-y-4">
         <h2 className="text-lg font-bold">Mipangilio ya Orodha</h2>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -285,6 +280,11 @@ export default function StudentsManagement() {
             <input className="mt-1 w-full rounded-lg border p-3" value={academicYear} onChange={e=>setAcademicYear(e.target.value)} inputMode="numeric" maxLength={4}/>
           </label>
         </div>
+      </section>
+      <section className="rounded-2xl border border-blue-200 bg-white p-5 shadow-sm space-y-3">
+        <div><h2 className="text-lg font-bold">Uendelezaji wa Kidato kwa Mwaka</h2><p className="text-sm text-slate-600">Chagua mwaka wa sasa kisha endeleza kundi lote mara moja. Mfumo utahamisha Form 1→2, Form 2→3 na Form 3→4, huku ukihifadhi historia na masomo ya miaka iliyopita.</p></div>
+        <button type="button" onClick={advanceAcademicYear} disabled={progressionBusy || loading} className="rounded-xl bg-indigo-700 px-5 py-3 font-semibold text-white disabled:opacity-50">{progressionBusy ? "Inaendeleza wanafunzi…" : "Endeleza wanafunzi wa " + academicYear + " kwenda " + (Number(academicYear)+1)}</button>
+        <p className="text-xs text-amber-700">Hatua hii inahusu wanafunzi wote hai wa mwaka uliochaguliwa. Hakikisha umechagua mwaka sahihi kabla ya kuthibitisha.</p>
       </section>
       <section className="grid gap-5 lg:grid-cols-2">
         <form onSubmit={addOne} className="rounded-2xl border bg-white p-5 shadow-sm space-y-3">
