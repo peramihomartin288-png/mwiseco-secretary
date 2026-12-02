@@ -12,6 +12,7 @@ type Exam = {
   status: string
   workflow_status?: string
   created_at: string
+  published_at?: string | null
   max_marks?: number
   grading_scale?: GradeBand[] | null
 }
@@ -123,7 +124,7 @@ export default function ExaminationManagement() {
     setError('')
     const [e, l, p, t] = await Promise.all([
       supabase.from('result_requests')
-        .select('id,title,exam_type,form,year,due_at,status,workflow_status,created_at,max_marks,grading_scale')
+        .select('id,title,exam_type,form,year,due_at,status,workflow_status,created_at,published_at,max_marks,grading_scale')
         .order('created_at', { ascending: false }).limit(300),
       supabase.from('result_request_subjects')
         .select('id,request_id,subject_name,assigned_profile_id').limit(3000),
@@ -276,6 +277,58 @@ export default function ExaminationManagement() {
     }
   }
 
+
+  async function pushResults(item: Exam) {
+    setBusy(item.id + ':push')
+    setError('')
+    try {
+      const { data, error } = await supabase.functions.invoke('mwiseco-admin-api', {
+        body: { action: 'publish_exam_results', requestId: item.id }
+      })
+      if (error) throw error
+      if (!data?.ok) throw new Error(data?.error || 'Imeshindikana kusukuma matokeo.')
+      await load()
+      setAnalysisByRequest(current => {
+        const next = { ...current }
+        delete next[item.id]
+        return next
+      })
+      setExpandedId('')
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Imeshindikana kusukuma matokeo.')
+    } finally {
+      setBusy('')
+    }
+  }
+
+  async function deleteRequest(item: Exam) {
+    const pushed = Boolean(item.published_at)
+    const warning = pushed
+      ? 'Una uhakika unataka kufuta ombi hili? Orodha ya ombi, mgawanyo wa walimu na alama za uingizaji zitafutwa. Matokeo yaliyokwisha sukumwa kwenye Matokeo yatabaki.'
+      : 'Una uhakika unataka kufuta ombi hili? Orodha ya wanafunzi, mgawanyo wa walimu na alama zake zitafutwa kabisa.'
+    if (!window.confirm(warning)) return
+    setBusy(item.id + ':delete')
+    setError('')
+    try {
+      const { data, error } = await supabase.functions.invoke('mwiseco-admin-api', {
+        body: { action: 'delete_result_request', requestId: item.id }
+      })
+      if (error) throw error
+      if (!data?.ok) throw new Error(data?.error || 'Imeshindikana kufuta ombi.')
+      setExpandedId('')
+      setAnalysisByRequest(current => {
+        const next = { ...current }
+        delete next[item.id]
+        return next
+      })
+      await load()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Imeshindikana kufuta ombi.')
+    } finally {
+      setBusy('')
+    }
+  }
+
   async function move(item: Exam, next: string) {
     if (!stages.includes(next)) return
     const order = ['open', 'submitted', 'reviewed', 'approved', 'published']
@@ -402,7 +455,15 @@ export default function ExaminationManagement() {
                     className="rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2.5 text-sm font-semibold text-indigo-800 disabled:opacity-50">
                     {analysisLoading === item.id ? 'Inaandaa uchambuzi…' : analysisOpen ? 'Ficha matokeo ya muda' : 'Tazama matokeo ya muda'}
                   </button>
-                  {next && <button disabled={busy === item.id || (next === 'submitted' && !readyToSubmit)}
+                  <button disabled={busy !== ''} onClick={() => void pushResults(item)}
+                    className="rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-40">
+                    {busy === item.id + ':push' ? 'Inasukuma matokeo…' : item.published_at ? 'Push matokeo mapya' : 'Badili kuwa matokeo'}
+                  </button>
+                  <button disabled={busy !== ''} onClick={() => void deleteRequest(item)}
+                    className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-semibold text-red-700 disabled:opacity-40">
+                    {busy === item.id + ':delete' ? 'Inafuta ombi…' : 'Futa ombi la kupakia matokeo'}
+                  </button>
+                  {next && <button disabled={busy !== '' || (next === 'submitted' && !readyToSubmit)}
                     onClick={() => void move(item, next)}
                     className="rounded-xl bg-indigo-700 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-40">
                     {busy === item.id ? 'Inahifadhi…' : ({ submitted: 'Thibitisha kupokea', reviewed: 'Weka kuwa imekaguliwa', approved: 'Idhinisha matokeo', published: 'Chapisha na funga mtihani' } as Record<string, string>)[next]}
