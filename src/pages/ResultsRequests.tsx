@@ -24,7 +24,7 @@ export default function ResultsRequests(){
  const [dueAt,setDueAt]=useState('')
  const [examDate,setExamDate]=useState('')
  const [maxMarks,setMaxMarks]=useState('100')
- const [gradeA,setGradeA]=useState('75'),[gradeB,setGradeB]=useState('65'),[gradeC,setGradeC]=useState('45'),[gradeD,setGradeD]=useState('30')
+ const [gradeA]=useState('75'),[gradeB]=useState('65'),[gradeC]=useState('45'),[gradeD]=useState('30')
  const [allocations,setAllocations]=useState<AllocationMap>({})
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('')
  const examTypes=['Midterm','Terminal','Midannual','Annual','Mock','Other']
