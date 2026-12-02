@@ -397,6 +397,28 @@ async function handleAuth(req: Request): Promise<Response> {
     try { data = result ? JSON.parse(result) : {} } catch {}
     return json({ ok: true, data })
   }
+  if (action === "delete_result_request") {
+    const session = await getSession(token, true)
+    if (!session) return json({ error: "Kikao cha Secretary kimeisha. Ingia tena." }, 401)
+    const requestId = String(body.requestId ?? "")
+    if (!/^[0-9a-f-]{36}$/i.test(requestId)) return json({ error: "Kitambulisho cha ombi si sahihi." }, 400)
+    const response = await db("result_requests?id=eq." + encodeURIComponent(requestId), {
+      method: "DELETE",
+      headers: { Prefer: "return=representation" },
+    })
+    const result = await response.text()
+    if (!response.ok) {
+      console.error("result request delete failed", response.status, result.slice(0, 500))
+      return json({ error: "Imeshindikana kufuta ombi la matokeo.", details: result.slice(0, 500) }, response.status)
+    }
+    let deleted: unknown[] = []
+    try { deleted = result ? JSON.parse(result) : [] } catch {}
+    if (!Array.isArray(deleted) || deleted.length === 0) {
+      return json({ error: "Ombi halikupatikana au tayari limefutwa." }, 404)
+    }
+    // results_school is intentionally independent; pushed results remain after this cascade delete.
+    return json({ ok: true, deleted: true, preserved_pushed_results: true })
+  }
   if (action === "publish_exam_results") {
     const session = await getSession(token, true)
     if (!session) return json({ error: "Kikao cha Secretary kimeisha. Ingia tena." }, 401)
