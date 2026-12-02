@@ -332,7 +332,7 @@ export default function StudentsManagement() {
             <details className="mt-3 rounded-xl border border-slate-200 bg-white p-3">
               <summary className="cursor-pointer text-sm font-semibold text-slate-700">Masomo ya ziada (hiari)</summary>
               <p className="my-2 text-xs text-slate-500">Masomo ya lazima ya mtaala mpya huongezwa na mfumo moja kwa moja. Tumia hapa tu kwa masomo mengine ya mwanafunzi.</p>
-              <div className="grid grid-cols-2 gap-2">{subjects.map(s=><label key={s.id} className="flex items-start gap-2 text-sm"><input type="checkbox" checked={selectedSubjects.includes(s.id)} onChange={()=>toggleSubject(s.id)} className="mt-0.5"/><span>{s.name}</span></label>)}</div>
+              <div className="grid grid-cols-2 gap-2">{optionalSubjects.map(s=><label key={s.id} className="flex items-start gap-2 text-sm"><input type="checkbox" checked={selectedSubjects.includes(s.id)} onChange={()=>toggleSubject(s.id)} className="mt-0.5"/><span>{s.name}</span></label>)}</div>
             </details>
             <button disabled={busy || !formId} className="mt-4 w-full rounded-xl bg-blue-700 px-5 py-3 font-semibold text-white shadow-sm disabled:opacity-50">{busy?'Inahifadhi…':'Hifadhi mwanafunzi'}</button>
             {!formId && <p className="mt-2 text-xs text-amber-700">Chagua kidato kwanza ili kuendelea.</p>}
