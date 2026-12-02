@@ -122,7 +122,7 @@ export default function StudentsManagement() {
   const profileTimeline = useMemo(() => {
     if (!profileStudent) return []
     const currentFormLabel = forms.find(form => form.id === profileStudent.form_id)?.name || 'Form 1'
-    const currentFormNumber = Number((currentFormLabel.match(/\\d+/) || ['1'])[0])
+    const currentFormNumber = Number((currentFormLabel.match(/\d+/) || ['1'])[0])
     const currentYear = Number(profileStudent.academic_year)
     const startYear = profileStudent.cohort_start_year ?? currentYear - currentFormNumber + 1
     return Array.from({ length: Math.max(1, currentFormNumber) }, (_, index) => {
@@ -336,7 +336,7 @@ export default function StudentsManagement() {
     setEditingStudent(null)
     try {
       const currentFormLabel = forms.find(form => form.id === student.form_id)?.name || 'Form 1'
-      const currentFormNumber = Number((currentFormLabel.match(/\\d+/) || ['1'])[0])
+      const currentFormNumber = Number((currentFormLabel.match(/\d+/) || ['1'])[0])
       const currentYear = Number(student.academic_year)
       const startYear = student.cohort_start_year ?? currentYear - currentFormNumber + 1
       const school = await supabase.from('results_school')
