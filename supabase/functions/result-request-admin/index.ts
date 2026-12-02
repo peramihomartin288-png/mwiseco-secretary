@@ -23,7 +23,7 @@ Deno.serve(async(req:Request)=>{
   if(!await validSession(String(body.token??"")))return json({error:"Kikao cha Secretary kimeisha. Ingia tena."},401)
   const payload={formId:body.formId,year:body.year,title:body.title,examType:body.examType,examDate:body.examDate,dueAt:body.dueAt,maxMarks:body.maxMarks,gradingScale:body.gradingScale,instructions:body.instructions,assignments:body.assignments}
   const result=await db("rpc/create_result_request_atomic",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({p_payload:payload})})
-  if(!result.ok){const detail=(await result.text()).slice(0,500);console.error("Atomic result request failed",result.status,detail);return json({error:detail.includes("Hakuna wanafunzi")?"Hakuna wanafunzi waliokidhi masharti ya somo, kidato na mwaka uliochaguliwa. Kagua usajili na idhini ya masomo.":"Ombi halijahifadhiwa. Kagua kidato, walimu, usajili wa masomo na ruhusa za database."},400)}
+  if(!result.ok){const detail=(await result.text()).slice(0,1000);console.error("Atomic result request failed",result.status,detail);let message="Ombi halijahifadhiwa. Kagua kidato, walimu na usajili wa masomo.";try{const parsed=JSON.parse(detail);if(typeof parsed.message==="string"&&parsed.message.trim())message=parsed.message}catch{}return json({error:message})}
   const requestId=await result.json()
   if(!requestId)return json({error:"Supabase haikurudisha kitambulisho cha ombi."},500)
   return json({ok:true,requestId})
