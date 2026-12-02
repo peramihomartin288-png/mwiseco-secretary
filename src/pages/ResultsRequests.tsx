@@ -140,6 +140,7 @@ export default function ResultsRequests(){
    const count=subjectCounts[subject.id]||0
    const current=allocations[subject.id]||{}
    const ids=Object.keys(current)
+   if(!ids.length&&eligible(subject).length){setError('Chagua angalau mwalimu mmoja wa '+subjectLabel(subject.name)+'.');return}
    const ranges=ids.map(id=>({id,...current[id]})).sort((a,b)=>a.start-b.start)
    if(ids.length){
     let next=1
