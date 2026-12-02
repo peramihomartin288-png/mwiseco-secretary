@@ -111,12 +111,18 @@ export default function StudentsManagement() {
 
   const filteredStudents = useMemo(() => {
     const q = rosterSearch.trim().toLocaleLowerCase()
-    return students.filter(student => {
-      const matchesSearch = !q || student.full_name.toLocaleLowerCase().includes(q) || student.student_number.toLocaleLowerCase().includes(q)
-      const matchesForm = rosterFormFilter === 'all' || student.form_id === rosterFormFilter
-      const matchesYear = rosterYearFilter === 'all' || student.academic_year === rosterYearFilter
-      return matchesSearch && matchesForm && matchesYear
-    })
+    return students
+      .filter(student => {
+        const matchesSearch = !q || student.full_name.toLocaleLowerCase().includes(q) || student.student_number.toLocaleLowerCase().includes(q)
+        const matchesForm = rosterFormFilter === 'all' || student.form_id === rosterFormFilter
+        const matchesYear = rosterYearFilter === 'all' || student.academic_year === rosterYearFilter
+        return matchesSearch && matchesForm && matchesYear
+      })
+      .sort((a, b) => {
+        // Wasichana (F) kwanza, wavulana (M) baadaye; kila kundi A-Z.
+        if (a.sex !== b.sex) return a.sex === 'F' ? -1 : 1
+        return a.full_name.localeCompare(b.full_name, 'sw', { sensitivity: 'base' })
+      })
   }, [students, rosterSearch, rosterFormFilter, rosterYearFilter])
 
   const profileTimeline = useMemo(() => {
