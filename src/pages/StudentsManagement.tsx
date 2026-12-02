@@ -41,6 +41,14 @@ export default function StudentsManagement() {
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [activeService, setActiveService] = useState<'single'|'excel'|'roster'|'subjects'|'progression'|null>(null)
+  const [rosterSearch, setRosterSearch] = useState('')
+  const [rosterFormFilter, setRosterFormFilter] = useState('all')
+  const [rosterYearFilter, setRosterYearFilter] = useState('all')
+  const [editingStudent, setEditingStudent] = useState<StudentRow | null>(null)
+  const [editFullName, setEditFullName] = useState('')
+  const [editSex, setEditSex] = useState<'F'|'M'>('F')
+  const [editBusy, setEditBusy] = useState(false)
+  const [archiveBusy, setArchiveBusy] = useState<string | null>(null)
 
   async function load() {
     setLoading(true)
@@ -51,16 +59,10 @@ export default function StudentsManagement() {
     ])
     if (f.error) setError(f.error.message); else setForms(f.data || [])
     if (s.error) setError(s.error.message); else setSubjects(s.data || [])
-    if (!formId) {
-      setStudents([])
-      setLoading(false)
-      return
-    }
     const st = await supabase.from('students')
       .select('id,student_number,full_name,sex,form_id,academic_year')
-      .eq('academic_year', academicYear)
-      .eq('form_id', formId)
-      .order('student_number', { ascending: true })
+      .eq('is_active', true)
+      .order('full_name', { ascending: true })
     if (st.error) {
       setError(st.error.message)
       setStudents([])
@@ -72,20 +74,32 @@ export default function StudentsManagement() {
     let counts = new Map<string, number>()
     if (ids.length) {
       const registrations = await supabase.from('student_subjects')
-        .select('student_id')
-        .eq('academic_year', academicYear)
+        .select('student_id,academic_year')
         .in('student_id', ids)
       if (registrations.error) setError(registrations.error.message)
       else {
         counts = new Map<string, number>()
-        for (const row of registrations.data || []) counts.set(row.student_id, (counts.get(row.student_id) || 0) + 1)
+        for (const row of registrations.data || []) {
+          const countKey = row.student_id + ':' + row.academic_year
+          counts.set(countKey, (counts.get(countKey) || 0) + 1)
+        }
       }
     }
-    setStudents(studentRows.map(row => ({ ...row, subject_count: counts.get(row.id) || 0 })))
+    setStudents(studentRows.map(row => ({ ...row, subject_count: counts.get(row.id + ':' + row.academic_year) || 0 })))
     setLoading(false)
   }
 
   useEffect(() => { void load() }, [academicYear, formId])
+
+  const filteredStudents = useMemo(() => {
+    const q = rosterSearch.trim().toLocaleLowerCase()
+    return students.filter(student => {
+      const matchesSearch = !q || student.full_name.toLocaleLowerCase().includes(q) || student.student_number.toLocaleLowerCase().includes(q)
+      const matchesForm = rosterFormFilter === 'all' || student.form_id === rosterFormFilter
+      const matchesYear = rosterYearFilter === 'all' || student.academic_year === rosterYearFilter
+      return matchesSearch && matchesForm && matchesYear
+    })
+  }, [students, rosterSearch, rosterFormFilter, rosterYearFilter])
 
   const subjectMap = useMemo(() => new Map<string, string>(subjects.map(s => [key(s.name), s.id] as [string, string])), [subjects])
   
@@ -272,6 +286,50 @@ export default function StudentsManagement() {
     finally { setProgressionBusy(false) }
   }
 
+  async function saveStudentEdits(event: React.FormEvent) {
+    event.preventDefault()
+    if (!editingStudent) return
+    const cleanedName = editFullName.trim().replace(/\\s+/g, ' ')
+    if (cleanedName.length < 2) {
+      setError('Andika jina kamili la mwanafunzi.')
+      return
+    }
+    setEditBusy(true); setError(''); setMessage('')
+    try {
+      const result = await supabase.from('students')
+        .update({ full_name: cleanedName, sex: editSex })
+        .eq('id', editingStudent.id)
+        .select('id')
+        .maybeSingle()
+      if (result.error) throw result.error
+      if (!result.data) throw new Error('Taarifa hazikubadilika. Hakikisha una ruhusa ya kuhariri mwanafunzi.')
+      setEditingStudent(null)
+      await load()
+      setMessage('Taarifa za ' + cleanedName + ' zimehifadhiwa kikamilifu.')
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Imeshindikana kuhariri taarifa za mwanafunzi.')
+    } finally { setEditBusy(false) }
+  }
+
+  async function archiveStudent(student: StudentRow) {
+    const confirmed = window.confirm('Unataka kumwondoa ' + student.full_name + ' kwenye orodha ya wanafunzi hai? Historia ya matokeo na taarifa zake za zamani zitahifadhiwa; mwanafunzi hatafutwa kabisa kwenye database.')
+    if (!confirmed) return
+    setArchiveBusy(student.id); setError(''); setMessage('')
+    try {
+      const result = await supabase.from('students')
+        .update({ is_active: false })
+        .eq('id', student.id)
+        .select('id')
+        .maybeSingle()
+      if (result.error) throw result.error
+      if (!result.data) throw new Error('Mwanafunzi hakuondolewa. Huenda huna ruhusa ya kufanya mabadiliko.')
+      await load()
+      setMessage(student.full_name + ' ameondolewa kwenye orodha hai. Historia yake imehifadhiwa.')
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Imeshindikana kumwondoa mwanafunzi.')
+    } finally { setArchiveBusy(null) }
+  }
+
   async function addOne(event: React.FormEvent) {
     event.preventDefault(); setBusy(true); setError(''); setMessage('')
     try {
@@ -375,13 +433,43 @@ export default function StudentsManagement() {
           </div>
       </section>}
 
-      {activeService==='roster' && (<section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-100 text-lg">3</span><div><h2 className="font-bold text-slate-900">Orodha ya wanafunzi</h2><p className="text-xs text-slate-500">{forms.find(f=>f.id===formId)?.name || 'Chagua kidato'} · Mwaka {academicYear}</p></div></div>
-          <span className="rounded-full bg-blue-50 px-3 py-1.5 text-sm font-bold text-blue-800">Jumla: {students.length}</span>
+      {activeService==='roster' && <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="bg-gradient-to-r from-indigo-950 via-blue-900 to-slate-900 p-5 text-white sm:p-6">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div><p className="text-xs font-semibold uppercase tracking-[0.16em] text-indigo-200">Student directory</p><h2 className="mt-1 text-xl font-bold">Orodha ya wanafunzi</h2><p className="mt-1 text-sm text-blue-100">Tafuta, kagua na simamia taarifa za wanafunzi wote hai.</p></div>
+            <div className="rounded-xl bg-white/10 px-4 py-3 text-right"><p className="text-xs text-blue-100">Wanafunzi hai</p><p className="text-2xl font-bold">{students.length}</p></div>
+          </div>
         </div>
-        {!formId ? <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">Chagua kidato na mwaka hapo juu ili kuona orodha.</p> : loading ? <p className="py-6 text-center text-sm text-slate-500">Inapakia orodha…</p> : students.length===0 ? <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-500">Hakuna wanafunzi wa {forms.find(f=>f.id===formId)?.name || 'kidato hiki'} kwa mwaka {academicYear}.</p> : <div className="overflow-x-auto rounded-xl border"><table className="w-full text-sm"><thead className="bg-slate-50"><tr><th className="p-3 text-left">Namba</th><th className="p-3 text-left">Jina</th><th className="p-3 text-center">Jinsia</th><th className="p-3 text-center">Masomo</th></tr></thead><tbody>{students.map(s=><tr key={s.id} className="border-t hover:bg-slate-50"><td className="whitespace-nowrap p-3 font-mono text-xs">{s.student_number}</td><td className="min-w-44 p-3 font-medium">{s.full_name}</td><td className="p-3 text-center">{s.sex==='F'?'Msichana':'Mvulana'}</td><td className="p-3 text-center"><span className="rounded-full bg-slate-100 px-3 py-1 font-semibold">{s.subject_count}</span></td></tr>)}</tbody></table></div>}
-      </section>)}
+        <div className="space-y-4 p-4 sm:p-5">
+          <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_190px_150px]">
+            <label className="text-xs font-semibold uppercase tracking-wide text-slate-500">Tafuta mwanafunzi
+              <div className="relative mt-1.5"><span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">⌕</span><input value={rosterSearch} onChange={e=>setRosterSearch(e.target.value)} placeholder="Andika jina au namba ya mwanafunzi..." className="w-full rounded-xl border border-slate-300 bg-slate-50 py-3 pl-9 pr-3 text-sm font-normal normal-case tracking-normal outline-none transition focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-100"/></div>
+            </label>
+            <label className="text-xs font-semibold uppercase tracking-wide text-slate-500">Chuja kidato
+              <select value={rosterFormFilter} onChange={e=>setRosterFormFilter(e.target.value)} className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white p-3 text-sm font-normal normal-case tracking-normal"><option value="all">Vidato vyote</option>{forms.map(f=><option key={f.id} value={f.id}>{f.name}</option>)}</select>
+            </label>
+            <label className="text-xs font-semibold uppercase tracking-wide text-slate-500">Chuja mwaka
+              <select value={rosterYearFilter} onChange={e=>setRosterYearFilter(e.target.value)} className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white p-3 text-sm font-normal normal-case tracking-normal"><option value="all">Miaka yote</option>{Array.from(new Set(students.map(s=>s.academic_year))).sort((a,b)=>b.localeCompare(a)).map(y=><option key={y} value={y}>{y}</option>)}</select>
+            </label>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2.5"><p className="text-sm text-slate-600">Matokeo ya utafutaji: <b className="text-slate-900">{filteredStudents.length}</b> mwanafunzi/wanafunzi</p><button type="button" onClick={()=>{setRosterSearch('');setRosterFormFilter('all');setRosterYearFilter('all')}} className="text-sm font-semibold text-indigo-700 hover:text-indigo-900">Futa vichujio</button></div>
+          {loading ? <div className="py-12 text-center text-sm text-slate-500">Inapakia orodha ya wanafunzi…</div> : filteredStudents.length===0 ? <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 px-4 py-12 text-center"><span className="text-3xl">🔎</span><p className="mt-2 font-semibold text-slate-800">Hakuna mwanafunzi aliyepatikana</p><p className="mt-1 text-sm text-slate-500">Jaribu jina tofauti au ondoa vichujio ulivyoweka.</p></div> : <div className="overflow-x-auto rounded-xl border border-slate-200"><table className="w-full min-w-[760px] text-sm"><thead className="bg-slate-100 text-xs uppercase tracking-wide text-slate-500"><tr><th className="p-3 text-left">Namba</th><th className="p-3 text-left">Jina kamili</th><th className="p-3 text-center">Jinsia</th><th className="p-3 text-left">Kidato</th><th className="p-3 text-center">Mwaka</th><th className="p-3 text-center">Masomo</th><th className="p-3 text-center">Vitendo</th></tr></thead><tbody>{filteredStudents.map(s=><tr key={s.id} className="border-t border-slate-100 transition hover:bg-indigo-50/40"><td className="whitespace-nowrap p-3 font-mono text-xs text-slate-500">{s.student_number}</td><td className="min-w-48 p-3"><p className="font-semibold text-slate-900">{s.full_name}</p></td><td className="p-3 text-center"><span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">{s.sex==='F'?'Msichana':'Mvulana'}</span></td><td className="p-3 text-slate-600">{forms.find(f=>f.id===s.form_id)?.name || '—'}</td><td className="p-3 text-center tabular-nums text-slate-600">{s.academic_year}</td><td className="p-3 text-center"><span className="rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-700">{s.subject_count}</span></td><td className="p-3"><div className="flex justify-center gap-2"><button type="button" onClick={()=>{setEditingStudent(s);setEditFullName(s.full_name);setEditSex(s.sex)}} className="rounded-lg border border-indigo-200 bg-white px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-50">Hariri</button><button type="button" disabled={archiveBusy===s.id} onClick={()=>void archiveStudent(s)} className="rounded-lg border border-rose-200 bg-white px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50">{archiveBusy===s.id?'Inaondoa…':'Ondoa'}</button></div></td></tr>)}</tbody></table></div>}
+          <p className="text-xs leading-5 text-slate-500">Kumbuka: kitendo cha <b>Ondoa</b> humfanya mwanafunzi asiwe kwenye orodha hai; hakifuti historia ya matokeo, masomo au kumbukumbu za miaka iliyopita.</p>
+        </div>
+      </section>}
+
+      {editingStudent && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="edit-student-title">
+        <form onSubmit={saveStudentEdits} className="w-full max-w-lg overflow-hidden rounded-2xl bg-white shadow-2xl">
+          <div className="bg-gradient-to-r from-indigo-950 to-blue-900 p-5 text-white"><p className="text-xs font-semibold uppercase tracking-wider text-blue-200">Student profile</p><h2 id="edit-student-title" className="mt-1 text-xl font-bold">Hariri taarifa za mwanafunzi</h2><p className="mt-1 text-sm text-blue-100">{editingStudent.student_number}</p></div>
+          <div className="space-y-4 p-5">
+            <label className="block text-sm font-semibold text-slate-700">Majina kamili<input required minLength={2} maxLength={180} value={editFullName} onChange={e=>setEditFullName(e.target.value)} className="mt-1.5 w-full rounded-xl border border-slate-300 p-3 font-normal outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"/></label>
+            <label className="block text-sm font-semibold text-slate-700">Jinsia<select value={editSex} onChange={e=>setEditSex(e.target.value as 'F'|'M')} className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white p-3 font-normal"><option value="F">Msichana</option><option value="M">Mvulana</option></select></label>
+            <div className="grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-3 text-sm"><div><p className="text-xs text-slate-500">Kidato</p><p className="font-semibold text-slate-800">{forms.find(f=>f.id===editingStudent.form_id)?.name || '—'}</p></div><div><p className="text-xs text-slate-500">Mwaka</p><p className="font-semibold text-slate-800">{editingStudent.academic_year}</p></div></div>
+            <p className="text-xs leading-5 text-slate-500">Kidato, mwaka na namba ya mwanafunzi vinaonyeshwa hapa kwa ajili ya kulinda historia ya kundi na usajili wa masomo. Mabadiliko ya jina na jinsia pekee ndiyo yanayofanyika kwenye dirisha hili.</p>
+          </div>
+          <div className="flex flex-col-reverse gap-2 border-t border-slate-100 bg-slate-50 p-4 sm:flex-row sm:justify-end"><button type="button" onClick={()=>setEditingStudent(null)} disabled={editBusy} className="rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-700">Ghairi</button><button type="submit" disabled={editBusy} className="rounded-xl bg-indigo-700 px-5 py-3 text-sm font-semibold text-white shadow-sm disabled:opacity-50">{editBusy?'Inahifadhi…':'Hifadhi mabadiliko'}</button></div>
+        </form>
+      </div>}
 
       {activeService==='subjects' && <section className="rounded-2xl border border-violet-100 bg-white p-4 shadow-sm sm:p-5"><h2 className="mb-4 font-bold text-slate-900">Ongeza masomo ya ziada kwa wanafunzi waliopo</h2><details className="rounded-xl border p-4">
             <summary className="cursor-pointer font-semibold text-slate-800">Ongeza masomo kwa wanafunzi waliopo (Excel B)</summary>
