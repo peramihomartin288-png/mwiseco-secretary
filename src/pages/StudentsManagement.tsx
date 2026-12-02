@@ -5,7 +5,7 @@ import * as XLSX from 'xlsx'
 
 type FormRow = { id: string; name: string }
 type SubjectRow = { id: string; name: string }
-type StudentRow = { id: string; student_number: string; full_name: string; sex: 'F' | 'M'; form_id: string; academic_year: string }
+type StudentRow = { id: string; student_number: string; full_name: string; sex: 'F' | 'M'; form_id: string; academic_year: string; subject_count: number }
 type ImportRow = { full_name: string; sex: 'F' | 'M'; subjects: string[] }
 type SubjectImportRow = { full_name:string; sex:'F'|'M'; student_id:string; subject_ids:string[] }
 
@@ -44,18 +44,47 @@ export default function StudentsManagement() {
   async function load() {
     setLoading(true)
     setError('')
-    const [f, s, st] = await Promise.all([
+    const [f, s] = await Promise.all([
       supabase.from('forms').select('id,name').order('name'),
       supabase.from('subjects').select('id,name').order('name'),
-      supabase.from('students').select('id,student_number,full_name,sex,form_id,academic_year').eq('academic_year', academicYear).order('student_number'),
     ])
     if (f.error) setError(f.error.message); else setForms(f.data || [])
     if (s.error) setError(s.error.message); else setSubjects(s.data || [])
-    if (st.error) setError(st.error.message); else setStudents(st.data || [])
+    if (!formId) {
+      setStudents([])
+      setLoading(false)
+      return
+    }
+    const st = await supabase.from('students')
+      .select('id,student_number,full_name,sex,form_id,academic_year')
+      .eq('academic_year', academicYear)
+      .eq('form_id', formId)
+      .order('student_number', { ascending: true })
+    if (st.error) {
+      setError(st.error.message)
+      setStudents([])
+      setLoading(false)
+      return
+    }
+    const studentRows = st.data || []
+    const ids = studentRows.map(row => row.id)
+    let counts = new Map<string, number>()
+    if (ids.length) {
+      const registrations = await supabase.from('student_subjects')
+        .select('student_id')
+        .eq('academic_year', academicYear)
+        .in('student_id', ids)
+      if (registrations.error) setError(registrations.error.message)
+      else {
+        counts = new Map<string, number>()
+        for (const row of registrations.data || []) counts.set(row.student_id, (counts.get(row.student_id) || 0) + 1)
+      }
+    }
+    setStudents(studentRows.map(row => ({ ...row, subject_count: counts.get(row.id) || 0 })))
     setLoading(false)
   }
 
-  useEffect(() => { void load() }, [academicYear])
+  useEffect(() => { void load() }, [academicYear, formId])
 
   const subjectMap = useMemo(() => new Map<string, string>(subjects.map(s => [key(s.name), s.id] as [string, string])), [subjects])
   
@@ -319,8 +348,11 @@ export default function StudentsManagement() {
         <p className="text-xs text-amber-700">Masomo mapya yanawekwa Pending Approval. Miunganisho iliyopo haifutwi wala kubadilishwa.</p>
       </section>
       <section className="rounded-2xl border bg-white p-5 shadow-sm">
-        <div className="mb-4 flex items-center justify-between"><h2 className="text-lg font-bold">Orodha ya Wanafunzi</h2><span className="rounded-full bg-blue-50 px-3 py-1 text-sm font-semibold text-blue-800">{students.length}</span></div>
-        {loading ? <p className="text-sm text-slate-500">Inapakia…</p> : <div className="overflow-x-auto"><table className="w-full text-sm"><thead className="bg-slate-50"><tr><th className="p-3 text-left">Namba</th><th className="p-3 text-left">Jina</th><th className="p-3">Jinsia</th><th className="p-3">Kidato</th></tr></thead><tbody>{students.map(s=><tr key={s.id} className="border-t"><td className="p-3 font-mono">{s.student_number}</td><td className="p-3">{s.full_name}</td><td className="p-3 text-center">{s.sex==='F'?'Msichana':'Mvulana'}</td><td className="p-3 text-center">{forms.find(f=>f.id===s.form_id)?.name||'—'}</td></tr>)}</tbody></table></div>}
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <div><h2 className="text-lg font-bold">Orodha ya Wanafunzi</h2><p className="text-sm text-slate-600">{forms.find(f=>f.id===formId)?.name || 'Chagua kidato'} · Mwaka {academicYear}</p></div>
+          <span className="rounded-full bg-blue-50 px-3 py-1 text-sm font-semibold text-blue-800">Jumla: {students.length}</span>
+        </div>
+        {!formId ? <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">Chagua kidato na mwaka wa masomo hapo juu ili kuona orodha ya wanafunzi.</p> : loading ? <p className="text-sm text-slate-500">Inapakia…</p> : students.length===0 ? <p className="text-sm text-slate-500">Hakuna wanafunzi wa {forms.find(f=>f.id===formId)?.name || 'kidato hiki'} kwa mwaka {academicYear}.</p> : <div className="overflow-x-auto"><table className="w-full text-sm"><thead className="bg-slate-50"><tr><th className="p-3 text-left">Namba</th><th className="p-3 text-left">Jina</th><th className="p-3 text-center">Jinsia</th><th className="p-3 text-center">Idadi ya Masomo</th></tr></thead><tbody>{students.map(s=><tr key={s.id} className="border-t"><td className="p-3 font-mono">{s.student_number}</td><td className="p-3">{s.full_name}</td><td className="p-3 text-center">{s.sex==='F'?'Msichana':'Mvulana'}</td><td className="p-3 text-center font-semibold">{s.subject_count}</td></tr>)}</tbody></table></div>}
       </section>
     </div>
   </AppLayout>
