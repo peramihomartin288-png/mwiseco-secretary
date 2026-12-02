@@ -36,6 +36,7 @@ export default function StudentsManagement() {
   const [subjectImportId,setSubjectImportId]=useState('')
   const [subjectImportRows,setSubjectImportRows]=useState<SubjectImportRow[]>([])
   const [busy, setBusy] = useState(false)
+  const [progressionBusy, setProgressionBusy] = useState(false)
   const [loading, setLoading] = useState(true)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
@@ -221,6 +222,26 @@ export default function StudentsManagement() {
     setMessage(`Wanafunzi ${inserted} wamehifadhiwa. Namba za usajili zimetengenezwa moja kwa moja na mfumo kwa kidato na mwaka wa masomo.`)
   }
 
+  async function advanceAcademicYear() {
+    const fromYear = Number(academicYear)
+    if (!Number.isInteger(fromYear) || fromYear < 2000 || fromYear > 9998) {
+      setError('Weka mwaka sahihi wa masomo kwanza.')
+      return
+    }
+    const toYear = fromYear + 1
+    const confirmed = window.confirm('Una uhakika unataka kuendeleza wanafunzi wote hai wa mwaka ' + fromYear + ' kwenda ' + toYear + '? Form 1→2, Form 2→3, Form 3→4; Form 4 watahitimu na kuwa inactive. Masomo ya mwaka uliopita na historia vitahifadhiwa.')
+    if (!confirmed) return
+    setProgressionBusy(true); setError(''); setMessage('')
+    try {
+      const result = await supabase.rpc('advance_students_academic_year', { p_from_year: fromYear, p_to_year: toYear })
+      if (result.error) throw result.error
+      const data = result.data as { promoted_students?: number; graduated_students?: number; copied_subject_registrations?: number }
+      setAcademicYear(String(toYear))
+      setMessage('Mwaka ' + fromYear + ' umeendelezwa kwenda ' + toYear + '. Wanafunzi waliohamia kidato kinachofuata: ' + (data.promoted_students ?? 0) + '; waliohitimu Form Four: ' + (data.graduated_students ?? 0) + '; usajili wa masomo ulionakiliwa kwa mwaka mpya: ' + (data.copied_subject_registrations ?? 0) + '. Historia ya mwaka uliopita imehifadhiwa.')
+    } catch (e) { setError(e instanceof Error ? e.message : 'Imeshindikana kuendeleza wanafunzi.') }
+    finally { setProgressionBusy(false) }
+  }
+
   async function addOne(event: React.FormEvent) {
     event.preventDefault(); setBusy(true); setError(''); setMessage('')
     try {
@@ -247,6 +268,11 @@ export default function StudentsManagement() {
       </header>
       {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       {message && <p role="status" className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{message}</p>}
+      <section className="rounded-2xl border border-blue-200 bg-white p-5 shadow-sm space-y-3">
+        <div><h2 className="text-lg font-bold">Uendelezaji wa Kidato kwa Mwaka</h2><p className="text-sm text-slate-600">Chagua mwaka wa sasa kisha endeleza kundi lote mara moja. Mfumo utahamisha Form 1→2, Form 2→3 na Form 3→4, huku ukihifadhi historia na masomo ya miaka iliyopita.</p></div>
+        <button type="button" onClick={advanceAcademicYear} disabled={progressionBusy || loading} className="rounded-xl bg-indigo-700 px-5 py-3 font-semibold text-white disabled:opacity-50">{progressionBusy ? "Inaendeleza wanafunzi…" : "Endeleza wanafunzi wa " + academicYear + " kwenda " + (Number(academicYear)+1)}</button>
+        <p className="text-xs text-amber-700">Hatua hii inahusu wanafunzi wote hai wa mwaka uliochaguliwa. Hakikisha umechagua mwaka sahihi kabla ya kuthibitisha.</p>
+      </section>
       <section className="rounded-2xl border bg-white p-5 shadow-sm space-y-4">
         <h2 className="text-lg font-bold">Mipangilio ya Orodha</h2>
         <div className="grid gap-3 sm:grid-cols-2">
