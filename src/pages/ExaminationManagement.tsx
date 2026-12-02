@@ -40,6 +40,7 @@ type EntryRow = {
   student_id: string | null
   student_number: string
   marks: number | string
+  is_abs?: boolean
   updated_at?: string
 }
 type SubjectStat = {
@@ -227,7 +228,7 @@ export default function ExaminationManagement() {
     const entries: EntryRow[] = []
     for (let offset = 0; ; offset += 1000) {
       const { data, error } = await supabase.from('teacher_result_entries')
-        .select('request_subject_id,profile_id,student_id,student_number,marks,updated_at')
+        .select('request_subject_id,profile_id,student_id,student_number,marks,is_abs,updated_at')
         .in('request_subject_id', subjectIds).range(offset, offset + 999)
       if (error) throw error
       const page = (data || []) as EntryRow[]
@@ -257,14 +258,14 @@ export default function ExaminationManagement() {
       const key = row.request_subject_id + ':' + (row.student_id || row.student_number)
       const entry = entryMap.get(key)
       student.expected += 1
-      if (entry) student.grades.push(gradeForMarks(entry.marks, maxMarks, scale))
+      if (entry) student.grades.push(entry.is_abs ? 'ABS' : gradeForMarks(entry.marks, maxMarks, scale))
       students.set(studentKey, student)
       const rows = subjectRoster.get(row.request_subject_id) || []
       rows.push(row)
       subjectRoster.set(row.request_subject_id, rows)
       if (entry) {
         const grades = subjectEntries.get(row.request_subject_id) || []
-        grades.push(gradeForMarks(entry.marks, maxMarks, scale))
+        grades.push(entry.is_abs ? 'ABS' : gradeForMarks(entry.marks, maxMarks, scale))
         subjectEntries.set(row.request_subject_id, grades)
       }
     })
@@ -274,7 +275,7 @@ export default function ExaminationManagement() {
     students.forEach(student => {
       if (student.expected === 0 || student.grades.length !== student.expected) return
       completeStudents += 1
-      const points = student.grades.map(grade => gradePoints[grade] ?? 5).sort((a, b) => a - b)
+      const points = student.grades.filter(grade => grade !== 'ABS').map(grade => gradePoints[grade] ?? 5).sort((a, b) => a - b)
       const bestSeven = points.slice(0, 7)
       const totalPoints = bestSeven.reduce((sum, value) => sum + value, 0) + Math.max(0, 7 - bestSeven.length) * 5
       divisions[divisionForPoints(totalPoints)] += 1
@@ -283,11 +284,12 @@ export default function ExaminationManagement() {
     const subjects: SubjectStat[] = subjectLinks.map(link => {
       const registeredRows = subjectRoster.get(link.id) || []
       const grades = subjectEntries.get(link.id) || []
-      const counts: Record<string, number> = { A: 0, B: 0, C: 0, D: 0, F: 0 }
+      const counts: Record<string, number> = { A: 0, B: 0, C: 0, D: 0, F: 0, ABS: 0 }
       grades.forEach(grade => { counts[grade] = (counts[grade] || 0) + 1 })
       const entered = grades.length
-      const passed = grades.filter(grade => grade !== 'F').length
-      const gradePointValues = grades.map(grade => gradePoints[grade] ?? 5)
+      const scoredGrades = grades.filter(grade => grade !== 'ABS')
+      const passed = scoredGrades.filter(grade => grade !== 'F').length
+      const gradePointValues = scoredGrades.map(grade => gradePoints[grade] ?? 5)
       const gpa = gradePointValues.length
         ? gradePointValues.reduce((sum, value) => sum + value, 0) / gradePointValues.length
         : null
@@ -299,7 +301,7 @@ export default function ExaminationManagement() {
         entered,
         grades: counts,
         passed,
-        passRate: entered ? (passed / entered) * 100 : null,
+        passRate: scoredGrades.length ? (passed / scoredGrades.length) * 100 : null,
         gpa: gpa === null ? '—' : gpa.toFixed(4),
         competency: competencyForGpa(gpa)
       }
@@ -592,7 +594,7 @@ export default function ExaminationManagement() {
                               <td className="px-3 py-3 font-semibold text-slate-800">{subject.name}</td>
                               <td className="px-3 py-3 tabular-nums">{subject.registered}</td>
                               <td className="px-3 py-3 tabular-nums">{subject.entered}</td>
-                              {['A', 'B', 'C', 'D', 'F'].map(grade => <td key={grade} className="px-3 py-3 tabular-nums">{subject.grades[grade] || 0}</td>)}
+                              {['A', 'B', 'C', 'D', 'F', 'ABS'].map(grade => <td key={grade} className="px-3 py-3 tabular-nums">{subject.grades[grade] || 0}</td>)}
                               <td className="px-3 py-3 font-semibold tabular-nums">{subject.passed}</td>
                               <td className="px-3 py-3 tabular-nums">{subject.passRate === null ? '—' : subject.passRate.toFixed(1) + '%'}</td>
                               <td className="px-3 py-3 tabular-nums">{subject.gpa}</td>
