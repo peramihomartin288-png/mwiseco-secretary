@@ -318,9 +318,16 @@ export default function StudentsManagement() {
     if (!confirmed) return
     setProgressionBusy(true); setError(''); setMessage('')
     try {
-      const result = await supabase.rpc('advance_students_academic_year', { p_from_year: fromYear, p_to_year: toYear })
-      if (result.error) throw result.error
-      const data = result.data as { promoted_students?: number; graduated_students?: number; copied_subject_registrations?: number }
+      const { data: response, error: requestError } = await supabase.functions.invoke('mwiseco-admin-api', {
+        body: {
+          action: 'advance_academic_year',
+          payload: { from_year: fromYear, to_year: toYear },
+        },
+      })
+      if (requestError || response?.error) {
+        throw new Error(response?.error || requestError?.message || 'Imeshindikana kuendeleza wanafunzi.')
+      }
+      const data = response.data as { promoted_students?: number; graduated_students?: number; copied_subject_registrations?: number }
       setAcademicYear(String(toYear))
       setMessage('Mwaka ' + fromYear + ' umeendelezwa kwenda ' + toYear + '. Wanafunzi waliohamia kidato kinachofuata: ' + (data.promoted_students ?? 0) + '; waliohitimu Form Four: ' + (data.graduated_students ?? 0) + '; usajili wa masomo ulionakiliwa kwa mwaka mpya: ' + (data.copied_subject_registrations ?? 0) + '. Historia ya mwaka uliopita imehifadhiwa.')
     } catch (e) { setError(e instanceof Error ? e.message : 'Imeshindikana kuendeleza wanafunzi.') }
