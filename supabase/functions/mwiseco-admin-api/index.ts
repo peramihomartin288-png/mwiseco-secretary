@@ -212,6 +212,39 @@ async function handleAuth(req: Request): Promise<Response> {
   if (action === "login") return await handleLogin(body, req)
 
   const token = String(body.token ?? req.headers.get("x-mwiseco-admin-session") ?? "")
+  if (action === "advance_academic_year") {
+    const session = await getSession(token, true)
+    if (!session) return json({ error: "Kikao cha Katibu kimeisha. Ingia tena." }, 401)
+
+    const payload = body.payload as Record<string, unknown>
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+      return json({ error: "Taarifa za mwaka wa masomo hazijakamilika." }, 400)
+    }
+
+    const fromYear = Number(payload.from_year)
+    const toYear = Number(payload.to_year)
+    if (!Number.isInteger(fromYear) || !Number.isInteger(toYear) ||
+        fromYear < 2000 || fromYear > 9998 || toYear !== fromYear + 1) {
+      return json({ error: "Miaka ya masomo si sahihi. Mwaka mpya lazima ufuate mwaka wa sasa." }, 400)
+    }
+
+    const response = await db("rpc/advance_students_academic_year", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ p_from_year: fromYear, p_to_year: toYear }),
+    })
+    const result = await response.text()
+    if (!response.ok) {
+      let message = "Imeshindikana kuendeleza wanafunzi."
+      try { message = JSON.parse(result)?.message || message } catch {}
+      console.error("academic year progression failed", response.status, result.slice(0, 500))
+      return json({ error: message }, response.status)
+    }
+
+    let data: unknown = {}
+    try { data = result ? JSON.parse(result) : {} } catch {}
+    return json({ ok: true, data })
+  }
   if (action === "save_teacher_forms") {
     const session = await getSession(token, true)
     if (!session) return json({ error: "Kikao cha Katibu kimeisha. Ingia tena." }, 401)
