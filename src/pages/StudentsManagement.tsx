@@ -329,6 +329,7 @@ export default function StudentsManagement() {
       }
       const data = response.data as { promoted_students?: number; graduated_students?: number; copied_subject_registrations?: number }
       setAcademicYear(String(toYear))
+      await load()
       setMessage('Mwaka ' + fromYear + ' umeendelezwa kwenda ' + toYear + '. Wanafunzi waliohamia kidato kinachofuata: ' + (data.promoted_students ?? 0) + '; waliohitimu Form Four: ' + (data.graduated_students ?? 0) + '; usajili wa masomo ulionakiliwa kwa mwaka mpya: ' + (data.copied_subject_registrations ?? 0) + '. Historia ya mwaka uliopita imehifadhiwa.')
     } catch (e) { setError(e instanceof Error ? e.message : 'Imeshindikana kuendeleza wanafunzi.') }
     finally { setProgressionBusy(false) }
