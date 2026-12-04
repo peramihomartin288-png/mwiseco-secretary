@@ -151,7 +151,7 @@ export default function StaffCommunication() {
         const current = new Uint8Array(subscription.options.applicationServerKey)
         let binary = ''
         current.forEach(byte => { binary += String.fromCharCode(byte) })
-        const currentKey = btoa(binary).replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/g, '')
+        const currentKey = btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '')
         if (currentKey !== config.publicKey) {
           await subscription.unsubscribe()
           subscription = null
