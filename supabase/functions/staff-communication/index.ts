@@ -33,19 +33,50 @@ async function rows(path: string) {
   if (!response.ok) throw new Error("Database read failed")
   return response.json()
 }
-async function push(profileId: string, payload: Record<string, unknown>) {
-  if (!VAPID_SUBJECT || !VAPID_PUBLIC || !VAPID_PRIVATE) return
-  const subscriptions = await rows("staff_push_subscriptions?select=id,endpoint,p256dh,auth&owner_type=eq.teacher&owner_profile_id=eq." + encodeURIComponent(profileId))
-  webpush.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC, VAPID_PRIVATE)
-  await Promise.allSettled(subscriptions.map(async (item: any) => {
+type PushDeliveryResult = { configured: boolean; subscriptions: number; sent: number; failed: number; expired: number }
+
+function vapidConfigurationIsValid(): boolean {
+  if (!VAPID_SUBJECT || !VAPID_PUBLIC || !VAPID_PRIVATE) return false
+  try {
+    webpush.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC, VAPID_PRIVATE)
+    return true
+  } catch {
+    return false
+  }
+}
+
+async function deliverPush(filter: string, payload: Record<string, unknown>): Promise<PushDeliveryResult> {
+  if (!vapidConfigurationIsValid()) return { configured: false, subscriptions: 0, sent: 0, failed: 0, expired: 0 }
+  const subscriptions = await rows("staff_push_subscriptions?select=id,endpoint,p256dh,auth&" + filter)
+  const outcomes = await Promise.all(subscriptions.map(async (item: any) => {
     try {
       await webpush.sendNotification({ endpoint: item.endpoint, keys: { p256dh: item.p256dh, auth: item.auth } }, JSON.stringify(payload))
+      return "sent"
     } catch (error) {
       const status = Number((error as { statusCode?: number })?.statusCode ?? 0)
-      if (status === 404 || status === 410) await db("staff_push_subscriptions?id=eq." + encodeURIComponent(item.id), { method: "DELETE" })
-      else console.error("Push delivery failed", status)
+      if (status === 404 || status === 410) {
+        await db("staff_push_subscriptions?id=eq." + encodeURIComponent(item.id), { method: "DELETE" })
+        return "expired"
+      }
+      console.error("Push delivery failed", status)
+      return "failed"
     }
   }))
+  return {
+    configured: true,
+    subscriptions: subscriptions.length,
+    sent: outcomes.filter((item: string) => item === "sent").length,
+    failed: outcomes.filter((item: string) => item === "failed").length,
+    expired: outcomes.filter((item: string) => item === "expired").length,
+  }
+}
+
+async function push(profileId: string, payload: Record<string, unknown>) {
+  return deliverPush("owner_type=eq.teacher&owner_profile_id=eq." + encodeURIComponent(profileId), payload)
+}
+
+async function pushSecretary(payload: Record<string, unknown>) {
+  return deliverPush("owner_type=eq.secretary&owner_email=eq." + encodeURIComponent(SECRETARY_EMAIL), payload)
 }
 async function notifyTeacher(profileId: string, title: string, message: string, payload: Record<string, unknown>) {
   const response = await db("staff_notifications", {
@@ -80,6 +111,22 @@ Deno.serve(async (req: Request) => {
     })
     if (!renewed.ok) return json({ error: "Session imeisha. Ingia tena." }, 401)
 
+    if (action === "staff_push_config") {
+      const configured = vapidConfigurationIsValid()
+      return json({ configured, publicKey: configured ? VAPID_PUBLIC : "" })
+    }
+    if (action === "staff_push_test") {
+      const result = await pushSecretary({
+        title: "MWISECO Secretary",
+        body: "Arifa za simu zimeunganishwa kikamilifu kwenye kifaa hiki.",
+        url: "/dashboard/staff-communication",
+        tag: "mwiseco-secretary-push-test",
+      })
+      if (!result.configured) return json({ error: "Mipangilio ya VAPID haijakamilika au si sahihi.", ...result }, 503)
+      if (result.subscriptions === 0) return json({ error: "Kifaa hiki hakijasajiliwa kupokea arifa.", ...result }, 409)
+      if (result.sent === 0) return json({ error: "Arifa ya majaribio haikutumwa. Hakiki VAPID key na subscription.", ...result }, 502)
+      return json({ ok: true, ...result })
+    }
     if (action === "staff_list_teachers") {
       const credentials = await rows("teacher_credentials?select=profile_id&is_active=eq.true")
       const ids: string[] = [...new Set<string>(credentials.map((row: any) => String(row.profile_id)))]
