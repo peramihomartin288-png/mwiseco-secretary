@@ -4,7 +4,6 @@ import AppLayout from '../components/layout/AppLayout'
 import { supabase } from '../lib/supabase'
 
 const SESSION_KEY = 'mwiseco_admin_session'
-const VAPID_KEY = import.meta.env.VITE_VAPID_PUBLIC_KEY || ''
 
 type StaffTeacher = {
   id: string
@@ -53,6 +52,7 @@ export default function StaffCommunication() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [pushEnabled, setPushEnabled] = useState(false)
+  const [pushNotice, setPushNotice] = useState('')
 
   useEffect(() => {
     if (!('serviceWorker' in navigator) || !('PushManager' in window)) return
@@ -135,20 +135,32 @@ export default function StaffCommunication() {
   async function enablePush() {
     setBusy(true)
     setError('')
+    setPushNotice('')
     try {
-      if (!VAPID_KEY) throw new Error('Weka VITE_VAPID_PUBLIC_KEY kwenye Cloudflare Pages environment variables.')
-      if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
-        throw new Error('Kivinjari hiki hakitumii Push Notifications.')
+      if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+        throw new Error('Kivinjari hiki hakitumii Push Notifications. Tumia Chrome kwenye Android.')
       }
       if (await Notification.requestPermission() !== 'granted') {
-        throw new Error('Ruhusa ya notifications haijatolewa.')
+        throw new Error('Ruhusa ya notifications haijatolewa. Iwashe kwenye mipangilio ya simu/kivinjari.')
       }
+      const config = await callStaff('staff_push_config')
+      if (!config?.configured || !config?.publicKey) throw new Error('VAPID haijasanidiwa vizuri kwenye Supabase.')
       const registration = await navigator.serviceWorker.ready
       let subscription = await registration.pushManager.getSubscription()
+      if (subscription?.options?.applicationServerKey) {
+        const current = new Uint8Array(subscription.options.applicationServerKey)
+        let binary = ''
+        current.forEach(byte => { binary += String.fromCharCode(byte) })
+        const currentKey = btoa(binary).replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/g, '')
+        if (currentKey !== config.publicKey) {
+          await subscription.unsubscribe()
+          subscription = null
+        }
+      }
       if (!subscription) {
         subscription = await registration.pushManager.subscribe({
           userVisibleOnly: true,
-          applicationServerKey: decodeKey(VAPID_KEY),
+          applicationServerKey: decodeKey(config.publicKey),
         })
       }
       await callStaff('staff_push_subscribe', {
@@ -156,8 +168,25 @@ export default function StaffCommunication() {
         userAgent: navigator.userAgent,
       })
       setPushEnabled(true)
+      setPushNotice('Usajili umehifadhiwa. Inatuma arifa ya majaribio…')
+      const test = await callStaff('staff_push_test')
+      setPushNotice(test.sent > 0 ? 'Arifa za simu zimewashwa na jaribio limefanikiwa.' : 'Usajili umehifadhiwa lakini jaribio halijathibitishwa.')
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Imeshindikana kuwasha push.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function testPushAgain() {
+    setBusy(true)
+    setError('')
+    setPushNotice('')
+    try {
+      const result = await callStaff('staff_push_test')
+      setPushNotice(result.sent > 0 ? 'Arifa ya majaribio imetumwa kwenye kifaa hiki.' : 'Arifa haikutumwa.')
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Jaribio la arifa limeshindwa.')
     } finally {
       setBusy(false)
     }
@@ -263,10 +292,14 @@ export default function StaffCommunication() {
               <h2 className="font-bold text-slate-900">Taarifa za Walimu</h2>
               <p className="text-xs text-slate-500">Ujumbe na taarifa za maendeleo ya kazi.</p>
             </div>
-            <button type="button" disabled={busy} onClick={pushEnabled ? disablePush : enablePush} className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold">
-              {pushEnabled ? 'Zima Push' : 'Washa Push Notifications'}
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              {pushEnabled ? <button type="button" disabled={busy} onClick={testPushAgain} className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold">Jaribu notification</button> : null}
+              <button type="button" disabled={busy} onClick={pushEnabled ? disablePush : enablePush} className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold">
+                {pushEnabled ? 'Zima Push' : 'Washa Push Notifications'}
+              </button>
+            </div>
           </div>
+          {pushNotice ? <p className="mb-3 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-700">{pushNotice}</p> : null}
           <div className="space-y-2">
             {notifications.map(item => (
               <article key={item.id} className="flex items-start justify-between gap-3 rounded-xl border border-slate-100 p-3">
