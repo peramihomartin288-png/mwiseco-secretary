@@ -47,7 +47,13 @@ function vapidConfigurationIsValid(): boolean {
 
 async function deliverPush(filter: string, payload: Record<string, unknown>): Promise<PushDeliveryResult> {
   if (!vapidConfigurationIsValid()) return { configured: false, subscriptions: 0, sent: 0, failed: 0, expired: 0 }
-  const subscriptions = await rows("staff_push_subscriptions?select=id,endpoint,p256dh,auth&" + filter)
+  let subscriptions: any[]
+  try {
+    subscriptions = await rows("staff_push_subscriptions?select=id,endpoint,p256dh,auth&" + filter)
+  } catch {
+    console.error("Push subscription lookup failed")
+    return { configured: true, subscriptions: 0, sent: 0, failed: 1, expired: 0 }
+  }
   const outcomes = await Promise.all(subscriptions.map(async (item: any) => {
     try {
       await webpush.sendNotification({ endpoint: item.endpoint, keys: { p256dh: item.p256dh, auth: item.auth } }, JSON.stringify(payload))
@@ -55,7 +61,7 @@ async function deliverPush(filter: string, payload: Record<string, unknown>): Pr
     } catch (error) {
       const status = Number((error as { statusCode?: number })?.statusCode ?? 0)
       if (status === 404 || status === 410) {
-        await db("staff_push_subscriptions?id=eq." + encodeURIComponent(item.id), { method: "DELETE" })
+        try { await db("staff_push_subscriptions?id=eq." + encodeURIComponent(item.id), { method: "DELETE" }) } catch { /* stale endpoint cleanup is best effort */ }
         return "expired"
       }
       console.error("Push delivery failed", status)
