@@ -84,8 +84,27 @@ async function push(profileId: string, payload: Record<string, unknown>) {
 async function pushSecretary(payload: Record<string, unknown>) {
   return deliverPush("owner_type=eq.secretary&owner_email=eq." + encodeURIComponent(SECRETARY_EMAIL), payload)
 }
+async function broadcastTeacherInbox(profileId: string, payload: Record<string, unknown>) {
+  try {
+    const response = await fetch(URL.replace(/\/$/, "") + "/realtime/v1/api/broadcast", {
+      method: "POST",
+      headers: { apikey: KEY, Authorization: "Bearer " + KEY, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        messages: [{
+          topic: "teacher-inbox:" + profileId,
+          event: "chat_update",
+          payload,
+        }],
+      }),
+    })
+    if (!response.ok) console.error("Teacher inbox realtime broadcast failed", response.status, (await response.text()).slice(0, 250))
+  } catch (error) {
+    console.error("Teacher inbox realtime broadcast request failed", error)
+  }
+}
+
 async function notifyTeacher(profileId: string, title: string, message: string, payload: Record<string, unknown>) {
-  const response = await db("staff_notifications", {
+  const notificationResult = await db("staff_notifications", {
     method: "POST",
     headers: { "Content-Type": "application/json", Prefer: "return=minimal" },
     body: JSON.stringify({
@@ -93,8 +112,27 @@ async function notifyTeacher(profileId: string, title: string, message: string, 
       title, message, event_type: "staff_message", payload,
     }),
   })
-  if (!response.ok) throw new Error("Could not save notification")
-  await push(profileId, { title, body: message, url: "/taarifa", tag: "staff-message" })
+  if (!notificationResult.ok) {
+    console.error("Could not save teacher notification", notificationResult.status, (await notificationResult.text()).slice(0, 250))
+  } else {
+    await broadcastTeacherInbox(profileId, payload)
+  }
+  const pushResult = await push(profileId, {
+    title,
+    body: message,
+    url: "/taarifa",
+    tag: "staff-message-" + crypto.randomUUID(),
+  })
+  if (!pushResult.sent) {
+    console.warn("Secretary-to-teacher push was not delivered", {
+      profileId,
+      subscriptions: pushResult.subscriptions,
+      sent: pushResult.sent,
+      failed: pushResult.failed,
+      expired: pushResult.expired,
+      configured: pushResult.configured,
+    })
+  }
 }
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors })
