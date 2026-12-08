@@ -141,48 +141,73 @@ export function generateTimetable(
       warnings.push(`${task.allocation.subject_name}: jina la mwalimu halipo.`)
       continue
     }
-    for (let occurrence = 0; occurrence < task.count; occurrence++) {
-      const candidates: Array<{ day: number; period: PeriodTemplate; score: number }> = []
-      for (let day = 1; day <= 5; day++) {
-        for (const period of PERIODS) {
-          const cellKey = `${task.stream}::${day}::${period.number}`
-          if (occupiedCells.has(cellKey)) continue
-          if (teachers.some(teacher => teacherBusy.has(`${teacher}::${day}::${period.number}`))) continue
-          const countKey = `${task.allocation.id}::${task.stream}::${day}`
-          const sameSubjectThatDay = subjectDayCount.get(countKey) || 0
-          const sameSubjectAdjacent = slots.some(slot =>
-            slot.stream === task.stream &&
-            slot.day_of_week === day &&
-            slot.allocation_id === task.allocation.id &&
-            Math.abs(slot.period_no - period.number) === 1
-          )
-          const score = sameSubjectThatDay * 100 + (sameSubjectAdjacent ? 18 : 0) + period.number * 0.01 + day * 0.001
-          candidates.push({ day, period, score })
+
+    let remaining = task.count
+    while (remaining > 0) {
+      // Most lessons in the supplied school timetable are taught as double periods.
+      // Keep double periods inside a continuous block, never across break or lunch.
+      let blockSize = remaining >= 2 ? 2 : 1
+      let chosen: { day: number; period: PeriodTemplate; score: number } | undefined
+
+      const findCandidate = (size: number) => {
+        const candidates: Array<{ day: number; period: PeriodTemplate; score: number }> = []
+        for (let day = 1; day <= 5; day++) {
+          for (const period of PERIODS) {
+            const secondPeriod = size === 2 ? PERIODS.find(item => item.number === period.number + 1) : undefined
+            if (size === 2 && (!secondPeriod || period.number === 4 || period.number === 8)) continue
+
+            const block = size === 2 ? [period, secondPeriod!] : [period]
+            const unavailable = block.some(item => {
+              const key = `${task.stream}::${day}::${item.number}`
+              return occupiedCells.has(key) ||
+                teachers.some(teacher => teacherBusy.has(`${teacher}::${day}::${item.number}`))
+            })
+            if (unavailable) continue
+
+            const countKey = `${task.allocation.id}::${task.stream}::${day}`
+            const sameSubjectThatDay = subjectDayCount.get(countKey) || 0
+            const score = sameSubjectThatDay * 100 + period.number * 0.01 + day * 0.001
+            candidates.push({ day, period, score })
+          }
         }
+        candidates.sort((a, b) => a.score - b.score)
+        return candidates[0]
       }
-      candidates.sort((a, b) => a.score - b.score)
-      const chosen = candidates[0]
+
+      chosen = findCandidate(blockSize)
+      // If a double period cannot fit, try a single period rather than leaving
+      // usable timetable space empty; the weekly-period validator still checks totals.
+      if (!chosen && blockSize === 2) {
+        blockSize = 1
+        chosen = findCandidate(blockSize)
+      }
       if (!chosen) {
-        warnings.push(`${task.allocation.subject_name} – Mkondo ${task.stream}: kipindi ${occurrence + 1} kati ya ${task.count} hakikuweza kupangwa bila mgongano wa mwalimu.`)
-        continue
+        warnings.push(`${task.allocation.subject_name} – Mkondo ${task.stream}: vipindi ${task.count - remaining + 1} hadi ${task.count} havikuweza kupangwa bila mgongano wa mwalimu.`)
+        break
       }
-      const cellKey = `${task.stream}::${chosen.day}::${chosen.period.number}`
-      occupiedCells.add(cellKey)
-      for (const teacher of teachers) teacherBusy.add(`${teacher}::${chosen.day}::${chosen.period.number}`)
+
+      const block = blockSize === 2
+        ? [chosen.period, PERIODS.find(item => item.number === chosen!.period.number + 1)!]
+        : [chosen.period]
       const countKey = `${task.allocation.id}::${task.stream}::${chosen.day}`
-      subjectDayCount.set(countKey, (subjectDayCount.get(countKey) || 0) + 1)
-      slots.push({
-        allocation_id: task.allocation.id,
-        stream: task.stream,
-        day_of_week: chosen.day,
-        period_no: chosen.period.number,
-        start_time: chosen.period.start,
-        end_time: chosen.period.end,
-        subject_id: task.allocation.subject_id,
-        subject_name: task.allocation.subject_name,
-        teacher_profile_id: task.allocation.teacher_profile_id,
-        teacher_name: task.allocation.teacher_name,
-      })
+      for (const period of block) {
+        occupiedCells.add(`${task.stream}::${chosen.day}::${period.number}`)
+        for (const teacher of teachers) teacherBusy.add(`${teacher}::${chosen.day}::${period.number}`)
+        slots.push({
+          allocation_id: task.allocation.id,
+          stream: task.stream,
+          day_of_week: chosen.day,
+          period_no: period.number,
+          start_time: period.start,
+          end_time: period.end,
+          subject_id: task.allocation.subject_id,
+          subject_name: task.allocation.subject_name,
+          teacher_profile_id: task.allocation.teacher_profile_id,
+          teacher_name: task.allocation.teacher_name,
+        })
+      }
+      subjectDayCount.set(countKey, (subjectDayCount.get(countKey) || 0) + blockSize)
+      remaining -= blockSize
     }
   }
   slots.sort((a, b) => a.stream.localeCompare(b.stream) || a.day_of_week - b.day_of_week || a.period_no - b.period_no)
