@@ -480,7 +480,7 @@ export default function TimetableManagement() {
             {unlinkedTeachers.length > 0 && (
               <section className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
                 <p className="font-bold">Walimu bado hawajaunganishwa na Teacher App</p>
-                <p className="mt-1">Ratiba inahifadhi majina haya kutoka Teacher Allocation. Kwa kuwa baadhi ya Teacher Profile IDs hazijaunganishwa, ratiba binafsi kwenye Teacher App itahitaji hatua ya kuoanisha akaunti za walimu.</p>
+                <p className="mt-1">Ratiba inahifadhi majina haya kutoka Teacher Allocation. Kwa sasa rekodi zote za Teacher Allocation 2027 hazina Teacher Profile ID. Ratiba itahifadhi majina ya walimu; kuonyesha ratiba binafsi kwenye Teacher App kutahitaji kuoanisha kila jina na akaunti yake.</p>
                 <p className="mt-2 text-xs">Walimu wasio na profile link: {unlinkedTeachers.slice(0, 8).join(' · ')}{unlinkedTeachers.length > 8 ? ' …' : ''}</p>
               </section>
             )}
