@@ -436,20 +436,20 @@ export default function TimetableManagement() {
           <div className="grid gap-4 md:grid-cols-3">
             <label className="block text-sm font-semibold text-slate-700">
               Kidato
-              <select value={formId} onChange={event => { setFormId(event.target.value); setSavedId(null); setEditingId(null); setSlots([]); setAllocations([]) }} className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+              <select value={formId} onChange={event => { setFormId(event.target.value); setSavedId(null); setEditingId(null); setSelectedStream('A'); setSlots([]); setAllocations([]); setOtherPublishedSlots([]); setGeneratorWarnings([]) }} className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
                 <option value="">Chagua kidato</option>
                 {forms.map(form => <option key={form.id} value={form.id}>{form.name}</option>)}
               </select>
             </label>
             <label className="block text-sm font-semibold text-slate-700">
               Idadi ya mikondo
-              <select value={streamCount} onChange={event => { setStreamCount(event.target.value); setSelectedStream('A'); setSavedId(null); setEditingId(null); setSlots([]) }} className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+              <select value={streamCount} onChange={event => { setStreamCount(event.target.value); setSelectedStream('A'); setSavedId(null); setEditingId(null); setSlots([]); setAllocations([]); setOtherPublishedSlots([]); setGeneratorWarnings([]) }} className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
                 {[1, 2, 3, 4, 5, 6].map(count => <option key={count} value={count}>{count} {count === 1 ? 'mkondo' : 'mikondo'}</option>)}
               </select>
             </label>
             <label className="block text-sm font-semibold text-slate-700">
               Mwaka wa masomo
-              <input value={academicYear} onChange={event => { setAcademicYear(event.target.value); setSavedId(null); setEditingId(null) }} inputMode="numeric" maxLength={4} className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100" />
+              <input value={academicYear} onChange={event => { setAcademicYear(event.target.value); setSavedId(null); setEditingId(null); setSlots([]); setAllocations([]); setOtherPublishedSlots([]); setGeneratorWarnings([]) }} inputMode="numeric" maxLength={4} className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100" />
             </label>
           </div>
           <div className="mt-4 flex flex-wrap items-center gap-2">
