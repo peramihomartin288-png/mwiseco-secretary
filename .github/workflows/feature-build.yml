@@ -2,10 +2,11 @@ name: Feature branch build
 on:
   push:
     branches:
-      - feat/secretary-teacher-communication
+      - 'feat/**'
+      - 'feature/**'
   pull_request:
     branches:
-      - feat/secretary-teacher-communication
+      - main
   workflow_dispatch:
 permissions:
   contents: read

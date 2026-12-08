@@ -491,6 +491,7 @@ const allowedTables = new Set([
   "student_import_batches", "students", "student_subjects",
   "result_requests", "result_request_subjects", "result_request_students",
   "teacher_result_entries", "teacher_result_progress", "teacher_notifications",
+  "teaching_allocations_2027", "timetables", "timetable_slots",
 ])
 
 async function proxyRest(req: Request, restPath: string, url: URL): Promise<Response> {
