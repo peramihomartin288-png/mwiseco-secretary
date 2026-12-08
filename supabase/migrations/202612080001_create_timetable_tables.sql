@@ -39,8 +39,24 @@ create index if not exists timetable_slots_teacher_time_idx
 create index if not exists timetable_slots_timetable_stream_idx
   on public.timetable_slots (timetable_id, stream, day_of_week, period_no);
 
+create index if not exists teaching_allocations_2027_subject_id_idx
+  on public.teaching_allocations_2027 (subject_id);
+create index if not exists teaching_allocations_2027_teacher_profile_id_idx
+  on public.teaching_allocations_2027 (teacher_profile_id);
+create index if not exists timetable_slots_allocation_id_idx
+  on public.timetable_slots (allocation_id);
+create index if not exists timetable_slots_subject_id_idx
+  on public.timetable_slots (subject_id);
+create index if not exists timetable_slots_teacher_profile_id_idx
+  on public.timetable_slots (teacher_profile_id);
+
 alter table public.timetables enable row level security;
 alter table public.timetable_slots enable row level security;
+-- The legacy allocation table is used by the Secretary edge-function proxy only.
+-- Remove direct client grants and require the server-side Secretary session.
+alter table public.teaching_allocations_2027 enable row level security;
+revoke all on public.teaching_allocations_2027 from anon, authenticated;
+grant select, insert, update, delete on public.teaching_allocations_2027 to service_role;
 
 revoke all on public.timetables from anon, authenticated;
 revoke all on public.timetable_slots from anon, authenticated;
