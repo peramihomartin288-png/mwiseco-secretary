@@ -1,11 +1,10 @@
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import * as XLSX from 'xlsx'
 import AppLayout from '../components/layout/AppLayout'
 import { supabase } from '../lib/supabase'
 import {
   PERIODS,
   SCHOOL_DAYS,
-  STREAM_LABELS,
   expandAllocationStreams,
   generateTimetable,
   streamLabels,
@@ -484,7 +483,7 @@ export default function TimetableManagement() {
                   </thead>
                   <tbody>
                     {PERIODS.map(period => (
-                      <>
+                      <Fragment key={`period-group-${period.number}`}>
                         <tr key={`period-${period.number}`} className="border-b border-slate-100">
                           <td className="bg-slate-50 px-3 py-2.5 font-bold text-slate-700">{period.number}</td>
                           <td className="whitespace-nowrap px-3 py-2.5 text-xs font-semibold text-slate-500">{period.label}</td>
@@ -508,7 +507,7 @@ export default function TimetableManagement() {
                         </tr>
                         {period.number === 4 && <TemplateBreak key="break" label="BREAK" time="10:20–10:50" />}
                         {period.number === 8 && <TemplateBreak key="lunch" label="LUNCH" time="13:30–14:10" />}
-                      </>
+                      </Fragment>
                     ))}
                   </tbody>
                 </table>
