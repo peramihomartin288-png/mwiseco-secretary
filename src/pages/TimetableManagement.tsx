@@ -372,6 +372,10 @@ export default function TimetableManagement() {
     }
   }
 
+  function exportPdf() {
+    window.print()
+  }
+
   function exportExcel() {
     const rows: Array<Array<string | number>> = [
       ['MWISHO WA SHAMBA SECONDARY SCHOOL'],
@@ -410,7 +414,50 @@ export default function TimetableManagement() {
 
   return (
     <AppLayout>
-      <div className="mx-auto max-w-7xl space-y-6 pb-10">
+      <style>{`
+        @media print {
+          body * { visibility: hidden !important; }
+          #timetable-print-view, #timetable-print-view * { visibility: visible !important; }
+          #timetable-print-view { display: block !important; position: absolute; inset: 0; width: 100%; padding: 12mm; background: #fff; color: #111827; }
+          #timetable-print-view table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 10px; }
+          #timetable-print-view th, #timetable-print-view td { border: 1px solid #9ca3af; padding: 7px 5px; text-align: left; vertical-align: top; }
+          #timetable-print-view th { background: #e5e7eb !important; print-color-adjust: exact; }
+          #timetable-print-view .print-break { background: #f3f4f6 !important; text-align: center; font-weight: 700; print-color-adjust: exact; }
+          @page { size: landscape; margin: 10mm; }
+        }
+      `}</style>
+      <div id="timetable-print-view" className="hidden">
+        <h1 className="mb-1 text-center text-xl font-bold">MWISHO WA SHAMBA SECONDARY SCHOOL</h1>
+        <p className="mb-1 text-center text-sm font-semibold">TIMETABLE · {selectedForm?.name || ''} · {academicYear}</p>
+        <p className="mb-4 text-center text-sm">Mkondo {selectedStream}</p>
+        <table>
+          <thead>
+            <tr>
+              <th style={{ width: '7%' }}>Kipindi</th>
+              <th style={{ width: '14%' }}>Muda</th>
+              {SCHOOL_DAYS.map(day => <th key={day.id}>{day.label}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {PERIODS.map(period => (
+              <Fragment key={`print-period-${period.number}`}>
+                <tr>
+                  <td>{period.number}</td>
+                  <td>{period.label}</td>
+                  {SCHOOL_DAYS.map(day => {
+                    const slot = slotsByCell.get(cellKey(selectedStream, day.id, period.number))
+                    return <td key={day.id}>{slot ? <><strong>{slot.subject_name}</strong><br />{slot.teacher_name}</> : ''}</td>
+                  })}
+                </tr>
+                {period.number === 4 && <tr><td colSpan={7} className="print-break">BREAK · 10:20–10:50</td></tr>}
+                {period.number === 8 && <tr><td colSpan={7} className="print-break">LUNCH · 13:30–14:10</td></tr>}
+              </Fragment>
+            ))}
+          </tbody>
+        </table>
+        <p className="mt-5 text-xs">Mwisho wa Shamba Secondary School · Timetable {academicYear}</p>
+      </div>
+      <div className="mx-auto max-w-7xl space-y-6 pb-10 print:hidden">
         <header className="overflow-hidden rounded-3xl bg-slate-950 px-6 py-7 text-white shadow-xl sm:px-8">
           <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
             <div>
@@ -550,6 +597,7 @@ export default function TimetableManagement() {
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <button onClick={exportExcel} className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Pakua Excel</button>
+                  <button onClick={exportPdf} className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Print / Save PDF</button>
                   <button disabled={saving || !slots.length} onClick={() => void saveDraft()} className="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-bold text-white hover:bg-slate-800 disabled:opacity-50">{saving ? 'Inahifadhi…' : 'Hifadhi Draft'}</button>
                   <button disabled={publishing || !savedId || validationIssues.length > 0} onClick={() => void publish()} className="rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-40">{publishing ? 'Inachapisha…' : 'Publish Timetable'}</button>
                 </div>
