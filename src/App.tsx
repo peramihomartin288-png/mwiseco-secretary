@@ -12,6 +12,7 @@ const MessagesList = lazy(() => import('./pages/messages/MessagesList'))
 const StaffCommunication = lazy(() => import('./pages/StaffCommunication'))
 const StudentsManagement = lazy(() => import('./pages/StudentsManagement'))
 const TeacherAssignments = lazy(() => import('./pages/TeacherAssignments'))
+const TimetableManagement = lazy(() => import('./pages/TimetableManagement'))
 const ResultsRequests = lazy(() => import('./pages/ResultsRequests'))
 const AcademicAnalytics = lazy(() => import('./pages/AcademicAnalytics'))
 const ExaminationManagement = lazy(() => import('./pages/ExaminationManagement'))
@@ -77,6 +78,7 @@ export default function App() {
           <Route path="/dashboard/staff-communication" element={isLoggedIn ? <StaffCommunication /> : <Navigate to="/login" replace />} />
           <Route path="/dashboard/students" element={isLoggedIn ? <StudentsManagement /> : <Navigate to="/login" replace />} />
           <Route path="/dashboard/teacher-assignments" element={isLoggedIn ? <TeacherAssignments /> : <Navigate to="/login" replace />} />
+          <Route path="/dashboard/timetable" element={isLoggedIn ? <TimetableManagement /> : <Navigate to="/login" replace />} />
           <Route path="/dashboard/results-requests" element={isLoggedIn ? <ResultsRequests /> : <Navigate to="/login" replace />} />
           <Route path="/dashboard/examinations" element={isLoggedIn ? <ExaminationManagement /> : <Navigate to="/login" replace />} />
           <Route path="/dashboard/academic-analytics" element={isLoggedIn ? <AcademicAnalytics /> : <Navigate to="/login" replace />} />
