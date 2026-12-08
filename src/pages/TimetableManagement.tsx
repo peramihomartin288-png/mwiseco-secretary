@@ -7,6 +7,7 @@ import {
   SCHOOL_DAYS,
   expandAllocationStreams,
   generateTimetable,
+  expectedPeriodsByStream,
   streamLabels,
   validateTimetable,
   type TeachingAllocation,
@@ -205,7 +206,7 @@ export default function TimetableManagement() {
       setSlots((data || []) as TimetableSlot[])
       setSavedId(row.id)
       setEditingId(row.id)
-      setGeneratorWarnings([])
+      setGeneratorWarnings(expectedPeriodsByStream(source, row.streams || streamLabels(row.stream_count)).warnings)
       setNotice('Rasimu imefunguliwa. Badilisha vipindi kisha hifadhi tena.')
       window.scrollTo({ top: 0, behavior: 'smooth' })
     } catch (err) {
@@ -313,19 +314,22 @@ export default function TimetableManagement() {
       return
     }
     if (validationIssues.length) {
-      setError('Ratiba bado ina makosa au tahadhari. Rekebisha yote kabla ya kuchapisha.')
+      setError('Ratiba bado ina makosa yanayozuia uchapishaji. Rekebisha yote kabla ya kuchapisha.')
       return
     }
     setPublishing(true)
     setError('')
     setNotice('')
+    const archivedIds: string[] = []
     try {
-      const { error: publishError } = await supabase
-        .from('timetables')
-        .update({ status: 'published', published_at: new Date().toISOString(), updated_at: new Date().toISOString() })
-        .eq('id', savedId)
-        .eq('status', 'draft')
-      if (publishError) throw publishError
+      // Re-read other published forms immediately before publishing to catch late clashes.
+      const latestOtherSlots = await loadOtherPublishedSlots(formId, academicYear)
+      const latestIssues = validateTimetable(allocations, streams, slots, latestOtherSlots)
+      setOtherPublishedSlots(latestOtherSlots)
+      if (latestIssues.length) {
+        setError(`Ratiba imepata ${latestIssues.length} suala jipya la ukaguzi. Rekebisha kabla ya kuchapisha.`)
+        return
+      }
 
       const oldPublished = history.filter(item =>
         item.form_id === formId &&
@@ -333,16 +337,31 @@ export default function TimetableManagement() {
         item.status === 'published' &&
         item.id !== savedId,
       )
+
+      // Archive the previous version first; restore it if the new publish fails.
       for (const old of oldPublished) {
         const { error: archiveError } = await supabase
           .from('timetables')
           .update({ status: 'archived', updated_at: new Date().toISOString() })
           .eq('id', old.id)
+          .eq('status', 'published')
         if (archiveError) throw archiveError
+        archivedIds.push(old.id)
       }
+
+      const { error: publishError } = await supabase
+        .from('timetables')
+        .update({ status: 'published', published_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+        .eq('id', savedId)
+        .eq('status', 'draft')
+      if (publishError) throw publishError
+
       await loadHistory()
       setNotice('Ratiba imechapishwa rasmi. Ratiba ya zamani ya kidato hiki imehifadhiwa kwenye kumbukumbu.')
     } catch (err) {
+      for (const id of archivedIds) {
+        await supabase.from('timetables').update({ status: 'published', updated_at: new Date().toISOString() }).eq('id', id)
+      }
       setError(err instanceof Error ? err.message : 'Imeshindikana kuchapisha ratiba.')
     } finally {
       setPublishing(false)
