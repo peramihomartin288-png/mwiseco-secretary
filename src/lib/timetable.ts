@@ -197,7 +197,7 @@ export function validateTimetable(
 ): string[] {
   const issues: string[] = []
   const { counts: expected, warnings } = expectedPeriodsByStream(allocations, streams)
-  issues.push(...warnings.filter(warning => !warning.includes('havigawanyiki sawa')))
+  issues.push(...warnings.filter(warning => !warning.includes('havigawanyiki sawa') && !warning.includes('haitajumuishwa')))
   for (const [key, required] of expected) {
     const [allocationId, stream] = key.split('::')
     const actual = slots.filter(slot => slot.allocation_id === allocationId && slot.stream === stream).length
