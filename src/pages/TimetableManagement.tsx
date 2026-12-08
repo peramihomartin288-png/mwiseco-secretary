@@ -321,6 +321,7 @@ export default function TimetableManagement() {
     setError('')
     setNotice('')
     const archivedIds: string[] = []
+    let didPublish = false
     try {
       // Re-read other published forms immediately before publishing to catch late clashes.
       const latestOtherSlots = await loadOtherPublishedSlots(formId, academicYear)
@@ -355,12 +356,15 @@ export default function TimetableManagement() {
         .eq('id', savedId)
         .eq('status', 'draft')
       if (publishError) throw publishError
+      didPublish = true
 
       await loadHistory()
       setNotice('Ratiba imechapishwa rasmi. Ratiba ya zamani ya kidato hiki imehifadhiwa kwenye kumbukumbu.')
     } catch (err) {
-      for (const id of archivedIds) {
-        await supabase.from('timetables').update({ status: 'published', updated_at: new Date().toISOString() }).eq('id', id)
+      if (!didPublish) {
+        for (const id of archivedIds) {
+          await supabase.from('timetables').update({ status: 'published', updated_at: new Date().toISOString() }).eq('id', id)
+        }
       }
       setError(err instanceof Error ? err.message : 'Imeshindikana kuchapisha ratiba.')
     } finally {
