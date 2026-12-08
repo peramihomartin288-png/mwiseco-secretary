@@ -31,7 +31,7 @@ const cellKey = (stream: string, day: number, period: number) => `${stream}::${d
 function TemplateBreak({ label, time }: { label: string; time: string }) {
   return (
     <tr className="bg-slate-100">
-      <td colSpan={6} className="border-y border-slate-200 px-3 py-2 text-center text-[11px] font-bold tracking-wide text-slate-600">
+      <td colSpan={7} className="border-y border-slate-200 px-3 py-2 text-center text-[11px] font-bold tracking-wide text-slate-600">
         {label} <span className="font-medium text-slate-500">· {time}</span>
       </td>
     </tr>
