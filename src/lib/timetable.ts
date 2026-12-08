@@ -78,23 +78,29 @@ export function expectedPeriodsByStream(
   const counts = new Map<string, number>()
   const warnings: string[] = []
   for (const allocation of allocations) {
-    const eligible = expandAllocationStreams(allocation.streams).filter(stream => streams.includes(stream))
+    const assigned = expandAllocationStreams(allocation.streams)
+    const eligible = assigned.filter(stream => streams.includes(stream))
     const total = Number(allocation.periods_per_week)
     if (!Number.isFinite(total) || total <= 0 || !Number.isInteger(total)) {
       warnings.push(`${allocation.subject_name}: idadi ya vipindi kwa wiki haijawekwa sawa.`)
       continue
     }
-    if (!eligible.length) {
+    if (!assigned.length || !eligible.length) {
       warnings.push(`${allocation.subject_name}: hakuna mkondo unaolingana na mgao wake (${(allocation.streams || []).join(', ') || 'haujaainishwa'}).`)
       continue
     }
-    if (total % eligible.length !== 0) {
-      const remainder = total % eligible.length
-      warnings.push(`${allocation.subject_name}: vipindi ${total} havigawanyiki sawa kwenye mikondo ${eligible.join(', ')}; ${remainder} ya mikondo ya mwanzo itapata kipindi cha ziada.`)
+    if (assigned.some(stream => !streams.includes(stream))) {
+      const omitted = assigned.filter(stream => !streams.includes(stream))
+      warnings.push(`${allocation.subject_name}: Teacher Allocation ina mikondo ${assigned.join(', ')}, lakini ratiba hii imechagua ${streams.join(', ')}. Mikondo ${omitted.join(', ')} haitajumuishwa.`)
     }
-    const base = Math.floor(total / eligible.length)
-    const remainder = total % eligible.length
-    eligible.forEach((stream, index) => {
+    if (total % assigned.length !== 0) {
+      const remainder = total % assigned.length
+      warnings.push(`${allocation.subject_name}: vipindi ${total} havigawanyiki sawa kwenye mikondo ${assigned.join(', ')}; ${remainder} ya mikondo ya mwanzo itapata kipindi cha ziada.`)
+    }
+    const base = Math.floor(total / assigned.length)
+    const remainder = total % assigned.length
+    assigned.forEach((stream, index) => {
+      if (!streams.includes(stream)) return
       const value = base + (index < remainder ? 1 : 0)
       counts.set(`${allocation.id}::${stream}`, value)
     })
