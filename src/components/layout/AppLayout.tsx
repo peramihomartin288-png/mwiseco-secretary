@@ -103,6 +103,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       items: [
         { name: 'Simamia Walimu', path: '/dashboard/profiles', icon: Icons.profiles },
         { name: 'Panga Walimu na Vidato', path: '/dashboard/teacher-assignments', icon: Icons.profiles },
+        { name: 'Ratiba za Masomo', path: '/dashboard/timetable', icon: Icons.events },
         { name: 'Tuma Maombi ya Matokeo', path: '/dashboard/results-requests', icon: Icons.results },
         { name: 'Maendeleo ya Upakiaji wa Matokeo', path: '/dashboard/examinations', icon: Icons.results },
         { name: 'Teacher Performance', path: '/dashboard/teacher-performance', icon: Icons.profiles },
