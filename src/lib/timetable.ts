@@ -105,7 +105,8 @@ export type SpecialPeriodTemplate = {
 const FORM_SPECIAL_PERIODS: Record<string, SpecialPeriodTemplate[]> = {
   'form1': [
     { day_of_week: 1, period_no: 11, activity_name: 'WEEKLY TEST', streams: 'ALL' },
-    { day_of_week: 2, period_no: 11, activity_name: 'DEBATE / GENERAL ENVIRONMENTAL CLEANLINESS', streams: 'ALL' },
+    { day_of_week: 2, period_no: 5, activity_name: 'RELIGION', streams: ['A'] },
+    { day_of_week: 2, period_no: 11, activity_name: 'DIBATE / GENERAL ENVIRONMENTAL CLEANESS', streams: 'ALL' },
     { day_of_week: 3, period_no: 11, activity_name: 'CLUBS', streams: 'ALL' },
     { day_of_week: 4, period_no: 11, activity_name: 'WEEKLY TEST / CLUBS', streams: 'ALL' },
     { day_of_week: 5, period_no: 11, activity_name: 'GAMES & SPORTS', streams: 'ALL' },
@@ -116,7 +117,7 @@ const FORM_SPECIAL_PERIODS: Record<string, SpecialPeriodTemplate[]> = {
     { day_of_week: 2, period_no: 11, activity_name: 'DISCUSSION', streams: 'ALL' },
     { day_of_week: 3, period_no: 11, activity_name: 'DISCUSSION', streams: 'ALL' },
     { day_of_week: 4, period_no: 11, activity_name: 'DISCUSSION', streams: 'ALL' },
-    { day_of_week: 5, period_no: 7, activity_name: 'MASJID', streams: ['A'] },
+    { day_of_week: 5, period_no: 7, activity_name: 'MASJD', streams: ['A'] },
   ],
   'form3': [
     { day_of_week: 5, period_no: 7, activity_name: 'MASJID', streams: ['A'] },
@@ -143,7 +144,8 @@ function normalizeFormKey(formName: string): string {
  * Templates transcribed from the uploaded 2026 workbook:
  * FORM 1-4 sheets. The workbook has a form-specific after-class activity
  * column; Form 1 also lists two parallel Tuesday activities, kept together
- * as one label because the 2027 timetable has one after-class column.
+ * as one label because the 2027 timetable has one after-class column. The
+ * Form 1 Religion entry is preserved in Tuesday Period 5 for Stream A.
  * MASJID/MOSQUE appears in the Friday Period 7 cell for Stream A.
  */
 export function seedSpecialPeriodsFromPreviousYear(
