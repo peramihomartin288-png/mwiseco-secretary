@@ -56,8 +56,6 @@ export default function TimetableManagement() {
   const [saving, setSaving] = useState(false)
   const draftIdRef = useRef<string | null>(null)
   const saveInFlightRef = useRef(false)
-  const latestDraftRef = useRef({ formId, academicYear, streams: selectedStreamsSorted, slots })
-  latestDraftRef.current = { formId, academicYear, streams: selectedStreamsSorted, slots }
   const [publishing, setPublishing] = useState(false)
   const [loading, setLoading] = useState(true)
   const [starting, setStarting] = useState(false)
@@ -72,6 +70,8 @@ export default function TimetableManagement() {
 
   const selectedForm = forms.find(form => form.id === formId)
   const selectedStreamsSorted = useMemo(() => [...selectedStreams].sort(streamSort), [selectedStreams])
+  const latestDraftRef = useRef({ formId, academicYear, streams: selectedStreamsSorted, slots })
+  latestDraftRef.current = { formId, academicYear, streams: selectedStreamsSorted, slots }
   const slotsByCell = useMemo(() => {
     const map = new Map<string, TimetableSlot>()
     for (const slot of slots) map.set(cellKey(slot.stream, slot.day_of_week, slot.period_no), slot)
@@ -578,14 +578,16 @@ export default function TimetableManagement() {
   async function deleteDraft(row: TimetableRow) {
     if (row.status !== 'draft') return
     if (!window.confirm('Una uhakika unataka kufuta Draft hii pamoja na vipindi vyake vyote?')) return
+    setError('')
     try {
-      const { error: slotError } = await supabase.from('timetable_slots').delete().eq('timetable_id', row.id)
-      if (slotError) throw slotError
-      const { error: parentError } = await supabase.from('timetables').delete().eq('id', row.id).eq('status', 'draft')
-      if (parentError) throw parentError
+      const { data, error: deleteError } = await supabase.functions.invoke('mwiseco-admin-api', {
+        body: { action: 'delete_timetable_draft', timetable_id: row.id },
+      })
+      if (deleteError) throw deleteError
+      if (!data?.ok) throw new Error(data?.error || 'Imeshindikana kufuta Draft.')
       if (savedId === row.id) resetEditor()
       await loadHistory()
-      setNotice('Draft imefutwa pamoja na vipindi vyake.')
+      setNotice('Draft imefutwa pamoja na vipindi vyake vyote.')
     } catch (err) { setError(formatError(err, 'Imeshindikana kufuta Draft.')) }
   }
 
