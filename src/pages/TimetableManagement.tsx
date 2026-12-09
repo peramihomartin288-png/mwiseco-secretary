@@ -275,7 +275,7 @@ export default function TimetableManagement() {
     const existingGroup = existing?.activity_group_id ? slots.filter(slot => slot.activity_group_id === existing.activity_group_id) : []
     setModalTab(period === AFTER_CLASS_PERIOD || existing?.slot_type === 'activity' ? 'activity' : 'lesson')
     setSubjectSearch('')
-    setCustomActivity('')
+    setCustomActivity(existing?.slot_type === 'activity' ? (existing.activity_name || existing.subject_name || '') : '')
     setSpecialPeriodCount(Math.max(1, new Set(existingGroup.map(slot => slot.period_no)).size))
     setSpecialStreams(existingGroup.length ? [...new Set(existingGroup.map(slot => slot.stream))].sort(streamSort) : [stream])
     setError('')
@@ -525,33 +525,37 @@ export default function TimetableManagement() {
       const textEndY = inset
       const diagonalLength = Math.hypot(textEndX - textStartX, textStartY - textEndY)
       const diagonalAngle = -Math.atan2(textStartY - textEndY, textEndX - textStartX) * 180 / Math.PI
-      const fittedTextLength = diagonalLength - 4
+      const readableFontSize = Math.min(19, Math.max(12, diagonalLength / Math.max(label.length * 0.62, 1)))
       return (
         <td key={period} rowSpan={streamRun.length} colSpan={periodRun.length}
           className="relative min-w-[94px] overflow-hidden border-0 bg-[#fff7df] p-0 align-middle">
-          <div className="relative h-full min-h-[44px] w-full overflow-hidden"
-            style={{ minHeight: Math.max(44, streamRun.length * 44) + 'px' }}>
+          <button
+            type="button"
+            onClick={() => !printMode && openCell(streamRun[0], day, periodRun[0])}
+            disabled={printMode}
+            aria-label={'Hariri kipindi maalumu: ' + label}
+            className="relative block h-full min-h-[44px] w-full overflow-hidden bg-[#fff7df] text-left hover:bg-amber-100 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-amber-500 disabled:cursor-default"
+            style={{ minHeight: Math.max(44, streamRun.length * 44) + 'px' }}
+          >
             <svg
               viewBox={'0 0 ' + boxWidth + ' ' + boxHeight}
               preserveAspectRatio="none"
-              className="absolute inset-0 h-full w-full"
-              role="img"
-              aria-label={label}
+              className="pointer-events-none absolute inset-0 h-full w-full"
+              aria-hidden="true"
             >
               <text
                 x={textStartX}
                 y={textStartY}
                 transform={'rotate(' + diagonalAngle + ' ' + textStartX + ' ' + textStartY + ')'}
-                textLength={fittedTextLength}
-                lengthAdjust="spacingAndGlyphs"
                 textAnchor="start"
-                fontSize="21"
-                fontWeight="800"
+                fontFamily="Arial, Helvetica, sans-serif"
+                fontSize={readableFontSize}
+                fontWeight="700"
                 letterSpacing="0"
                 fill="#1e293b"
               >{label}</text>
             </svg>
-          </div>
+          </button>
         </td>
       )
     }
