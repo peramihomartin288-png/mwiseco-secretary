@@ -18,6 +18,7 @@ export type TimetableSlot = {
   allocation_id: string | null
   slot_type?: SlotType
   activity_name?: string | null
+  activity_group_id?: string | null
   stream: string
   day_of_week: number
   period_no: number
@@ -52,7 +53,7 @@ export const PERIODS: PeriodTemplate[] = [
   { number: 10, start: '14:50', end: '15:30', label: '14:50–15:30' },
 ]
 
-export const STREAM_LABELS = ['A', 'B', 'C', 'D', 'E', 'F']
+export const STREAM_LABELS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J']
 
 export const TIMETABLE_ACTIVITIES = [
   {
