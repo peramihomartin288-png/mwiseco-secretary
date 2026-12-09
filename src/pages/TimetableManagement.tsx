@@ -250,6 +250,10 @@ export default function TimetableManagement() {
       setError(generatorAllocation.subject_name + ' haina idadi sahihi ya vipindi kwa wiki kwenye Teacher Allocation.')
       return
     }
+    if (Number(generatorAllocation.periods_per_week) % 2 !== 0) {
+      setError(generatorAllocation.subject_name + ': idadi ya vipindi kwenye Teacher Allocation lazima iwe shufwa kwa sababu mfumo hupanga vipindi viwili vinavyofuatana tu.')
+      return
+    }
 
     setGeneratingSubject(true)
     setError('')
@@ -1110,6 +1114,8 @@ export default function TimetableManagement() {
                     <p className="text-xs font-extrabold uppercase tracking-wide text-slate-500">Taarifa za allocation</p>
                     <p className="mt-1 text-sm font-bold text-slate-900">{generatorAllocation.subject_name}</p>
                     <p className="mt-1 text-xs text-slate-600">Mwalimu: {generatorAllocation.teacher_name}</p>
+                    <p className="mt-1 text-xs font-semibold text-blue-800">Teacher Allocation: {generatorAllocation.periods_per_week ?? 0} vipindi = {Math.floor(Number(generatorAllocation.periods_per_week || 0) / 2)} vipindi vya ratiba (jozi).</p>
+                    {Number(generatorAllocation.periods_per_week || 0) % 2 !== 0 && <p className="mt-1 text-xs font-bold text-red-700">Idadi lazima iwe shufwa ili kupanga kwa jozi. Rekebisha Teacher Allocation kwanza.</p>}
                     <p className="mt-1 text-xs text-slate-600">Jumla ya allocation: {generatorAllocation.periods_per_week ?? '—'} vipindi kwa wiki</p>
                     <p className="mt-1 text-xs text-slate-600">Wigo wa mikondo: {generatorAllowedStreams.length ? generatorAllowedStreams.join(', ') : 'Haujaainishwa — tumia mikondo utakayochagua hapa.'}</p>
                   </div>
@@ -1147,7 +1153,7 @@ export default function TimetableManagement() {
                         })}
                       </div>
                     ) : <p className="mt-2 text-sm text-slate-600">Chagua angalau mkondo mmoja.</p>}
-                    <p className="mt-3 text-xs leading-5 text-blue-900">Vipindi vinagawanywa kwa usawa kulingana na wigo wa mikondo ulio kwenye Teacher Allocation. Mfumo unapendelea vipindi viwili mfululizo, hauvuki Break/Lunch, hauingii kwenye shughuli maalumu, na humzuia mwalimu kufundisha mikondo miwili kwa muda mmoja.</p>
+                    <p className="mt-3 text-xs leading-5 text-blue-900">Vipindi vya Teacher Allocation vinahesabiwa kwa jozi: vipindi 6 = vipindi 3 vya ratiba, kila kimoja kikiwa na vipindi viwili vinavyofuatana. Hakuna kipindi cha somo kitakachopangwa peke yake. Mfumo hauvuki Break/Lunch, hauingii kwenye shughuli maalumu, na humzuia mwalimu kufundisha mikondo miwili kwa muda mmoja.</p>
                   </div>
                 </>
               )}
