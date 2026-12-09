@@ -81,9 +81,6 @@ export default function TimetableManagement() {
   const generatorAllowedStreams = generatorAllocation
     ? expandAllocationStreams(generatorAllocation.streams)
     : []
-  const generatorSelectableStreams = selectedStreamsSorted.filter(stream =>
-    !generatorAllowedStreams.length || generatorAllowedStreams.includes(stream),
-  )
   const generatorPeriodsByStream = generatorAllocation
     ? getAllocationPeriodsByStream(generatorAllocation, generatorStreams)
     : {}
