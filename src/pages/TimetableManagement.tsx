@@ -53,7 +53,6 @@ export default function TimetableManagement() {
   const [otherPublishedSlots, setOtherPublishedSlots] = useState<TimetableSlot[]>([])
   const [editorReady, setEditorReady] = useState(false)
   const [savedId, setSavedId] = useState<string | null>(null)
-  const [editingId, setEditingId] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [publishing, setPublishing] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -160,7 +159,6 @@ export default function TimetableManagement() {
     setSlots([])
     setOtherPublishedSlots([])
     setSavedId(null)
-    setEditingId(null)
     setActiveCell(null)
     setNotice('')
     setError('')
@@ -217,7 +215,6 @@ export default function TimetableManagement() {
       setOtherPublishedSlots(existing)
       setSlots([])
       setSavedId(null)
-      setEditingId(null)
       setEditorReady(true)
       setNotice(
         source.length
@@ -254,7 +251,6 @@ export default function TimetableManagement() {
       setOtherPublishedSlots(other)
       setSlots(((slotResult.data || []) as TimetableSlot[]).map(slotFromRow))
       setSavedId(row.id)
-      setEditingId(row.id)
       setEditorReady(true)
       setActiveCell(null)
       setNotice('Draft imefunguliwa. Bonyeza kisanduku kubadilisha somo au shughuli.')
@@ -371,7 +367,6 @@ export default function TimetableManagement() {
       if (!data?.ok || !data?.id) throw new Error(data?.error || 'Imeshindikana kuhifadhi ratiba.')
       const id = data.id as string
       setSavedId(id)
-      setEditingId(id)
       await loadHistory()
       setNotice('Imehifadhiwa Supabase kiotomatiki.')
     } catch (err) {
