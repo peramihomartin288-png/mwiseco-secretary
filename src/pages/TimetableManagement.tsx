@@ -502,6 +502,45 @@ export default function TimetableManagement() {
     )
   }
 
+  function renderPeriodCell(stream: string, day: number, period: number, periodSection: typeof PERIODS) {
+    const slot = slotsByCell.get(cellKey(stream, day, period))
+    if (slot?.slot_type === 'activity' && slot.activity_group_id) {
+      const members = slots.filter(item => item.activity_group_id === slot.activity_group_id)
+      const groupStreams = [...new Set(members.map(item => item.stream))]
+        .filter(item => selectedStreamsSorted.includes(item))
+        .sort(streamSort)
+      const groupPeriods = [...new Set(members.map(item => item.period_no))]
+        .filter(number => periodSection.some(periodItem => periodItem.number === number))
+      const streamRuns: string[][] = []
+      for (const item of groupStreams) {
+        const last = streamRuns[streamRuns.length - 1]
+        const previousIndex = last?.length ? selectedStreamsSorted.indexOf(last[last.length - 1]) : -2
+        if (!last || selectedStreamsSorted.indexOf(item) !== previousIndex + 1) streamRuns.push([item])
+        else last.push(item)
+      }
+      const streamRun = streamRuns.find(run => run.includes(stream)) || [stream]
+      const periodRun = periodSection.filter(item => groupPeriods.includes(item.number)).map(item => item.number)
+      if (stream !== streamRun[0] || period !== periodRun[0]) return null
+      const label = slot.activity_name || slot.subject_name
+      return (
+        <td key={period} rowSpan={streamRun.length} colSpan={periodRun.length}
+          className="relative min-w-[94px] overflow-hidden border-0 bg-[#fff7df] p-0 align-middle">
+          <div className="relative flex h-full min-h-[44px] w-full items-center justify-center overflow-hidden"
+            style={{ minHeight: Math.max(44, streamRun.length * 44) + 'px' }}>
+            <span className="absolute left-[3%] bottom-[8%] origin-bottom-left -rotate-[35deg] whitespace-nowrap text-[10px] font-extrabold uppercase tracking-wide text-slate-800">
+              {label}
+            </span>
+          </div>
+        </td>
+      )
+    }
+    return (
+      <td key={period} className="min-w-[94px] border border-slate-300 p-0 align-middle">
+        {renderCell(stream, day, period, printMode)}
+      </td>
+    )
+  }
+
   function renderGrid(printMode = false) {
     return (
       <div className={printMode ? 'timetable-print-grid' : 'overflow-x-auto rounded-xl border border-slate-300 bg-white'}>
@@ -539,31 +578,19 @@ export default function TimetableManagement() {
                   </th>
                 )}
                 <th className="border border-slate-300 bg-[#e8eef6] px-2 py-1.5 text-[10px] font-extrabold text-[#102b4e]">{stream}</th>
-                {PERIODS.slice(0, 4).map(period => (
-                  <td key={period.number} className={'min-w-[94px] p-0 align-middle ' + (slotsByCell.get(cellKey(stream, day.id, period.number))?.activity_group_id ? 'border-0' : 'border border-slate-300')}>
-                    {renderCell(stream, day.id, period.number, printMode)}
-                  </td>
-                ))}
+                {PERIODS.slice(0, 4).map(period => renderPeriodCell(stream, day.id, period.number, PERIODS.slice(0, 4)))}
                 {streamIndex === 0 && (
                   <td rowSpan={selectedStreamsSorted.length} className="border border-slate-400 bg-[#f7f0dc] px-1 py-2 text-[9px] font-extrabold leading-tight tracking-wide text-slate-700 [writing-mode:vertical-rl] rotate-180">
                     SHARED BREAK
                   </td>
                 )}
-                {PERIODS.slice(4, 8).map(period => (
-                  <td key={period.number} className="min-w-[94px] border border-slate-300 p-0 align-middle">
-                    {renderCell(stream, day.id, period.number, printMode)}
-                  </td>
-                ))}
+                {PERIODS.slice(4, 8).map(period => renderPeriodCell(stream, day.id, period.number, PERIODS.slice(4, 8)))}
                 {streamIndex === 0 && (
                   <td rowSpan={selectedStreamsSorted.length} className="border border-slate-400 bg-[#f7f0dc] px-1 py-2 text-[9px] font-extrabold leading-tight tracking-wide text-slate-700 [writing-mode:vertical-rl] rotate-180">
                     SHARED LUNCH
                   </td>
                 )}
-                {PERIODS.slice(8, 10).map(period => (
-                  <td key={period.number} className="min-w-[94px] border border-slate-300 p-0 align-middle">
-                    {renderCell(stream, day.id, period.number, printMode)}
-                  </td>
-                ))}
+                {PERIODS.slice(8, 10).map(period => renderPeriodCell(stream, day.id, period.number, PERIODS.slice(8, 10)))}
                 <td className="min-w-[125px] border border-slate-300 p-0 align-middle">
                   {renderCell(stream, day.id, AFTER_CLASS_PERIOD, printMode)}
                 </td>
