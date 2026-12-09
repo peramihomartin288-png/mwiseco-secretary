@@ -502,7 +502,7 @@ export default function TimetableManagement() {
     )
   }
 
-  function renderPeriodCell(stream: string, day: number, period: number, periodSection: typeof PERIODS) {
+  function renderPeriodCell(stream: string, day: number, period: number, periodSection: typeof PERIODS, printMode = false) {
     const slot = slotsByCell.get(cellKey(stream, day, period))
     if (slot?.slot_type === 'activity' && slot.activity_group_id) {
       const members = slots.filter(item => item.activity_group_id === slot.activity_group_id)
@@ -579,19 +579,19 @@ export default function TimetableManagement() {
                   </th>
                 )}
                 <th className="border border-slate-300 bg-[#e8eef6] px-2 py-1.5 text-[10px] font-extrabold text-[#102b4e]">{stream}</th>
-                {PERIODS.slice(0, 4).map(period => renderPeriodCell(stream, day.id, period.number, PERIODS.slice(0, 4)))}
+                {PERIODS.slice(0, 4).map(period => renderPeriodCell(stream, day.id, period.number, PERIODS.slice(0, 4), printMode))}
                 {streamIndex === 0 && (
                   <td rowSpan={selectedStreamsSorted.length} className="border border-slate-400 bg-[#f7f0dc] px-1 py-2 text-[9px] font-extrabold leading-tight tracking-wide text-slate-700 [writing-mode:vertical-rl] rotate-180">
                     SHARED BREAK
                   </td>
                 )}
-                {PERIODS.slice(4, 8).map(period => renderPeriodCell(stream, day.id, period.number, PERIODS.slice(4, 8)))}
+                {PERIODS.slice(4, 8).map(period => renderPeriodCell(stream, day.id, period.number, PERIODS.slice(4, 8), printMode))}
                 {streamIndex === 0 && (
                   <td rowSpan={selectedStreamsSorted.length} className="border border-slate-400 bg-[#f7f0dc] px-1 py-2 text-[9px] font-extrabold leading-tight tracking-wide text-slate-700 [writing-mode:vertical-rl] rotate-180">
                     SHARED LUNCH
                   </td>
                 )}
-                {PERIODS.slice(8, 10).map(period => renderPeriodCell(stream, day.id, period.number, PERIODS.slice(8, 10)))}
+                {PERIODS.slice(8, 10).map(period => renderPeriodCell(stream, day.id, period.number, PERIODS.slice(8, 10), printMode))}
                 <td className="min-w-[125px] border border-slate-300 p-0 align-middle">
                   {renderCell(stream, day.id, AFTER_CLASS_PERIOD, printMode)}
                 </td>
