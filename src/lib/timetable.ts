@@ -146,8 +146,9 @@ function normalizeFormKey(formName: string): string {
  * FORM 1-4 sheets. The workbook has a form-specific after-class activity
  * column; Form 1 also lists two parallel Tuesday activities, kept together
  * as one label because the 2027 timetable has one after-class column. The
- * Form 1 Religion entry is preserved in Tuesday Period 5 for Stream A.
- * MASJID/MOSQUE appears in the Friday Period 7 cell for Stream A.
+ * Religion spans the first two post-break periods in Form 1. Friday
+ * Mosque/Masjid blocks are shared across the streams; in this newer
+ * timetable they are placed in Periods 7-8 before Lunch.
  */
 export function seedSpecialPeriodsFromPreviousYear(
   formName: string,
