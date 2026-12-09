@@ -228,13 +228,16 @@ export function getAllocationPeriodsByStream(
 ): Record<string, number> {
   const allowedStreams = expandAllocationStreams(allocation.streams)
   const distributionStreams = allowedStreams.length ? allowedStreams : selectedStreams
-  const total = Math.max(0, Math.floor(Number(allocation.periods_per_week) || 0))
-  const base = distributionStreams.length ? Math.floor(total / distributionStreams.length) : 0
-  const remainder = distributionStreams.length ? total % distributionStreams.length : 0
+  // Teacher Allocation counts single periods; the timetable schedules only
+  // double lessons, so six allocated periods become three consecutive pairs.
+  const totalPairs = Math.floor(Math.max(0, Number(allocation.periods_per_week) || 0) / 2)
+  const basePairs = distributionStreams.length ? Math.floor(totalPairs / distributionStreams.length) : 0
+  const remainderPairs = distributionStreams.length ? totalPairs % distributionStreams.length : 0
   const output: Record<string, number> = {}
   for (const stream of selectedStreams) {
     const index = distributionStreams.indexOf(stream)
-    output[stream] = index < 0 ? 0 : base + (index < remainder ? 1 : 0)
+    const pairs = index < 0 ? 0 : basePairs + (index < remainderPairs ? 1 : 0)
+    output[stream] = pairs * 2
   }
   return output
 }
@@ -278,6 +281,15 @@ export function generateSubjectFromAllocation(
       slot.allocation_id === allocation.id &&
       slot.stream === stream,
     ).length
+    if (alreadyScheduled % 2 !== 0) {
+      return {
+        slots: currentSlots,
+        added: 0,
+        perStream,
+        error: allocation.subject_name + ': Stream ' + stream +
+          ' ina kipindi cha pekee kisichounganishwa. Rekebisha kiwe jozi ya vipindi vinavyofuatana kabla ya Generate.',
+      }
+    }
     perStream[stream] = { required, alreadyScheduled, added: 0 }
   }
 
@@ -344,25 +356,6 @@ export function generateSubjectFromAllocation(
       }
       perStream[stream].added += 2
       remaining -= 2
-    }
-
-    while (remaining > 0) {
-      const singles: Array<{ day: number; period: number; score: number }> = []
-      for (let day = 1; day <= 5; day++) {
-        for (const period of PERIODS) {
-          if (!isCellFree(stream, day, period.number) || !canTeachAt(day, period.number)) continue
-          const load = dayLoad(stream, day)
-          const score = load * 10 + teacherDayLoad(day) * 2 + day * 0.01 + period.number * 0.001
-          singles.push({ day, period: period.number, score })
-        }
-      }
-      singles.sort((a, b) => a.score - b.score)
-      const best = singles[0]
-      if (!best) break
-      staged.push(makeSlot(stream, best.day, best.period))
-      for (const name of teachers) plannedTeacherTimes.add(name + '::' + best.day + '::' + best.period)
-      perStream[stream].added += 1
-      remaining -= 1
     }
 
     const finalScheduled = perStream[stream].alreadyScheduled + perStream[stream].added
