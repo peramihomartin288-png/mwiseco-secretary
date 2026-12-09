@@ -280,8 +280,11 @@ export default function TimetableManagement() {
   function replaceCell(nextSlot: TimetableSlot | null) {
     if (!activeCell) return
     const key = cellKey(activeCell.stream, activeCell.day, activeCell.period)
+    const existing = slotsByCell.get(key)
     setSlots(current => {
-      const remaining = current.filter(slot => cellKey(slot.stream, slot.day_of_week, slot.period_no) !== key)
+      const remaining = current.filter(slot => existing?.activity_group_id
+        ? slot.activity_group_id !== existing.activity_group_id
+        : cellKey(slot.stream, slot.day_of_week, slot.period_no) !== key)
       return nextSlot ? [...remaining, nextSlot].sort((a, b) =>
         a.day_of_week - b.day_of_week || streamSort(a.stream, b.stream) || a.period_no - b.period_no,
       ) : remaining
@@ -819,7 +822,7 @@ export default function TimetableManagement() {
                   <button onClick={exportExcel} className="rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-sm font-bold text-emerald-800 hover:bg-emerald-100">Pakua Excel</button>
                   <button onClick={exportPdf} className="rounded-xl border border-red-300 bg-red-50 px-4 py-2.5 text-sm font-bold text-red-800 hover:bg-red-100">Pakua PDF</button>
                   <span className="rounded-xl bg-slate-100 px-4 py-2.5 text-sm font-semibold text-slate-700">{saving ? 'Inahifadhi...' : savedId ? 'Imehifadhiwa kiotomatiki' : 'Inasubiri kuhifadhi...'}</span>
-                  <button disabled={publishing || !savedId || !slots.length || validation.errors.length > 0} onClick={() => void publish()} className="rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-40">{publishing ? 'Inachapisha...' : 'Publish Timetable'}</button>
+                  <button disabled={publishing || saving || !savedId || !slots.length || validation.errors.length > 0} onClick={() => void publish()} className="rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-40">{publishing ? 'Inachapisha...' : 'Publish Timetable'}</button>
                 </div>
               </div>
 
@@ -944,26 +947,24 @@ export default function TimetableManagement() {
                 </>
               ) : (
                 <>
-                  {activeCell.period !== AFTER_CLASS_PERIOD && (
-                    <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-3">
-                      <div>
-                        <p className="mb-2 text-xs font-extrabold uppercase tracking-wide text-slate-700">Idadi ya vipindi maalumu</p>
-                        <div className="flex gap-2">
-                          {[1, 2].map(count => <button key={count} onClick={() => setSpecialPeriodCount(count)} className={'rounded-lg px-4 py-2 text-sm font-bold ' + (specialPeriodCount === count ? 'bg-amber-600 text-white' : 'border border-amber-300 bg-white text-slate-700')}>{count} {count === 1 ? 'Kipindi' : 'Vipindi'}</button>)}
-                        </div>
+                  <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-3">
+                    {activeCell.period !== AFTER_CLASS_PERIOD && <div>
+                      <p className="mb-2 text-xs font-extrabold uppercase tracking-wide text-slate-700">Idadi ya vipindi maalumu</p>
+                      <div className="flex gap-2">
+                        {[1, 2].map(count => <button key={count} onClick={() => setSpecialPeriodCount(count)} className={'rounded-lg px-4 py-2 text-sm font-bold ' + (specialPeriodCount === count ? 'bg-amber-600 text-white' : 'border border-amber-300 bg-white text-slate-700')}>{count} {count === 1 ? 'Kipindi' : 'Vipindi'}</button>)}
                       </div>
-                      <div>
-                        <p className="mb-2 text-xs font-extrabold uppercase tracking-wide text-slate-700">Chagua mikondo itakayohusika</p>
-                        <div className="flex flex-wrap gap-2">
-                          {selectedStreamsSorted.map(stream => <label key={stream} className={'flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-bold ' + (specialStreams.includes(stream) ? 'border-amber-600 bg-amber-100 text-amber-900' : 'border-slate-300 bg-white text-slate-600')}>
-                            <input type="checkbox" checked={specialStreams.includes(stream)} onChange={() => toggleSpecialStream(stream)} />
-                            Stream {stream}
-                          </label>)}
-                        </div>
+                    </div>}
+                    <div>
+                      <p className="mb-2 text-xs font-extrabold uppercase tracking-wide text-slate-700">Chagua mikondo itakayohusika</p>
+                      <div className="flex flex-wrap gap-2">
+                        {selectedStreamsSorted.map(stream => <label key={stream} className={'flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-bold ' + (specialStreams.includes(stream) ? 'border-amber-600 bg-amber-100 text-amber-900' : 'border-slate-300 bg-white text-slate-600')}>
+                          <input type="checkbox" checked={specialStreams.includes(stream)} onChange={() => toggleSpecialStream(stream)} />
+                          Stream {stream}
+                        </label>)}
                       </div>
-                      <p className="text-xs text-slate-600">Kipindi maalumu kitaunganishwa kwenye mikondo na idadi ya vipindi utakayochagua.</p>
                     </div>
-                  )}
+                    <p className="text-xs text-slate-600">Kipindi maalumu kitaunganishwa kwenye mikondo na idadi ya vipindi utakayochagua.</p>
+                  </div>
                   {TIMETABLE_ACTIVITIES.filter(group => activeCell.period === AFTER_CLASS_PERIOD ? group.group.includes('baada') : true).map(group => (
                     <div key={group.group}>
                       <h3 className="mb-2 text-xs font-extrabold uppercase tracking-wide text-slate-500">{group.group}</h3>
