@@ -357,13 +357,19 @@ export default function TimetableManagement() {
         start_time: slot.start_time, end_time: slot.end_time, subject_id: slot.subject_id,
         subject_name: slot.subject_name, teacher_profile_id: slot.teacher_profile_id, teacher_name: slot.teacher_name || '',
       }))
-      const { data, error: saveError } = await supabase.rpc('save_timetable_draft', {
-        p_timetable_id: savedId, p_form_id: formId, p_academic_year: academicYear,
-        p_streams: selectedStreamsSorted, p_created_by_email: window.localStorage.getItem('mwiseco_email') || null,
-        p_slots: payload,
+      const { data, error: saveError } = await supabase.functions.invoke('mwiseco-admin-api', {
+        body: {
+          action: 'save_timetable_draft',
+          timetable_id: savedId,
+          form_id: formId,
+          academic_year: academicYear,
+          streams: selectedStreamsSorted,
+          slots: payload,
+        },
       })
       if (saveError) throw saveError
-      const id = data as string
+      if (!data?.ok || !data?.id) throw new Error(data?.error || 'Imeshindikana kuhifadhi ratiba.')
+      const id = data.id as string
       setSavedId(id)
       setEditingId(id)
       await loadHistory()
