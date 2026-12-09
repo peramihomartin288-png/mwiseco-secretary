@@ -448,8 +448,11 @@ export default function TimetableManagement() {
     const slot = slotsByCell.get(cellKey(stream, day, period))
     const isActivity = slot?.slot_type === 'activity'
     const groupMembers = slot?.activity_group_id ? slots.filter(item => item.activity_group_id === slot.activity_group_id) : []
-    const groupFirst = groupMembers.length ? groupMembers.slice().sort((a,b) => streamSort(a.stream,b.stream) || a.period_no-b.period_no)[0] : null
-    const showGroupLabel = !slot?.activity_group_id || (groupFirst?.stream === stream && groupFirst?.period_no === period)
+    const groupStreams = [...new Set(groupMembers.map(item => item.stream))].sort(streamSort)
+    const groupPeriods = [...new Set(groupMembers.map(item => item.period_no))].sort((a,b) => a-b)
+    const labelStream = groupStreams[Math.floor((groupStreams.length - 1) / 2)]
+    const labelPeriod = groupPeriods[Math.floor((groupPeriods.length - 1) / 2)]
+    const showGroupLabel = !slot?.activity_group_id || (labelStream === stream && labelPeriod === period)
     const content = slot ? (
       <div className={'flex h-full min-h-[42px] flex-col items-center justify-center gap-0.5 px-1 py-1 text-center ' + (slot.activity_group_id ? 'bg-[linear-gradient(135deg,#fff7df_0%,#fff7df_47%,#e7c979_48%,#e7c979_51%,#fff7df_52%)]' : '')}>
         {showGroupLabel && <span className="text-[10px] font-extrabold uppercase leading-tight tracking-wide">{isActivity ? (slot.activity_name || slot.subject_name) : slot.subject_name}</span>}
