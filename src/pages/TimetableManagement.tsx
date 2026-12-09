@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import * as XLSX from 'xlsx'
 import AppLayout from '../components/layout/AppLayout'
 import { supabase } from '../lib/supabase'
@@ -54,6 +54,10 @@ export default function TimetableManagement() {
   const [editorReady, setEditorReady] = useState(false)
   const [savedId, setSavedId] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const draftIdRef = useRef<string | null>(null)
+  const saveInFlightRef = useRef(false)
+  const latestDraftRef = useRef({ formId, academicYear, streams: selectedStreamsSorted, slots })
+  latestDraftRef.current = { formId, academicYear, streams: selectedStreamsSorted, slots }
   const [publishing, setPublishing] = useState(false)
   const [loading, setLoading] = useState(true)
   const [starting, setStarting] = useState(false)
@@ -159,6 +163,7 @@ export default function TimetableManagement() {
     setSlots([])
     setOtherPublishedSlots([])
     setSavedId(null)
+    draftIdRef.current = null
     setActiveCell(null)
     setNotice('')
     setError('')
@@ -213,6 +218,7 @@ export default function TimetableManagement() {
       setOtherPublishedSlots(existing)
       setSlots([])
       setSavedId(null)
+      draftIdRef.current = null
       setEditorReady(true)
       setNotice(
         source.length
@@ -249,6 +255,7 @@ export default function TimetableManagement() {
       setOtherPublishedSlots(other)
       setSlots(((slotResult.data || []) as TimetableSlot[]).map(slotFromRow))
       setSavedId(row.id)
+      draftIdRef.current = row.id
       setEditorReady(true)
       setActiveCell(null)
       setNotice('Draft imefunguliwa. Bonyeza kisanduku kubadilisha somo au shughuli.')
@@ -343,10 +350,13 @@ export default function TimetableManagement() {
   }
 
   async function saveDraft() {
-    if (!formId || selectedStreamsSorted.length < 2 || selectedStreamsSorted.length > 10 || saving) return
+    if (saveInFlightRef.current) return
+    const snapshot = latestDraftRef.current
+    if (!snapshot.formId || snapshot.streams.length < 2 || snapshot.streams.length > 10) return
+    saveInFlightRef.current = true
     setSaving(true)
     try {
-      const payload = slots.map(slot => ({
+      const payload = snapshot.slots.map(slot => ({
         allocation_id: slot.allocation_id, slot_type: slot.slot_type || 'lesson',
         activity_name: slot.activity_name || null, activity_group_id: slot.activity_group_id || null,
         stream: slot.stream, day_of_week: slot.day_of_week, period_no: slot.period_no,
@@ -356,24 +366,32 @@ export default function TimetableManagement() {
       const { data, error: saveError } = await supabase.functions.invoke('mwiseco-admin-api', {
         body: {
           action: 'save_timetable_draft',
-          timetable_id: savedId,
-          form_id: formId,
-          academic_year: academicYear,
-          streams: selectedStreamsSorted,
+          timetable_id: draftIdRef.current,
+          form_id: snapshot.formId,
+          academic_year: snapshot.academicYear,
+          streams: snapshot.streams,
           slots: payload,
         },
       })
       if (saveError) throw saveError
       if (!data?.ok || !data?.id) throw new Error(data?.error || 'Imeshindikana kuhifadhi ratiba.')
       const id = data.id as string
+      draftIdRef.current = id
       setSavedId(id)
       await loadHistory()
       setNotice('Imehifadhiwa Supabase kiotomatiki.')
     } catch (err) {
       setError(formatError(err, 'Imeshindikana kuhifadhi mabadiliko kiotomatiki.'))
-    } finally { setSaving(false) }
+    } finally {
+      saveInFlightRef.current = false
+      setSaving(false)
+      const latest = latestDraftRef.current
+      if (latest.slots !== snapshot.slots || latest.streams !== snapshot.streams ||
+          latest.formId !== snapshot.formId || latest.academicYear !== snapshot.academicYear) {
+        window.setTimeout(() => { void saveDraft() }, 250)
+      }
+    }
   }
-
   useEffect(() => {
     if (!editorReady || !formId || selectedStreamsSorted.length < 2) return
     const timer = window.setTimeout(() => { void saveDraft() }, 900)
