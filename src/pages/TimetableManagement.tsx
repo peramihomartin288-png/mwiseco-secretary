@@ -315,13 +315,13 @@ const EXCEL_SUBJECT_ALIASES: Record<string, string> = {
 }
 
 function normalizeExcelSubjectKey(value: string): string {
-  return value.toUpperCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').replace(/[^A-Z0-9]/g, '')
+  return value.toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Z0-9]/g, '')
 }
 
 function normalizeExcelTeacherNames(value: string): string[] {
   return value
-    .split(/\\s*(?:\\/|&|\\band\\b)\\s*/i)
-    .map(part => part.trim().toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim())
+    .split(/\s*(?:\/|&|\band\b)\s*/i)
+    .map(part => part.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim())
     .filter(Boolean)
 }
 
