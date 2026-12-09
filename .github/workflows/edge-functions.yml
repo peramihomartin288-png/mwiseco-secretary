@@ -21,3 +21,5 @@ jobs:
         run: deno check --no-lock supabase/functions/staff-communication/index.ts
       - name: Type-check Secretary API
         run: deno check --no-lock supabase/functions/mwiseco-admin-api/index.ts
+      - name: Type-check Mwiseco Mock Sandbox function
+        run: deno check --no-lock supabase/functions/mwiseco-mock-test/index.ts
