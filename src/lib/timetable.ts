@@ -107,10 +107,10 @@ const FORM_SPECIAL_PERIODS: Record<string, SpecialPeriodTemplate[]> = {
   form1: [
     { day_of_week: 1, period_no: 11, activity_name: 'WEEKLY TEST', streams: 'ALL' },
     { day_of_week: 2, period_nos: [5, 6], activity_name: 'RELIGION', streams: 'ALL' },
-    { day_of_week: 2, period_no: 11, activity_name: 'DIBATE / GENERAL ENVIRONMENTAL CLEANESS', streams: 'ALL' },
+    { day_of_week: 2, period_no: 11, activity_name: 'DEBATE / GENERAL ENVIRONMENTAL CLEANLINESS', streams: 'ALL' },
     { day_of_week: 3, period_no: 11, activity_name: 'CLUBS', streams: 'ALL' },
     { day_of_week: 4, period_no: 11, activity_name: 'WEEKLY TEST / CLUBS', streams: 'ALL' },
-    { day_of_week: 5, period_nos: [7, 8, 9], activity_name: 'MOSQUE', streams: 'ALL' },
+    { day_of_week: 5, period_nos: [7, 8], activity_name: 'MASJID', streams: 'ALL' },
     { day_of_week: 5, period_no: 11, activity_name: 'GAMES & SPORTS', streams: 'ALL' },
   ],
   form2: [
@@ -121,7 +121,7 @@ const FORM_SPECIAL_PERIODS: Record<string, SpecialPeriodTemplate[]> = {
     { day_of_week: 5, period_nos: [7, 8], activity_name: 'MASJD', streams: 'ALL' },
   ],
   form3: [
-    { day_of_week: 5, period_nos: [7, 8, 9], activity_name: 'MASJID', streams: 'ALL' },
+    { day_of_week: 5, period_nos: [7, 8], activity_name: 'MASJID', streams: 'ALL' },
   ],
   form4: [
     { day_of_week: 1, period_no: 11, activity_name: 'DISCUSSION', streams: 'ALL' },
