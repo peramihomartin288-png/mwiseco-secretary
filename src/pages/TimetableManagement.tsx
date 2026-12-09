@@ -51,6 +51,8 @@ type ImportedExcelForm = {
   sourceYear: string
   streams: string[]
   slots: TimetableSlot[]
+  doublePeriodPairs: Array<[number, number]>
+  freeCellCount: number
   lessonCount: number
   activityCount: number
 }
@@ -161,29 +163,28 @@ function parseExcelTimetableSheet(sheetName: string, sheet: XLSX.WorkSheet): Imp
     if (combined.includes('BREAK') || combined.includes('LUNCH')) markerColumns.add(column)
   }
 
-  const candidateColumns: number[] = []
-  for (let column = 2; column <= range.e.c; column++) {
-    if (markerColumns.has(column)) continue
-    const hasLesson = rowInfo.some(item => {
-      const value = mergedOrCellText(item.row, column).trim()
-      return value.length > 1 && (!isExcelActivityLabel(value) || value.toUpperCase() === 'FREE')
-    })
-    if (hasLesson) candidateColumns.push(column)
-  }
-
+  // Use the actual numbered period headers. Do not guess period numbers from
+  // whichever columns happen to contain text: a FREE cell is still a period.
   const periodColumns = new Map<number, number>()
-  let previousPeriod = 0
-  for (const column of candidateColumns) {
-    const explicit = Number(cellText(headerRow, column))
-    const period = Number.isInteger(explicit) && explicit >= 1 && explicit <= 10
-      ? explicit
-      : previousPeriod + 1
-    if (period >= 1 && period <= 10) {
-      periodColumns.set(column, period)
-      previousPeriod = period
-    }
+  for (let column = 2; column <= range.e.c; column++) {
+    const headerValue = cellText(headerRow, column).trim()
+    const match = headerValue.match(/^(?:P(?:ERIOD)?\s*)?(\d{1,2})$/i)
+    const period = match ? Number(match[1]) : Number(headerValue)
+    if (Number.isInteger(period) && period >= 1 && period <= 10) periodColumns.set(column, period)
   }
   if (!periodColumns.size) return null
+
+  // A double period can only use adjacent timetable columns. This naturally
+  // prevents a pair from crossing a BREAK or LUNCH column.
+  const orderedPeriodColumns = [...periodColumns.entries()].sort((a, b) => a[1] - b[1])
+  const doublePeriodPairs: Array<[number, number]> = []
+  for (let index = 0; index < orderedPeriodColumns.length - 1; index++) {
+    const [firstColumn, firstPeriod] = orderedPeriodColumns[index]
+    const [nextColumn, nextPeriod] = orderedPeriodColumns[index + 1]
+    if (nextColumn === firstColumn + 1 && nextPeriod === firstPeriod + 1) {
+      doublePeriodPairs.push([firstPeriod, nextPeriod])
+    }
+  }
 
   const allStreams = [...new Set(rowInfo.flatMap(item => item.streams))].sort(streamSort)
   const groupIds = new Map<string, string>()
@@ -197,7 +198,8 @@ function parseExcelTimetableSheet(sheetName: string, sheet: XLSX.WorkSheet): Imp
       for (const [column, period] of periodColumns) {
         const merge = mergeMap.get(item.row + ':' + column)
         const value = (merge?.value || cellText(item.row, column)).trim()
-        if (!value || value.length < 2) continue
+        // FREE is an available cell, not a timetable activity or a subject.
+        if (!value || value.length < 2 || value.toUpperCase() === 'FREE') continue
         const activity = isExcelActivityLabel(value)
         const slot: TimetableSlot = {
           allocation_id: null,
@@ -266,6 +268,8 @@ function parseExcelTimetableSheet(sheetName: string, sheet: XLSX.WorkSheet): Imp
     sourceYear,
     streams: allStreams,
     slots,
+    doublePeriodPairs,
+    freeCellCount: Math.max(0, rowInfo.reduce((sum, item) => sum + item.streams.length * periodColumns.size, 0) - slots.filter(slot => slot.period_no <= 10).length),
     lessonCount: slots.filter(slot => (slot.slot_type || 'lesson') === 'lesson').length,
     activityCount: slots.filter(slot => slot.slot_type === 'activity').length,
   }
@@ -288,6 +292,262 @@ function parseExcelTimetableWorkbook(fileName: string, workbook: XLSX.WorkBook):
     sourceYear: years.length === 1 ? years[0] : years.join(', '),
     forms: parsed,
   }
+}
+
+
+const EXCEL_SUBJECT_ALIASES: Record<string, string> = {
+  MATH: 'MATHEMATICS',
+  MATHS: 'MATHEMATICS',
+  KISW: 'KISWAHILI',
+  BIO: 'BIOLOGY',
+  ENG: 'ENGLISH LANGUAGE',
+  ENGLISH: 'ENGLISH LANGUAGE',
+  CHEM: 'CHEMISTRY',
+  PHY: 'PHYSICS',
+  HIST: 'HISTORY',
+  GEO: 'GEOGRAPHY',
+  EDK: 'ELIMU YA DINI YA KIISLAMU',
+  BSTU: 'BUSINESS STUDY',
+  CIV: 'CIVICS',
+  LT: 'LITERATURE IN ENGLISH',
+  HISTMA: 'HISTORIA YA TANZANIA NA MAADILI',
+  HISMATH: 'HISTORIA YA TANZANIA NA MAADILI',
+}
+
+function normalizeExcelSubjectKey(value: string): string {
+  return value.toUpperCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').replace(/[^A-Z0-9]/g, '')
+}
+
+function normalizeExcelTeacherNames(value: string): string[] {
+  return value
+    .split(/\\s*(?:\\/|&|\\band\\b)\\s*/i)
+    .map(part => part.trim().toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim())
+    .filter(Boolean)
+}
+
+function prepareExcelImportedSlots(
+  imported: ImportedExcelForm,
+  allocations: TeachingAllocation[],
+  otherPublishedSlots: TimetableSlot[],
+): {
+  slots: TimetableSlot[]
+  unmatchedLabels: string[]
+  addedDoublePairs: number
+  extendedSinglePeriods: number
+} {
+  const unmatched = new Set<string>()
+  const staged: TimetableSlot[] = []
+
+  for (const sourceSlot of imported.slots) {
+    if ((sourceSlot.slot_type || 'lesson') !== 'lesson') {
+      staged.push(sourceSlot)
+      continue
+    }
+
+    const sourceLabel = sourceSlot.subject_name.trim()
+    const sourceKey = normalizeExcelSubjectKey(sourceLabel)
+    const canonicalKey = normalizeExcelSubjectKey(EXCEL_SUBJECT_ALIASES[sourceKey] || sourceLabel)
+    const matches = allocations.filter(allocation => {
+      const allocationKey = normalizeExcelSubjectKey(allocation.subject_name)
+      const allowedStreams = expandAllocationStreams(allocation.streams)
+      return allocationKey === canonicalKey && (!allowedStreams.length || allowedStreams.includes(sourceSlot.stream))
+    })
+
+    if (matches.length !== 1) {
+      unmatched.add(sourceLabel + ' (Stream ' + sourceSlot.stream + (matches.length > 1 ? ', allocation zaidi ya moja' : ', haipo kwenye Teacher Allocation') + ')')
+      continue
+    }
+
+    const allocation = matches[0]
+    staged.push({
+      ...sourceSlot,
+      allocation_id: allocation.id,
+      subject_id: allocation.subject_id,
+      subject_name: allocation.subject_name,
+      teacher_profile_id: allocation.teacher_profile_id,
+      teacher_name: allocation.teacher_name,
+    })
+  }
+
+  // Never save a lesson under the original Excel subject label. Require every
+  // timetable subject to resolve to exactly one current Supabase allocation.
+  if (unmatched.size) {
+    return { slots: [], unmatchedLabels: [...unmatched].sort(), addedDoublePairs: 0, extendedSinglePeriods: 0 }
+  }
+
+  const occupied = new Map<string, TimetableSlot>()
+  for (const slot of staged) occupied.set(cellKey(slot.stream, slot.day_of_week, slot.period_no), slot)
+
+  const quotaRemaining = new Map<string, number>()
+  for (const allocation of allocations) {
+    const requiredByStream = getAllocationPeriodsByStream(allocation, imported.streams)
+    for (const stream of imported.streams) {
+      const existing = staged.filter(slot =>
+        (slot.slot_type || 'lesson') === 'lesson' &&
+        slot.allocation_id === allocation.id &&
+        slot.stream === stream,
+      ).length
+      quotaRemaining.set(allocation.id + '::' + stream, Math.max(0, (requiredByStream[stream] || 0) - existing))
+    }
+  }
+
+  const pairOptions = new Map<number, number[]>()
+  for (const [first, second] of imported.doublePeriodPairs) {
+    pairOptions.set(first, [...(pairOptions.get(first) || []), second])
+    pairOptions.set(second, [...(pairOptions.get(second) || []), first])
+  }
+  for (const values of pairOptions.values()) values.sort((a, b) => a - b)
+
+  const teacherBusy = new Set<string>()
+  const addBusySlots = (source: TimetableSlot[]) => {
+    for (const slot of source) {
+      if ((slot.slot_type || 'lesson') !== 'lesson') continue
+      for (const teacher of normalizeExcelTeacherNames(slot.teacher_name)) {
+        teacherBusy.add(teacher + '::' + slot.day_of_week + '::' + slot.period_no)
+      }
+    }
+  }
+  addBusySlots([...staged, ...otherPublishedSlots])
+
+  const teacherCanTeach = (allocation: TeachingAllocation, day: number, periods: number[]) => {
+    const teachers = normalizeExcelTeacherNames(allocation.teacher_name)
+    return periods.every(period => teachers.every(teacher => !teacherBusy.has(teacher + '::' + day + '::' + period)))
+  }
+
+  const makeAllocationSlot = (allocation: TeachingAllocation, stream: string, day: number, periodNumber: number): TimetableSlot | null => {
+    const period = PERIODS.find(item => item.number === periodNumber)
+    if (!period) return null
+    return {
+      allocation_id: allocation.id,
+      slot_type: 'lesson',
+      activity_name: null,
+      activity_group_id: null,
+      stream,
+      day_of_week: day,
+      period_no: periodNumber,
+      start_time: period.start,
+      end_time: period.end,
+      subject_id: allocation.subject_id,
+      subject_name: allocation.subject_name,
+      teacher_profile_id: allocation.teacher_profile_id,
+      teacher_name: allocation.teacher_name,
+    }
+  }
+
+  const findUnpairedLessons = () => {
+    const paired = new Set<string>()
+    const lessonSlots = staged
+      .filter(slot => (slot.slot_type || 'lesson') === 'lesson')
+      .slice()
+      .sort((a, b) => a.day_of_week - b.day_of_week || STREAM_LABELS.indexOf(a.stream) - STREAM_LABELS.indexOf(b.stream) || a.period_no - b.period_no)
+
+    for (const slot of lessonSlots) {
+      const key = cellKey(slot.stream, slot.day_of_week, slot.period_no)
+      if (paired.has(key)) continue
+      const neighbor = (pairOptions.get(slot.period_no) || [])
+        .map(period => occupied.get(cellKey(slot.stream, slot.day_of_week, period)))
+        .find(candidate => candidate &&
+          (candidate.slot_type || 'lesson') === 'lesson' &&
+          candidate.allocation_id === slot.allocation_id &&
+          !paired.has(cellKey(candidate.stream, candidate.day_of_week, candidate.period_no)))
+      if (neighbor) {
+        paired.add(key)
+        paired.add(cellKey(neighbor.stream, neighbor.day_of_week, neighbor.period_no))
+      }
+    }
+    return lessonSlots.filter(slot => !paired.has(cellKey(slot.stream, slot.day_of_week, slot.period_no)))
+  }
+
+  let extendedSinglePeriods = 0
+  // First extend an existing single lesson into a free adjacent period. This
+  // checks both the period before and after it, but never crosses a break.
+  for (const single of findUnpairedLessons()) {
+    const remainingKey = single.allocation_id + '::' + single.stream
+    const remaining = quotaRemaining.get(remainingKey) || 0
+    if (remaining < 1) continue
+    const freeNeighbors = (pairOptions.get(single.period_no) || [])
+      .filter(period => !occupied.has(cellKey(single.stream, single.day_of_week, period)))
+      .sort((a, b) => {
+        const nextFirst = (a > single.period_no ? 0 : 1) - (b > single.period_no ? 0 : 1)
+        return nextFirst || a - b
+      })
+    const chosen = freeNeighbors.find(period => {
+      const slot = staged.find(item => item.allocation_id === single.allocation_id && item.stream === single.stream &&
+        item.day_of_week === single.day_of_week && Math.abs(item.period_no - period) === 1)
+      return !slot && teacherCanTeach(allocations.find(item => item.id === single.allocation_id)!, single.day_of_week, [period])
+    })
+    if (chosen == null) continue
+    const allocation = allocations.find(item => item.id === single.allocation_id)
+    if (!allocation) continue
+    const added = makeAllocationSlot(allocation, single.stream, single.day_of_week, chosen)
+    if (!added) continue
+    staged.push(added)
+    occupied.set(cellKey(added.stream, added.day_of_week, added.period_no), added)
+    for (const teacher of normalizeExcelTeacherNames(added.teacher_name)) {
+      teacherBusy.add(teacher + '::' + added.day_of_week + '::' + added.period_no)
+    }
+    quotaRemaining.set(remainingKey, remaining - 1)
+    extendedSinglePeriods += 1
+  }
+
+  const dayLoad = (stream: string, day: number) => staged.filter(slot =>
+    slot.stream === stream && slot.day_of_week === day && (slot.slot_type || 'lesson') === 'lesson',
+  ).length
+  const bandFor = (period: number) => period <= 4 ? 0 : period <= 8 ? 1 : 2
+  const bandLoad = (stream: string, day: number, band: number) => staged.filter(slot =>
+    slot.stream === stream && slot.day_of_week === day &&
+    (slot.slot_type || 'lesson') === 'lesson' && bandFor(slot.period_no) === band,
+  ).length
+
+  let addedDoublePairs = 0
+  // Fill only two adjacent free cells at a time. Existing lessons and special
+  // activities are never overwritten; a teacher is not booked in two streams.
+  while (true) {
+    const candidates: Array<{ allocation: TeachingAllocation; stream: string; day: number; first: number; second: number; score: number }> = []
+    for (const allocation of allocations) {
+      const teachers = normalizeExcelTeacherNames(allocation.teacher_name)
+      for (const stream of imported.streams) {
+        if ((quotaRemaining.get(allocation.id + '::' + stream) || 0) < 2) continue
+        const allowed = expandAllocationStreams(allocation.streams)
+        if (allowed.length && !allowed.includes(stream)) continue
+        for (let day = 1; day <= 5; day++) {
+          for (const [first, second] of imported.doublePeriodPairs) {
+            if (occupied.has(cellKey(stream, day, first)) || occupied.has(cellKey(stream, day, second))) continue
+            if (!teacherCanTeach(allocation, day, [first, second])) continue
+            const score =
+              dayLoad(stream, day) * 100 +
+              bandLoad(stream, day, bandFor(first)) * 30 +
+              teachers.length * 0.01 +
+              day * 0.001 +
+              first * 0.0001
+            candidates.push({ allocation, stream, day, first, second, score })
+          }
+        }
+      }
+    }
+    candidates.sort((a, b) => a.score - b.score)
+    const best = candidates[0]
+    if (!best) break
+    const firstSlot = makeAllocationSlot(best.allocation, best.stream, best.day, best.first)
+    const secondSlot = makeAllocationSlot(best.allocation, best.stream, best.day, best.second)
+    if (!firstSlot || !secondSlot) break
+    staged.push(firstSlot, secondSlot)
+    occupied.set(cellKey(best.stream, best.day, best.first), firstSlot)
+    occupied.set(cellKey(best.stream, best.day, best.second), secondSlot)
+    for (const period of [best.first, best.second]) {
+      for (const teacher of normalizeExcelTeacherNames(best.allocation.teacher_name)) {
+        teacherBusy.add(teacher + '::' + best.day + '::' + period)
+      }
+    }
+    const remainingKey = best.allocation.id + '::' + best.stream
+    quotaRemaining.set(remainingKey, (quotaRemaining.get(remainingKey) || 0) - 2)
+    addedDoublePairs += 1
+  }
+
+  const slots = staged.sort((a, b) =>
+    a.day_of_week - b.day_of_week || STREAM_LABELS.indexOf(a.stream) - STREAM_LABELS.indexOf(b.stream) || a.period_no - b.period_no,
+  )
+  return { slots, unmatchedLabels: [], addedDoublePairs, extendedSinglePeriods }
 }
 
 export default function TimetableManagement() {
@@ -604,7 +864,7 @@ export default function TimetableManagement() {
 
   async function importExcelDrafts() {
     if (!excelImportPreview || !excelImportPreview.forms.length) return
-    if (!/^20\d{2}$/.test(academicYear)) {
+    if (!/^20\\d{2}$/.test(academicYear)) {
       setError('Weka mwaka wa sasa wa tarakimu nne kabla ya kuingiza Excel.')
       return
     }
@@ -614,6 +874,8 @@ export default function TimetableManagement() {
     const completed: string[] = []
     const failed: ImportedExcelForm[] = []
     const issues: string[] = []
+    let totalAddedDoublePairs = 0
+    let totalExtendedPeriods = 0
     try {
       for (const imported of excelImportPreview.forms) {
         const matchedForm = forms.find(item => normalizeFormLookup(item.name) === imported.formKey)
@@ -627,29 +889,23 @@ export default function TimetableManagement() {
           failed.push(imported)
           continue
         }
-        let targetAllocations: TeachingAllocation[] = []
-        try {
-          targetAllocations = await loadAllocations(matchedForm.id, academicYear)
-        } catch {
-          targetAllocations = []
+
+        const targetAllocations = await loadAllocations(matchedForm.id, academicYear)
+        if (!targetAllocations.length) {
+          issues.push(imported.sheetName + ': hakuna Teacher Allocation ya mwaka ' + academicYear + '. Weka Teacher Allocation kwanza.')
+          failed.push(imported)
+          continue
         }
-        const subjectKey = (value: string) => value.toUpperCase().replace(/[^A-Z0-9]/g, '')
-        const importedSlots = imported.slots.map(slot => {
-          if ((slot.slot_type || 'lesson') !== 'lesson') return slot
-          const allocation = targetAllocations.find(item => {
-            const allowed = expandAllocationStreams(item.streams)
-            return subjectKey(item.subject_name) === subjectKey(slot.subject_name) &&
-              (!allowed.length || allowed.includes(slot.stream))
-          })
-          return allocation ? {
-            ...slot,
-            allocation_id: allocation.id,
-            subject_id: allocation.subject_id,
-            teacher_profile_id: allocation.teacher_profile_id,
-            teacher_name: allocation.teacher_name,
-          } : slot
-        })
-        const payload = importedSlots.map(slot => ({
+        const otherPublishedSlots = await loadOtherPublishedSlots(matchedForm.id, academicYear)
+        const prepared = prepareExcelImportedSlots(imported, targetAllocations, otherPublishedSlots)
+        if (prepared.unmatchedLabels.length) {
+          issues.push(imported.sheetName + ': masomo haya hayakuweza kuunganishwa na Teacher Allocation ya Supabase: ' +
+            prepared.unmatchedLabels.join(', ') + '. Rekebisha majina/Teacher Allocation kisha pakia tena Excel.')
+          failed.push(imported)
+          continue
+        }
+
+        const payload = prepared.slots.map(slot => ({
           allocation_id: slot.allocation_id,
           slot_type: slot.slot_type || 'lesson',
           activity_name: slot.activity_name || null,
@@ -677,6 +933,8 @@ export default function TimetableManagement() {
         if (saveError) throw saveError
         if (!data?.ok || !data?.id) throw new Error(data?.error || 'Imeshindikana kuhifadhi ' + imported.sheetName + '.')
         completed.push(matchedForm.name)
+        totalAddedDoublePairs += prepared.addedDoublePairs
+        totalExtendedPeriods += prepared.extendedSinglePeriods
       }
       await loadHistory()
       if (failed.length) {
@@ -685,7 +943,12 @@ export default function TimetableManagement() {
         setError(issues.join(' '))
       } else {
         setExcelImportPreview(null)
-        setNotice('Excel imeingizwa kikamilifu. Draft zimeundwa kwa ' + completed.join(', ') + ' kwa mwaka ' + academicYear + '. Fungua Draft husika kwenye Historia ili kuhariri timetable baada ya kuingiza.')
+        setNotice(
+          'Excel imeingizwa kikamilifu. Draft zimeundwa kwa ' + completed.join(', ') + ' kwa mwaka ' + academicYear +
+          '. Mfumo umeongeza ' + totalAddedDoublePairs + ' jozi mpya za double na kuunganisha ' + totalExtendedPeriods +
+          ' vipindi vya pekee na jirani yake. Majina ya masomo na walimu yametoka Teacher Allocation ya Supabase. ' +
+          'Fungua Draft kwenye Historia ili kuhariri kabla ya Publish.',
+        )
       }
     } catch (err) {
       setError(formatError(err, 'Imeshindikana kuingiza Excel kwenye Supabase.'))
@@ -1322,7 +1585,7 @@ export default function TimetableManagement() {
               <div>
                 <h3 className="text-base font-extrabold text-[#102b4e]">Tengeneza Timetable kwa Kutumia Excel</h3>
                 <p className="mt-1 max-w-3xl text-sm leading-6 text-slate-600">
-                  Pakia Excel ya mwaka uliopita. Mfumo utasoma kila worksheet ya FORM, kutambua mikondo na vipindi, kisha utaunda Draft tofauti kwa kila kidato kilichopo. Mwaka utabadilishwa kuwa {academicYear}.
+                  Pakia Excel ya mwaka uliopita. Excel itatumika kutambua kidato, mikondo, siku na nafasi za vipindi pekee. Majina ya masomo na walimu yatachukuliwa Teacher Allocation ya Supabase, na mfumo utajaza nafasi huru kwa jozi za vipindi vinavyofuatana bila kuvuka Break/Lunch. Mwaka utabadilishwa kuwa {academicYear}.
                 </p>
               </div>
               <label className="inline-flex cursor-pointer items-center justify-center rounded-xl bg-[#102b4e] px-4 py-3 text-sm font-bold text-white hover:bg-blue-900">
@@ -1352,6 +1615,7 @@ export default function TimetableManagement() {
                       <p className="text-sm font-extrabold text-[#102b4e]">{item.sheetName}</p>
                       <p className="mt-1 text-xs text-slate-600">Mikondo: {item.streams.join(', ')}</p>
                       <p className="mt-1 text-xs text-slate-600">Masomo: {item.lessonCount} · Shughuli: {item.activityCount}</p>
+                      <p className="mt-1 text-xs text-slate-600">Nafasi huru: {item.freeCellCount} · Jozi zinazowezekana: {item.doublePeriodPairs.length}</p>
                     </div>
                   ))}
                 </div>
@@ -1369,7 +1633,7 @@ export default function TimetableManagement() {
                   </button>
                 </div>
                 <p className="mt-3 text-xs leading-5 text-slate-500">
-                  Kila kidato kitawekwa kama Draft yake. Baada ya kuingiza, fungua Draft kwenye Historia ili kuhariri masomo, vipindi na shughuli kabla ya Publish. Break na Lunch hazigeuzwi kuwa masomo.
+                  Mfumo hauhifadhi majina ya masomo kutoka Excel. Kila somo lazima lipatikane kwenye Teacher Allocation ya mwaka uliochagua; vipindi vipya vinaongezwa kwa jozi mbili zilizo wazi na zenye kufuatana. Break na Lunch hazivukiwi.
                 </p>
               </div>
             )}
