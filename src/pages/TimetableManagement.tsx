@@ -70,13 +70,13 @@ function normalizeFormLookup(value: string): string {
 }
 
 function parseExcelStreamLabels(value: string): string[] {
-  const match = value.toUpperCase().trim().match(/([A-J](?:\\s*[,/&]\\s*[A-J])*)\\s*$/)
+  const match = value.toUpperCase().trim().match(/([A-J](?:\s*[,/&]\s*[A-J])*)\s*$/)
   if (!match) return []
   return [...new Set(match[1].split(/[,/&]/).map(item => item.trim()).filter(item => STREAM_LABELS.includes(item)))].sort(streamSort)
 }
 
 function isExcelActivityLabel(value: string): boolean {
-  const normalized = value.toUpperCase().replace(/[._]/g, ' ').replace(/\\s+/g, ' ').trim()
+  const normalized = value.toUpperCase().replace(/[._]/g, ' ').replace(/\s+/g, ' ').trim()
   return [
     'FREE', 'WEEKLY TEST', 'WEEKLY EXAM', 'RELIGION', 'DEBATE', 'DIBATE',
     'DISCUSSION', 'MASJID', 'MASJD', 'MOSQUE', 'BIOLOGY PRACTICAL',
@@ -157,7 +157,7 @@ function parseExcelTimetableSheet(sheetName: string, sheet: XLSX.WorkSheet): Imp
 
   const markerColumns = new Set<number>()
   for (let column = range.s.c; column <= range.e.c; column++) {
-    const combined = rowInfo.map(item => mergedOrCellText(item.row, column).toUpperCase().replace(/\\s/g, '')).join('')
+    const combined = rowInfo.map(item => mergedOrCellText(item.row, column).toUpperCase().replace(/\s/g, '')).join('')
     if (combined.includes('BREAK') || combined.includes('LUNCH')) markerColumns.add(column)
   }
 
@@ -256,7 +256,7 @@ function parseExcelTimetableSheet(sheetName: string, sheet: XLSX.WorkSheet): Imp
     }
   }
 
-  const sourceYear = (rows.flat().map(value => String(value)).join(' ').match(/20\\d{2}/) || [])[0] || ''
+  const sourceYear = (rows.flat().map(value => String(value)).join(' ').match(/20\d{2}/) || [])[0] || ''
   const slots = [...slotMap.values()].sort((a, b) =>
     a.day_of_week - b.day_of_week || streamSort(a.stream, b.stream) || a.period_no - b.period_no,
   )
@@ -604,7 +604,7 @@ export default function TimetableManagement() {
 
   async function importExcelDrafts() {
     if (!excelImportPreview || !excelImportPreview.forms.length) return
-    if (!/^20\\d{2}$/.test(academicYear)) {
+    if (!/^20\d{2}$/.test(academicYear)) {
       setError('Weka mwaka wa sasa wa tarakimu nne kabla ya kuingiza Excel.')
       return
     }
@@ -1358,7 +1358,7 @@ export default function TimetableManagement() {
                 <div className="mt-4 flex flex-wrap items-center gap-3">
                   <button
                     type="button"
-                    disabled={importingExcel || readingExcel || loading || !/^20\\d{2}$/.test(academicYear)}
+                    disabled={importingExcel || readingExcel || loading || !/^20\d{2}$/.test(academicYear)}
                     onClick={() => void importExcelDrafts()}
                     className="rounded-xl bg-emerald-700 px-5 py-3 text-sm font-bold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50"
                   >
