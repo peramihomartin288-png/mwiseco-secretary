@@ -8,6 +8,9 @@ import {
   STREAM_LABELS,
   TIMETABLE_ACTIVITIES,
   expandAllocationStreams,
+  generateSubjectFromAllocation,
+  getAllocationPeriodsByStream,
+  seedSpecialPeriodsFromPreviousYear,
   suggestedStreamsForForm,
   validateManualTimetable,
   type TeachingAllocation,
@@ -67,9 +70,23 @@ export default function TimetableManagement() {
   const [customActivity, setCustomActivity] = useState('')
   const [specialPeriodCount, setSpecialPeriodCount] = useState(1)
   const [specialStreams, setSpecialStreams] = useState<string[]>([])
+  const [generatorOpen, setGeneratorOpen] = useState(false)
+  const [generatorAllocationId, setGeneratorAllocationId] = useState('')
+  const [generatorStreams, setGeneratorStreams] = useState<string[]>([])
+  const [generatingSubject, setGeneratingSubject] = useState(false)
 
   const selectedForm = forms.find(form => form.id === formId)
   const selectedStreamsSorted = useMemo(() => [...selectedStreams].sort(streamSort), [selectedStreams])
+  const generatorAllocation = allocations.find(item => item.id === generatorAllocationId)
+  const generatorAllowedStreams = generatorAllocation
+    ? expandAllocationStreams(generatorAllocation.streams)
+    : []
+  const generatorSelectableStreams = selectedStreamsSorted.filter(stream =>
+    !generatorAllowedStreams.length || generatorAllowedStreams.includes(stream),
+  )
+  const generatorPeriodsByStream = generatorAllocation
+    ? getAllocationPeriodsByStream(generatorAllocation, generatorStreams)
+    : {}
   const latestDraftRef = useRef({ formId, academicYear, streams: selectedStreamsSorted, slots })
   latestDraftRef.current = { formId, academicYear, streams: selectedStreamsSorted, slots }
   const slotsByCell = useMemo(() => {
@@ -184,7 +201,12 @@ export default function TimetableManagement() {
         !window.confirm('Stream ' + stream + ' ina vipindi vilivyopangwa. Ukiiondoa, vipindi vyake vyote vitaondolewa kwenye Draft. Endelea?')) return
     const next = (exists ? selectedStreams.filter(item => item !== stream) : [...selectedStreams, stream]).sort(streamSort)
     setSelectedStreams(next)
-    setSlots(previous => previous.filter(slot => next.includes(slot.stream)))
+    setSlots(previous => {
+      const retained = previous.filter(slot => next.includes(slot.stream))
+      return editorReady
+        ? seedSpecialPeriodsFromPreviousYear(selectedForm?.name || '', next, retained).slots
+        : retained
+    })
     setError('')
   }
 
@@ -192,6 +214,74 @@ export default function TimetableManagement() {
     setSpecialStreams(current => current.includes(stream)
       ? current.filter(item => item !== stream)
       : [...current, stream].sort(streamSort))
+  }
+
+  function openSubjectGenerator() {
+    setGeneratorAllocationId('')
+    setGeneratorStreams([...selectedStreamsSorted])
+    setGeneratorOpen(true)
+    setError('')
+  }
+
+  function chooseGeneratorAllocation(nextId: string) {
+    const allocation = allocations.find(item => item.id === nextId)
+    const allowed = allocation ? expandAllocationStreams(allocation.streams) : []
+    const defaults = selectedStreamsSorted.filter(stream => !allowed.length || allowed.includes(stream))
+    setGeneratorAllocationId(nextId)
+    setGeneratorStreams(defaults)
+  }
+
+  function toggleGeneratorStream(stream: string) {
+    const allocation = generatorAllocation
+    const allowed = allocation ? expandAllocationStreams(allocation.streams) : []
+    if (allowed.length && !allowed.includes(stream)) return
+    setGeneratorStreams(current => current.includes(stream)
+      ? current.filter(item => item !== stream)
+      : [...current, stream].sort(streamSort))
+  }
+
+  function generateSelectedSubject() {
+    if (!generatorAllocation) {
+      setError('Chagua somo kutoka Teacher Allocation kwanza.')
+      return
+    }
+    if (!generatorStreams.length) {
+      setError('Chagua angalau mkondo mmoja.')
+      return
+    }
+    if (!Number.isFinite(Number(generatorAllocation.periods_per_week)) || Number(generatorAllocation.periods_per_week) <= 0) {
+      setError(generatorAllocation.subject_name + ' haina idadi sahihi ya vipindi kwa wiki kwenye Teacher Allocation.')
+      return
+    }
+
+    setGeneratingSubject(true)
+    setError('')
+    try {
+      const generated = generateSubjectFromAllocation(
+        generatorAllocation,
+        generatorStreams,
+        slots,
+        otherPublishedSlots,
+      )
+      if (generated.error) {
+        setError(generated.error + ' Ratiba haikubadilishwa.')
+        return
+      }
+      setSlots(generated.slots)
+      setGeneratorOpen(false)
+      const summary = Object.entries(generated.perStream)
+        .map(([stream, data]) => 'Stream ' + stream + ': ' + (data.alreadyScheduled + data.added) + '/' + data.required)
+        .join(' · ')
+      setNotice(
+        generated.added
+          ? generatorAllocation.subject_name + ' imepangwa. Vipindi vipya: ' + generated.added + '. ' + summary + '. Mabadiliko yanahifadhiwa Supabase kiotomatiki.'
+          : generatorAllocation.subject_name + ' tayari imetimiza idadi ya vipindi kwenye mikondo uliyochagua. ' + summary + '.',
+      )
+    } catch (err) {
+      setError(formatError(err, 'Imeshindikana kuzalisha somo.'))
+    } finally {
+      setGeneratingSubject(false)
+    }
   }
 
   async function startNewTimetable() {
@@ -218,15 +308,21 @@ export default function TimetableManagement() {
       ])
       setAllocations(source)
       setOtherPublishedSlots(existing)
-      setSlots([])
+      const formName = forms.find(item => item.id === formId)?.name || ''
+      const seededSpecials = seedSpecialPeriodsFromPreviousYear(formName, selectedStreamsSorted, [])
+      setSlots(seededSpecials.slots)
       setSavedId(null)
       draftIdRef.current = null
       setEditorReady(true)
-      setNotice(
-        source.length
-          ? 'Jedwali tupu limefunguliwa. Bonyeza kisanduku chochote uchague somo au shughuli.'
-          : 'Jedwali tupu limefunguliwa, lakini hakuna Teacher Allocation ya kidato na mwaka huu. Unaweza kupanga shughuli maalumu; ongeza Teacher Allocation ili kuchagua masomo.',
-      )
+      const allocationMessage = source.length
+        ? 'Teacher Allocation ' + source.length + ' zimepakiwa.'
+        : 'Hakuna Teacher Allocation ya mwaka huu; ongeza allocation ili kuzalisha masomo.'
+      const specialMessage = seededSpecials.added
+        ? ' Vipindi maalumu ' + seededSpecials.added + ' vimewekwa kutoka Excel ya 2026.'
+        : ' Hakuna kipindi maalumu cha Excel kilichopatikana kwa kidato hiki.'
+      setNotice(allocationMessage + specialMessage + (seededSpecials.conflicts.length
+        ? ' Migongano ya template: ' + seededSpecials.conflicts.join(' ')
+        : ' Sasa unaweza kuzalisha somo moja moja kwa Teacher Allocation.'))
     } catch (err) {
       setError(formatError(err, 'Imeshindikana kufungua timetable tupu.'))
     } finally {
@@ -255,12 +351,22 @@ export default function TimetableManagement() {
       setSelectedStreams((row.streams || []).slice().sort(streamSort))
       setAllocations(source)
       setOtherPublishedSlots(other)
-      setSlots(((slotResult.data || []) as TimetableSlot[]).map(slotFromRow))
+      const formName = forms.find(item => item.id === row.form_id)?.name || ''
+      const seededSpecials = seedSpecialPeriodsFromPreviousYear(
+        formName,
+        (row.streams || []).slice().sort(streamSort),
+        ((slotResult.data || []) as TimetableSlot[]).map(slotFromRow),
+      )
+      setSlots(seededSpecials.slots)
       setSavedId(row.id)
       draftIdRef.current = row.id
       setEditorReady(true)
       setActiveCell(null)
-      setNotice('Draft imefunguliwa. Bonyeza kisanduku kubadilisha somo au shughuli.')
+      setNotice(
+        'Draft imefunguliwa.' +
+        (seededSpecials.added ? ' Vipindi maalumu ' + seededSpecials.added + ' vilivyokosekana vimeongezwa kutoka Excel ya 2026.' : '') +
+        (seededSpecials.conflicts.length ? ' Hakiki: ' + seededSpecials.conflicts.join(' ') : ' Unaweza kuhariri au kuzalisha masomo.'),
+      )
       window.scrollTo({ top: 0, behavior: 'smooth' })
     } catch (err) {
       setError(formatError(err, 'Imeshindikana kufungua rasimu.'))
@@ -877,10 +983,15 @@ export default function TimetableManagement() {
                     {selectedForm?.name} · Mikondo {selectedStreamsSorted.join(', ')} · {academicYear}
                   </p>
                 </div>
-                <div className="flex flex-wrap gap-2 text-xs">
-                  <span className="rounded-lg bg-slate-100 px-3 py-2">Masomo: kutoka Teacher Allocation</span>
-                  <span className="rounded-lg bg-amber-50 px-3 py-2 text-amber-800">Shughuli: chagua kwenye orodha</span>
-                  <span className="rounded-lg bg-slate-100 px-3 py-2">Break na Lunch: pamoja</span>
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className="rounded-lg bg-slate-100 px-3 py-2">Vipindi maalumu: Excel 2026</span>
+                  <span className="rounded-lg bg-amber-50 px-3 py-2 text-amber-800">Break na Lunch: pamoja</span>
+                  <button
+                    type="button"
+                    disabled={!allocations.length}
+                    onClick={openSubjectGenerator}
+                    className="rounded-lg bg-[#102b4e] px-4 py-2.5 text-xs font-bold text-white hover:bg-blue-900 disabled:cursor-not-allowed disabled:opacity-40"
+                  >Generate by Using Teacher Allocation</button>
                 </div>
               </div>
               {renderGrid(false)}
@@ -966,6 +1077,96 @@ export default function TimetableManagement() {
           ) : <p className="rounded-xl bg-slate-50 py-8 text-center text-sm text-slate-500">Hakuna ratiba zilizohifadhiwa bado.</p>}
         </section>
       </div>
+
+      {generatorOpen && (
+        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-950/60 p-3 sm:p-6" onMouseDown={event => { if (event.target === event.currentTarget) setGeneratorOpen(false) }}>
+          <div role="dialog" aria-modal="true" aria-labelledby="allocation-generator-title" className="flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+            <header className="flex items-start justify-between gap-3 bg-[#102b4e] px-5 py-4 text-white">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-widest text-amber-300">{selectedForm?.name || 'Kidato'} · {academicYear}</p>
+                <h2 id="allocation-generator-title" className="mt-1 text-lg font-extrabold">Generate by Using Teacher Allocation</h2>
+                <p className="mt-1 text-xs text-blue-100">Chagua somo na mikondo. Mfumo utajaza nafasi zilizo wazi bila kugusa vipindi maalumu.</p>
+              </div>
+              <button onClick={() => setGeneratorOpen(false)} className="rounded-lg bg-white/10 px-3 py-2 text-sm font-bold hover:bg-white/20">Funga ✕</button>
+            </header>
+
+            <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
+              <label className="block">
+                <span className="mb-1.5 block text-xs font-bold uppercase tracking-wide text-slate-600">Somo kutoka Teacher Allocation</span>
+                <select
+                  value={generatorAllocationId}
+                  onChange={event => chooseGeneratorAllocation(event.target.value)}
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-sm outline-none focus:border-blue-500"
+                >
+                  <option value="">Chagua somo...</option>
+                  {allocations.map(item => (
+                    <option key={item.id} value={item.id}>
+                      {item.subject_name} — {item.teacher_name} ({item.periods_per_week ?? '—'} vipindi)
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              {generatorAllocation && (
+                <>
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                    <p className="text-xs font-extrabold uppercase tracking-wide text-slate-500">Taarifa za allocation</p>
+                    <p className="mt-1 text-sm font-bold text-slate-900">{generatorAllocation.subject_name}</p>
+                    <p className="mt-1 text-xs text-slate-600">Mwalimu: {generatorAllocation.teacher_name}</p>
+                    <p className="mt-1 text-xs text-slate-600">Jumla ya allocation: {generatorAllocation.periods_per_week ?? '—'} vipindi kwa wiki</p>
+                    <p className="mt-1 text-xs text-slate-600">Wigo wa mikondo: {generatorAllowedStreams.length ? generatorAllowedStreams.join(', ') : 'Haujaainishwa — tumia mikondo utakayochagua hapa.'}</p>
+                  </div>
+
+                  <div>
+                    <p className="mb-2 text-xs font-extrabold uppercase tracking-wide text-slate-700">Chagua mikondo ya kuzalisha</p>
+                    <div className="flex flex-wrap gap-2">
+                      {selectedStreamsSorted.map(stream => {
+                        const allowed = !generatorAllowedStreams.length || generatorAllowedStreams.includes(stream)
+                        const checked = generatorStreams.includes(stream)
+                        return (
+                          <label key={stream} className={'flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-bold ' + (checked ? 'border-blue-700 bg-blue-700 text-white' : 'border-slate-300 bg-white text-slate-600') + (!allowed ? ' opacity-40' : '')}>
+                            <input type="checkbox" checked={checked} disabled={!allowed} onChange={() => toggleGeneratorStream(stream)} />
+                            Stream {stream}
+                          </label>
+                        )
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-blue-100 bg-blue-50 p-3">
+                    <p className="text-xs font-extrabold uppercase tracking-wide text-blue-900">Vipindi vitakavyopangwa</p>
+                    {generatorStreams.length ? (
+                      <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                        {generatorStreams.map(stream => {
+                          const required = generatorPeriodsByStream[stream] || 0
+                          const already = slots.filter(slot => (slot.slot_type || 'lesson') === 'lesson' && slot.allocation_id === generatorAllocation.id && slot.stream === stream).length
+                          return (
+                            <div key={stream} className="rounded-lg bg-white px-3 py-2">
+                              <p className="text-xs font-bold text-slate-700">Stream {stream}</p>
+                              <p className="mt-1 text-lg font-extrabold text-[#102b4e]">{Math.max(0, required - already)} <span className="text-xs font-semibold text-slate-500">vipya</span></p>
+                              <p className="text-[10px] text-slate-500">{already}/{required} vimepangwa</p>
+                            </div>
+                          )
+                        })}
+                      </div>
+                    ) : <p className="mt-2 text-sm text-slate-600">Chagua angalau mkondo mmoja.</p>}
+                    <p className="mt-3 text-xs leading-5 text-blue-900">Vipindi vinagawanywa kwa usawa kulingana na wigo wa mikondo ulio kwenye Teacher Allocation. Mfumo unapendelea vipindi viwili mfululizo, hauvuki Break/Lunch, hauingii kwenye shughuli maalumu, na humzuia mwalimu kufundisha mikondo miwili kwa muda mmoja.</p>
+                  </div>
+                </>
+              )}
+            </div>
+
+            <footer className="flex flex-wrap justify-end gap-2 border-t border-slate-200 bg-slate-50 px-4 py-3">
+              <button onClick={() => setGeneratorOpen(false)} className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-700">Ghairi</button>
+              <button
+                disabled={generatingSubject || !generatorAllocation || !generatorStreams.length}
+                onClick={generateSelectedSubject}
+                className="rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-40"
+              >{generatingSubject ? 'Inazalisha...' : 'Generate Selected Subject'}</button>
+            </footer>
+          </div>
+        </div>
+      )}
 
       {activeCell && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-3 sm:p-6" onMouseDown={event => { if (event.target === event.currentTarget) setActiveCell(null) }}>
