@@ -548,13 +548,13 @@ export default function TimetableManagement() {
                 y={textStartY}
                 transform={'rotate(' + diagonalAngle + ' ' + textStartX + ' ' + textStartY + ')'}
                 textAnchor="start"
-                fontFamily="Arial, Helvetica, sans-serif"
-                fontSize={readableFontSize}
-                fontWeight="700"
-                letterSpacing="0"
-                textLength={diagonalLength}
+                fontFamily="'Roboto Condensed', 'Arial Narrow', Roboto, Arial, sans-serif"
+                fontSize={Math.min(18, Math.max(14, readableFontSize))}
+                fontWeight="600"
+                letterSpacing="0.15"
+                textLength={diagonalLength * 0.94}
                 lengthAdjust="spacingAndGlyphs"
-                fill="#1e293b"
+                fill="#172b45"
               >{label}</text>
             </svg>
           </button>
