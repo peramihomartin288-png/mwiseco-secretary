@@ -4,6 +4,7 @@ import { useAuth } from './hooks/useAuth'
 
 const Login = lazy(() => import('./pages/Login'))
 const Dashboard = lazy(() => import('./pages/Dashboard'))
+const PaymentsPage = lazy(() => import('./pages/Payments'))
 const PeramihoAssistance = lazy(() => import('./pages/PeramihoAssistance'))
 const AnnouncementsList = lazy(() => import('./pages/announcements/AnnouncementsList'))
 const EventsList = lazy(() => import('./pages/events/EventsList'))
@@ -58,7 +59,7 @@ export default function App() {
         </div>
         <div className="grid grid-cols-1 gap-5 pt-6 md:grid-cols-[220px_1fr]">
           <aside className="hidden space-y-3 md:block"><div className="h-28 animate-pulse rounded-2xl border border-white/10 bg-white/[0.07]" />{Array.from({ length: 5 }).map((_, i) => <div key={i} className="h-10 animate-pulse rounded-xl bg-white/[0.08]" />)}</aside>
-          <div className="space-y-5"><div className="h-28 animate-pulse rounded-2xl border border-white/10 bg-white/[0.09]" /><div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{Array.from({ length: 6 }).map((_, i) => <div key={i} className="h-24 animate-pulse rounded-2xl border border-white/10 bg-white/[0.08]" />)}</div><div className="grid grid-cols-1 gap-4 sm:grid-cols-2">{Array.from({ length: 2 }).map((_, i) => <div key={i} className="h-36 animate-pulse rounded-2xl border border-white/10 bg-white/[0.07]" />)}</div></div>
+          <div className="space-y-5"><div className="h-28 animate-pulse rounded-2xl border border-white/10 bg-white/[0.09]" /><div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{Array.from({ length: 6 }).map((_, i) => <div key={i} className="h-24 animate-pulse rounded-xl border border-white/10 bg-white/[0.08]" />)}</div><div className="grid grid-cols-1 gap-4 sm:grid-cols-2">{Array.from({ length: 2 }).map((_, i) => <div key={i} className="h-36 animate-pulse rounded-2xl border border-white/10 bg-white/[0.07]" />)}</div></div>
         </div>
       </section>
     </main>
@@ -70,6 +71,7 @@ export default function App() {
         <Routes>
           <Route path="/login" element={isLoggedIn ? <Navigate to="/dashboard" replace /> : <Login />} />
           <Route path="/dashboard" element={isLoggedIn ? <Dashboard /> : <Navigate to="/login" replace />} />
+          <Route path="/dashboard/payments" element={isLoggedIn ? <PaymentsPage /> : <Navigate to="/login" replace />} />
           <Route path="/dashboard/peramiho-assistance" element={isLoggedIn ? <PeramihoAssistance /> : <Navigate to="/login" replace />} />
           <Route path="/dashboard/announcements" element={isLoggedIn ? <AnnouncementsList /> : <Navigate to="/login" replace />} />
           <Route path="/dashboard/events" element={isLoggedIn ? <EventsList /> : <Navigate to="/login" replace />} />
