@@ -152,9 +152,6 @@ export function validateManualTimetable(
   // A subject appearing in every selected stream at exactly the same time is
   // surfaced as a review warning. It is not an error because parallel groups
   // may sometimes be intentional when different teachers are assigned.
-  for ( (const stream of streams) ) {
-    void stream
-  }
   const lessonGroups = new Map<string, Set<string>>()
   for (const slot of slots) {
     if ((slot.slot_type || 'lesson') !== 'lesson') continue
