@@ -467,17 +467,11 @@ export default function TimetableManagement() {
   function renderCell(stream: string, day: number, period: number, printMode = false) {
     const slot = slotsByCell.get(cellKey(stream, day, period))
     const isActivity = slot?.slot_type === 'activity'
-    const groupMembers = slot?.activity_group_id ? slots.filter(item => item.activity_group_id === slot.activity_group_id) : []
-    const groupStreams = [...new Set(groupMembers.map(item => item.stream))].sort(streamSort)
-    const groupPeriods = [...new Set(groupMembers.map(item => item.period_no))].sort((a,b) => a-b)
-    const labelStream = groupStreams[Math.floor((groupStreams.length - 1) / 2)]
-    const labelPeriod = groupPeriods[Math.floor((groupPeriods.length - 1) / 2)]
-    const showGroupLabel = !slot?.activity_group_id || (labelStream === stream && labelPeriod === period)
     const content = slot ? (
-      <div className={'flex h-full min-h-[42px] flex-col items-center justify-center gap-0.5 px-1 py-1 text-center ' + (slot.activity_group_id ? 'bg-[linear-gradient(135deg,#fff7df_0%,#fff7df_47%,#e7c979_48%,#e7c979_51%,#fff7df_52%)]' : '')}>
-        {showGroupLabel && <span className="text-[10px] font-extrabold uppercase leading-tight tracking-wide">{isActivity ? (slot.activity_name || slot.subject_name) : slot.subject_name}</span>}
+      <div className="flex h-full min-h-[42px] flex-col items-center justify-center gap-0.5 px-1 py-1 text-center">
+        <span className="text-[10px] font-extrabold uppercase leading-tight tracking-wide">{isActivity ? (slot.activity_name || slot.subject_name) : slot.subject_name}</span>
         {!isActivity && slot.teacher_name && <span className="text-[9px] leading-tight text-slate-500">{slot.teacher_name}</span>}
-        {isActivity && showGroupLabel && <span className="text-[8px] font-bold uppercase tracking-wide text-amber-700">Activity · {groupMembers.length > 1 ? 'SHARED' : 'SPECIAL'}</span>}
+        {isActivity && <span className="text-[8px] font-bold uppercase tracking-wide text-amber-700">Activity</span>}
       </div>
     ) : (
       <div className="flex min-h-[42px] items-center justify-center px-1 text-[10px] text-slate-400">
@@ -522,15 +516,35 @@ export default function TimetableManagement() {
       const periodRun = periodSection.filter(item => groupPeriods.includes(item.number)).map(item => item.number)
       if (stream !== streamRun[0] || period !== periodRun[0]) return null
       const label = slot.activity_name || slot.subject_name
-      const diagonalAngle = -Math.atan((streamRun.length * 44) / (periodRun.length * 94)) * 180 / Math.PI
+      const boxWidth = periodRun.length * 94
+      const boxHeight = streamRun.length * 44
+      const diagonalLength = Math.hypot(boxWidth, boxHeight)
+      const diagonalAngle = -Math.atan2(boxHeight, boxWidth) * 180 / Math.PI
       return (
         <td key={period} rowSpan={streamRun.length} colSpan={periodRun.length}
           className="relative min-w-[94px] overflow-hidden border-0 bg-[#fff7df] p-0 align-middle">
-          <div className="relative flex h-full min-h-[44px] w-full items-center justify-center overflow-hidden"
+          <div className="relative h-full min-h-[44px] w-full overflow-hidden"
             style={{ minHeight: Math.max(44, streamRun.length * 44) + 'px' }}>
-            <span style={{ transform: 'rotate(' + diagonalAngle + 'deg)' }} className="absolute left-[3%] bottom-[8%] origin-bottom-left whitespace-nowrap text-[10px] font-extrabold uppercase tracking-wide text-slate-800">
-              {label}
-            </span>
+            <svg
+              viewBox={'0 0 ' + boxWidth + ' ' + boxHeight}
+              preserveAspectRatio="none"
+              className="absolute inset-0 h-full w-full"
+              role="img"
+              aria-label={label}
+            >
+              <text
+                x="0"
+                y={boxHeight}
+                transform={'rotate(' + diagonalAngle + ' 0 ' + boxHeight + ')'}
+                textLength={diagonalLength}
+                lengthAdjust="spacing"
+                textAnchor="start"
+                fontSize="15"
+                fontWeight="800"
+                letterSpacing="0.4"
+                fill="#1e293b"
+              >{label}</text>
+            </svg>
           </div>
         </td>
       )
