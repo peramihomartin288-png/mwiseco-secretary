@@ -864,7 +864,7 @@ export default function TimetableManagement() {
 
   async function importExcelDrafts() {
     if (!excelImportPreview || !excelImportPreview.forms.length) return
-    if (!/^20\\d{2}$/.test(academicYear)) {
+    if (!/^20\d{2}$/.test(academicYear)) {
       setError('Weka mwaka wa sasa wa tarakimu nne kabla ya kuingiza Excel.')
       return
     }
