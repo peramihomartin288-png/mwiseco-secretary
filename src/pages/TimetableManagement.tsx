@@ -518,7 +518,7 @@ export default function TimetableManagement() {
       const label = slot.activity_name || slot.subject_name
       const boxWidth = periodRun.length * 94
       const boxHeight = streamRun.length * 44
-      const inset = Math.min(12, Math.max(5, Math.min(boxWidth, boxHeight) * 0.035))
+      const inset = Math.min(18, Math.max(14, Math.min(boxWidth, boxHeight) * 0.1))
       const textStartX = inset
       const textStartY = boxHeight - inset
       const textEndX = boxWidth - inset
