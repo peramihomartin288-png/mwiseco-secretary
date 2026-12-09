@@ -552,6 +552,8 @@ export default function TimetableManagement() {
                 fontSize={readableFontSize}
                 fontWeight="700"
                 letterSpacing="0"
+                textLength={diagonalLength}
+                lengthAdjust="spacingAndGlyphs"
                 fill="#1e293b"
               >{label}</text>
             </svg>
