@@ -518,8 +518,14 @@ export default function TimetableManagement() {
       const label = slot.activity_name || slot.subject_name
       const boxWidth = periodRun.length * 94
       const boxHeight = streamRun.length * 44
-      const diagonalLength = Math.hypot(boxWidth, boxHeight)
-      const diagonalAngle = -Math.atan2(boxHeight, boxWidth) * 180 / Math.PI
+      const inset = Math.min(12, Math.max(5, Math.min(boxWidth, boxHeight) * 0.035))
+      const textStartX = inset
+      const textStartY = boxHeight - inset
+      const textEndX = boxWidth - inset
+      const textEndY = inset
+      const diagonalLength = Math.hypot(textEndX - textStartX, textStartY - textEndY)
+      const diagonalAngle = -Math.atan2(textStartY - textEndY, textEndX - textStartX) * 180 / Math.PI
+      const fittedTextLength = diagonalLength - 4
       return (
         <td key={period} rowSpan={streamRun.length} colSpan={periodRun.length}
           className="relative min-w-[94px] overflow-hidden border-0 bg-[#fff7df] p-0 align-middle">
@@ -533,15 +539,15 @@ export default function TimetableManagement() {
               aria-label={label}
             >
               <text
-                x="0"
-                y={boxHeight}
-                transform={'rotate(' + diagonalAngle + ' 0 ' + boxHeight + ')'}
-                textLength={diagonalLength}
-                lengthAdjust="spacing"
+                x={textStartX}
+                y={textStartY}
+                transform={'rotate(' + diagonalAngle + ' ' + textStartX + ' ' + textStartY + ')'}
+                textLength={fittedTextLength}
+                lengthAdjust="spacingAndGlyphs"
                 textAnchor="start"
-                fontSize="15"
+                fontSize="21"
                 fontWeight="800"
-                letterSpacing="0.4"
+                letterSpacing="0"
                 fill="#1e293b"
               >{label}</text>
             </svg>
