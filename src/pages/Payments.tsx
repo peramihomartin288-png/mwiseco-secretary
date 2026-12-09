@@ -19,6 +19,23 @@ type PaymentStatus = {
   subscription: Subscription | null
 }
 
+type MockTestResult = {
+  ok: boolean
+  mode: string
+  test_count: number
+  plan_results: Array<{
+    plan: string
+    amount_tzs: number
+    duration_months: number
+    activation: string
+    idempotency: string
+  }>
+  expired_order: string
+  real_azampay_calls: number
+  persistent_test_orders: number
+  persistent_test_subscriptions: number
+}
+
 const money = (amount: number) => 'TSh ' + Number(amount || 0).toLocaleString('en-TZ')
 
 export default function PaymentsPage() {
@@ -32,6 +49,9 @@ export default function PaymentsPage() {
   const [submitting, setSubmitting] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
+  const [mockRunning, setMockRunning] = useState(false)
+  const [mockResult, setMockResult] = useState<MockTestResult | null>(null)
+  const [mockError, setMockError] = useState('')
 
   const callPayment = useCallback(async (body: Record<string, unknown>) => {
     const token = localStorage.getItem('mwiseco_admin_session') || ''
@@ -85,6 +105,34 @@ export default function PaymentsPage() {
       setError(err instanceof Error ? err.message : 'Imeshindikana kuanzisha malipo.')
     } finally {
       setSubmitting(false)
+    }
+  }
+
+
+  async function runMockTests() {
+    setMockRunning(true)
+    setMockError('')
+    setMockResult(null)
+    try {
+      const token = localStorage.getItem('mwiseco_admin_session') || ''
+      const { data, error: invokeError } = await supabase.functions.invoke('mwiseco-mock-test', {
+        body: {},
+        headers: token ? { 'x-mwiseco-admin-session': token } : {},
+      })
+      if (invokeError) {
+        const response = invokeError.context
+        let detail = ''
+        if (response?.clone) {
+          try { detail = (await response.clone().json())?.error || '' } catch {}
+        }
+        throw new Error(detail || invokeError.message || 'Jaribio halikufanikiwa.')
+      }
+      if (data?.error) throw new Error(data.error)
+      setMockResult(data as MockTestResult)
+    } catch (err) {
+      setMockError(err instanceof Error ? err.message : 'Imeshindikana kuendesha jaribio.')
+    } finally {
+      setMockRunning(false)
     }
   }
 
@@ -155,6 +203,63 @@ export default function PaymentsPage() {
           <p className="mt-4 text-xs leading-5 text-slate-500">Malipo yataanzishwa kwa simu uliyoingiza. Subscription huongezwa baada ya uthibitisho kutoka AzamPay.</p>
         </section>
       </div>
+
+      <section className="rounded-2xl border border-blue-200 bg-blue-50/60 p-5 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="max-w-2xl">
+            <p className="text-xs font-extrabold uppercase tracking-wider text-blue-700">Mock Sandbox</p>
+            <h2 className="mt-1 text-lg font-extrabold text-slate-900">Jaribu mfumo wa malipo</h2>
+            <p className="mt-2 text-sm leading-6 text-slate-600">
+              Hupima mipango yote minne, uanzishaji wa subscription, muda wa miezi 6/12,
+              uthibitisho unaorudiwa na oda iliyoisha muda. Haitumi ombi kwa AzamPay,
+              haitumii pesa, na hifadhi ya majaribio husafishwa baada ya kipimo.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void runMockTests()}
+            disabled={mockRunning}
+            className="rounded-xl bg-blue-700 px-5 py-3 text-sm font-extrabold text-white shadow-sm transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {mockRunning ? 'Inapima mfumo…' : 'Endesha Mock Sandbox'}
+          </button>
+        </div>
+
+        {mockError && <p role="alert" className="mt-4 text-sm font-bold text-red-700">{mockError}</p>}
+        {mockResult && (
+          <div className="mt-5 space-y-3" role="status">
+            <p className="text-sm font-extrabold text-emerald-700">
+              Jaribio limefaulu: vipimo {mockResult.test_count}; hakuna malipo halisi yaliyotumwa.
+            </p>
+            <div className="overflow-x-auto rounded-xl border border-blue-100 bg-white">
+              <table className="w-full min-w-[460px] text-left text-sm">
+                <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                  <tr>
+                    <th className="px-3 py-2">Kifurushi</th>
+                    <th className="px-3 py-2">Bei</th>
+                    <th className="px-3 py-2">Muda</th>
+                    <th className="px-3 py-2">Matokeo</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {mockResult.plan_results.map(item => (
+                    <tr key={item.plan} className="border-t border-slate-100">
+                      <td className="px-3 py-2 font-semibold">{item.plan}</td>
+                      <td className="px-3 py-2">{money(item.amount_tzs)}</td>
+                      <td className="px-3 py-2">{item.duration_months} miezi</td>
+                      <td className="px-3 py-2 font-bold text-emerald-700">Imepita</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="text-xs text-slate-600">
+              Oda zilizokwisha muda: {mockResult.expired_order}. Oda za majaribio zilizobaki: {mockResult.persistent_test_orders}.
+              Subscription za majaribio zilizobaki: {mockResult.persistent_test_subscriptions}.
+            </p>
+          </div>
+        )}
+      </section>
     </AppLayout>
   )
 }
