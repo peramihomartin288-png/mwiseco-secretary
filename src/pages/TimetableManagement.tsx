@@ -64,6 +64,8 @@ export default function TimetableManagement() {
   const [modalTab, setModalTab] = useState<'lesson' | 'activity'>('lesson')
   const [subjectSearch, setSubjectSearch] = useState('')
   const [customActivity, setCustomActivity] = useState('')
+  const [specialPeriodCount, setSpecialPeriodCount] = useState(1)
+  const [specialStreams, setSpecialStreams] = useState<string[]>([])
 
   const selectedForm = forms.find(form => form.id === formId)
   const selectedStreamsSorted = useMemo(() => [...selectedStreams].sort(streamSort), [selectedStreams])
@@ -125,7 +127,7 @@ export default function TimetableManagement() {
     if (!ids.length) return [] as TimetableSlot[]
     const { data, error: slotsError } = await supabase
       .from('timetable_slots')
-      .select('timetable_id,allocation_id,slot_type,activity_name,stream,day_of_week,period_no,start_time,end_time,subject_id,subject_name,teacher_profile_id,teacher_name')
+      .select('timetable_id,allocation_id,slot_type,activity_name,activity_group_id,stream,day_of_week,period_no,start_time,end_time,subject_id,subject_name,teacher_profile_id,teacher_name')
       .in('timetable_id', ids)
     if (slotsError) throw slotsError
     return ((data || []) as TimetableSlot[]).map(slotFromRow)
@@ -173,9 +175,20 @@ export default function TimetableManagement() {
 
   function toggleStream(stream: string) {
     setSelectedStreams(current => {
-      const next = current.includes(stream) ? current.filter(item => item !== stream) : [...current, stream]
-      return next.sort(streamSort)
+      const exists = current.includes(stream)
+      if (!exists && current.length >= 10) { setError('Idadi ya juu ni mikondo 10.'); return current }
+      if (exists && current.length <= 2) { setError('Lazima ubaki na angalau mikondo 2.'); return current }
+      const next = (exists ? current.filter(item => item !== stream) : [...current, stream]).sort(streamSort)
+      setSlots(previous => previous.filter(slot => next.includes(slot.stream)))
+      setError('')
+      return next
     })
+  }
+
+  function toggleSpecialStream(stream: string) {
+    setSpecialStreams(current => current.includes(stream)
+      ? current.filter(item => item !== stream)
+      : [...current, stream].sort(streamSort))
   }
 
   async function startNewTimetable() {
@@ -183,8 +196,8 @@ export default function TimetableManagement() {
       setError('Chagua kidato kwanza.')
       return
     }
-    if (!selectedStreams.length) {
-      setError('Chagua angalau mkondo mmoja.')
+    if (selectedStreams.length < 2 || selectedStreams.length > 10) {
+      setError('Chagua kati ya mikondo 2 hadi 10.')
       return
     }
     if (!/^20\d{2}$/.test(academicYear)) {
@@ -228,7 +241,7 @@ export default function TimetableManagement() {
         loadOtherPublishedSlots(row.form_id, row.academic_year),
         supabase
           .from('timetable_slots')
-          .select('id,timetable_id,allocation_id,slot_type,activity_name,stream,day_of_week,period_no,start_time,end_time,subject_id,subject_name,teacher_profile_id,teacher_name')
+          .select('id,timetable_id,allocation_id,slot_type,activity_name,activity_group_id,stream,day_of_week,period_no,start_time,end_time,subject_id,subject_name,teacher_profile_id,teacher_name')
           .eq('timetable_id', row.id)
           .order('day_of_week')
           .order('period_no'),
@@ -259,6 +272,8 @@ export default function TimetableManagement() {
     setModalTab(period === AFTER_CLASS_PERIOD || existing?.slot_type === 'activity' ? 'activity' : 'lesson')
     setSubjectSearch('')
     setCustomActivity('')
+    setSpecialPeriodCount(1)
+    setSpecialStreams([stream])
     setError('')
   }
 
@@ -271,9 +286,8 @@ export default function TimetableManagement() {
         a.day_of_week - b.day_of_week || streamSort(a.stream, b.stream) || a.period_no - b.period_no,
       ) : remaining
     })
-    setSavedId(null)
     setActiveCell(null)
-    setNotice('Mabadiliko yamewekwa kwenye jedwali. Hifadhi Draft ili yahifadhiwe Supabase.')
+    setNotice('Mabadiliko yamewekwa. Yanahifadhiwa Supabase kiotomatiki...')
     setError('')
   }
 
@@ -287,106 +301,80 @@ export default function TimetableManagement() {
       return
     }
     replaceCell({
-      allocation_id: allocation.id,
-      slot_type: 'lesson',
-      activity_name: null,
-      stream: activeCell.stream,
-      day_of_week: activeCell.day,
-      period_no: activeCell.period,
-      start_time: period.start,
-      end_time: period.end,
-      subject_id: allocation.subject_id,
-      subject_name: allocation.subject_name,
-      teacher_profile_id: allocation.teacher_profile_id,
+      allocation_id: allocation.id, slot_type: 'lesson', activity_name: null, activity_group_id: null,
+      stream: activeCell.stream, day_of_week: activeCell.day, period_no: activeCell.period,
+      start_time: period.start, end_time: period.end, subject_id: allocation.subject_id,
+      subject_name: allocation.subject_name, teacher_profile_id: allocation.teacher_profile_id,
       teacher_name: allocation.teacher_name,
     })
+    const nextPeriod = PERIODS.find(item => item.number === activeCell.period + 1)
+    const nextKey = nextPeriod ? cellKey(activeCell.stream, activeCell.day, nextPeriod.number) : ''
+    if (nextPeriod && Number(allocation.periods_per_week || 0) >= 2 && !slotsByCell.has(nextKey)) {
+      setSlots(current => current.some(slot => cellKey(slot.stream, slot.day_of_week, slot.period_no) === nextKey)
+        ? current
+        : [...current, { allocation_id: allocation.id, slot_type: 'lesson', activity_name: null, activity_group_id: null,
+            stream: activeCell.stream, day_of_week: activeCell.day, period_no: nextPeriod.number,
+            start_time: nextPeriod.start, end_time: nextPeriod.end, subject_id: allocation.subject_id,
+            subject_name: allocation.subject_name, teacher_profile_id: allocation.teacher_profile_id, teacher_name: allocation.teacher_name }])
+      setNotice(allocation.subject_name + ' imewekwa kwenye vipindi viwili mfululizo. Inahifadhiwa kiotomatiki.')
+    }
   }
 
   function chooseActivity(activityName: string) {
     if (!activeCell || !activityName.trim()) return
-    const period = PERIODS.find(item => item.number === activeCell.period)
-    replaceCell({
-      allocation_id: null,
-      slot_type: 'activity',
-      activity_name: activityName.trim(),
-      stream: activeCell.stream,
-      day_of_week: activeCell.day,
-      period_no: activeCell.period,
-      start_time: period?.start ?? AFTER_CLASS_TIME.start,
-      end_time: period?.end ?? AFTER_CLASS_TIME.end,
-      subject_id: null,
-      subject_name: activityName.trim(),
-      teacher_profile_id: null,
-      teacher_name: '',
-    })
+    const periods = activeCell.period === AFTER_CLASS_PERIOD ? [AFTER_CLASS_PERIOD] : PERIODS.filter(item => item.number >= activeCell.period && item.number < activeCell.period + specialPeriodCount).map(item => item.number)
+    if (periods.length !== specialPeriodCount) { setError('Vipindi maalumu haviwezi kuvuka mwisho wa ratiba ya siku.'); return }
+    const targets = [...new Set(specialStreams)].sort(streamSort)
+    if (!targets.length) { setError('Chagua angalau mkondo mmoja kwa kipindi maalumu.'); return }
+    const groupId = crypto.randomUUID()
+    const keys = new Set(targets.flatMap(stream => periods.map(periodNo => cellKey(stream, activeCell.day, periodNo))))
+    if (slots.some(slot => keys.has(cellKey(slot.stream, slot.day_of_week, slot.period_no)))) {
+      setError('Baadhi ya visanduku vilivyochaguliwa vina ratiba tayari. Vifute kwanza au chagua vipindi vingine.'); return
+    }
+    const nextSlots: TimetableSlot[] = targets.flatMap(stream => periods.map(periodNo => {
+      const period = PERIODS.find(item => item.number === periodNo)
+      return { allocation_id: null, slot_type: 'activity' as const, activity_name: activityName.trim(), activity_group_id: groupId,
+        stream, day_of_week: activeCell.day, period_no: periodNo, start_time: period?.start ?? AFTER_CLASS_TIME.start,
+        end_time: period?.end ?? AFTER_CLASS_TIME.end, subject_id: null, subject_name: activityName.trim(),
+        teacher_profile_id: null, teacher_name: '' }
+    }))
+    setSlots(current => [...current, ...nextSlots].sort((a,b) => a.day_of_week-b.day_of_week || streamSort(a.stream,b.stream) || a.period_no-b.period_no))
+    setActiveCell(null)
+    setNotice('Kipindi maalumu kimewekwa kwenye mikondo na vipindi ulivyochagua. Kinahifadhiwa kiotomatiki.')
   }
 
   async function saveDraft() {
-    if (!formId || !selectedStreamsSorted.length) {
-      setError('Chagua kidato na mikondo kabla ya kuhifadhi.')
-      return
-    }
+    if (!formId || selectedStreamsSorted.length < 2 || selectedStreamsSorted.length > 10 || saving) return
     setSaving(true)
-    setError('')
-    setNotice('')
-    let createdId: string | null = null
     try {
-      const { data: parent, error: parentError } = await supabase
-        .from('timetables')
-        .insert({
-          form_id: formId,
-          academic_year: academicYear,
-          stream_count: selectedStreamsSorted.length,
-          streams: selectedStreamsSorted,
-          status: 'draft',
-          created_by_email: window.localStorage.getItem('mwiseco_email') || null,
-        })
-        .select('id')
-        .single()
-      if (parentError || !parent?.id) throw parentError || new Error('Imeshindikana kuunda rasimu.')
-      createdId = parent.id as string
-
-      if (slots.length) {
-        const records = slots.map(slot => ({
-          timetable_id: createdId,
-          allocation_id: slot.allocation_id,
-          slot_type: slot.slot_type || 'lesson',
-          activity_name: slot.activity_name || null,
-          stream: slot.stream,
-          day_of_week: slot.day_of_week,
-          period_no: slot.period_no,
-          start_time: slot.start_time,
-          end_time: slot.end_time,
-          subject_id: slot.subject_id,
-          subject_name: slot.subject_name,
-          teacher_profile_id: slot.teacher_profile_id,
-          teacher_name: slot.teacher_name || '',
-        }))
-        const { error: slotError } = await supabase.from('timetable_slots').insert(records)
-        if (slotError) throw slotError
-      }
-
-      if (editingId) {
-        const { error: deleteError } = await supabase
-          .from('timetables')
-          .delete()
-          .eq('id', editingId)
-          .eq('status', 'draft')
-        if (deleteError) throw deleteError
-      }
-
-      setSavedId(createdId)
-      setEditingId(createdId)
+      const payload = slots.map(slot => ({
+        allocation_id: slot.allocation_id, slot_type: slot.slot_type || 'lesson',
+        activity_name: slot.activity_name || null, activity_group_id: slot.activity_group_id || null,
+        stream: slot.stream, day_of_week: slot.day_of_week, period_no: slot.period_no,
+        start_time: slot.start_time, end_time: slot.end_time, subject_id: slot.subject_id,
+        subject_name: slot.subject_name, teacher_profile_id: slot.teacher_profile_id, teacher_name: slot.teacher_name || '',
+      }))
+      const { data, error: saveError } = await supabase.rpc('save_timetable_draft', {
+        p_timetable_id: savedId, p_form_id: formId, p_academic_year: academicYear,
+        p_streams: selectedStreamsSorted, p_created_by_email: window.localStorage.getItem('mwiseco_email') || null,
+        p_slots: payload,
+      })
+      if (saveError) throw saveError
+      const id = data as string
+      setSavedId(id)
+      setEditingId(id)
       await loadHistory()
-      setNotice('Draft imehifadhiwa Supabase. Unaweza kuendelea kuhariri, kupakua nakala ya ukaguzi, au Publish baada ya kukagua.')
+      setNotice('Imehifadhiwa Supabase kiotomatiki.')
     } catch (err) {
-      if (createdId) await supabase.from('timetables').delete().eq('id', createdId)
-      setError(formatError(err, 'Imeshindikana kuhifadhi rasimu.'))
-    } finally {
-      setSaving(false)
-    }
+      setError(formatError(err, 'Imeshindikana kuhifadhi mabadiliko kiotomatiki.'))
+    } finally { setSaving(false) }
   }
 
+  useEffect(() => {
+    if (!editorReady || !formId || selectedStreamsSorted.length < 2) return
+    const timer = window.setTimeout(() => { void saveDraft() }, 900)
+    return () => window.clearTimeout(timer)
+  }, [editorReady, formId, academicYear, selectedStreamsSorted.join(','), slots])
   async function publish() {
     if (!savedId) {
       setError('Hifadhi Draft kwanza kabla ya Publish.')
@@ -555,6 +543,20 @@ export default function TimetableManagement() {
         </table>
       </div>
     )
+  }
+
+  async function deleteDraft(row: TimetableRow) {
+    if (row.status !== 'draft') return
+    if (!window.confirm('Una uhakika unataka kufuta Draft hii pamoja na vipindi vyake vyote?')) return
+    try {
+      const { error: slotError } = await supabase.from('timetable_slots').delete().eq('timetable_id', row.id)
+      if (slotError) throw slotError
+      const { error: parentError } = await supabase.from('timetables').delete().eq('id', row.id).eq('status', 'draft')
+      if (parentError) throw parentError
+      if (savedId === row.id) resetEditor()
+      await loadHistory()
+      setNotice('Draft imefutwa pamoja na vipindi vyake.')
+    } catch (err) { setError(formatError(err, 'Imeshindikana kufuta Draft.')) }
   }
 
   function exportPdf() {
@@ -742,7 +744,7 @@ export default function TimetableManagement() {
             </label>
           </div>
           <div className="mt-4">
-            <p className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-600">Mikondo itakayoonekana</p>
+            <p className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-600">Mikondo itakayoonekana (2–10)</p>
             <div className="flex flex-wrap gap-2">
               {STREAM_LABELS.map(stream => (
                 <label key={stream} className={'flex cursor-pointer items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-bold transition ' + (selectedStreams.includes(stream) ? 'border-blue-700 bg-blue-700 text-white' : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50')}>
@@ -753,10 +755,10 @@ export default function TimetableManagement() {
             </div>
           </div>
           <div className="mt-5 flex flex-wrap items-center gap-3">
-            <button disabled={starting || loading || !formId || !selectedStreams.length} onClick={() => void startNewTimetable()} className="rounded-xl bg-[#102b4e] px-5 py-3 text-sm font-bold text-white hover:bg-blue-900 disabled:cursor-not-allowed disabled:opacity-50">
+            <button disabled={starting || loading || !formId || selectedStreams.length < 2 || selectedStreams.length > 10} onClick={() => void startNewTimetable()} className="rounded-xl bg-[#102b4e] px-5 py-3 text-sm font-bold text-white hover:bg-blue-900 disabled:cursor-not-allowed disabled:opacity-50">
               {starting ? 'Inafungua...' : 'Fungua timetable tupu'}
             </button>
-            <span className="text-xs text-slate-500">{loading ? 'Inapakia taarifa...' : 'Jedwali litakuwa tupu mpaka Secretary achague vipindi.'}</span>
+            <span className="text-xs text-slate-500">{loading ? 'Inapakia taarifa...' : 'Chagua mikondo 2 hadi 10. Unaweza kuibadilisha wakati wowote; mabadiliko yatahifadhiwa kiotomatiki.'}</span>
           </div>
         </section>
 
@@ -813,7 +815,7 @@ export default function TimetableManagement() {
                 <div className="flex flex-wrap gap-2">
                   <button onClick={exportExcel} className="rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-sm font-bold text-emerald-800 hover:bg-emerald-100">Pakua Excel</button>
                   <button onClick={exportPdf} className="rounded-xl border border-red-300 bg-red-50 px-4 py-2.5 text-sm font-bold text-red-800 hover:bg-red-100">Pakua PDF</button>
-                  <button disabled={saving} onClick={() => void saveDraft()} className="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-bold text-white hover:bg-slate-800 disabled:opacity-50">{saving ? 'Inahifadhi...' : 'Hifadhi Draft'}</button>
+                  <span className="rounded-xl bg-slate-100 px-4 py-2.5 text-sm font-semibold text-slate-700">{saving ? 'Inahifadhi...' : savedId ? 'Imehifadhiwa kiotomatiki' : 'Inasubiri kuhifadhi...'}</span>
                   <button disabled={publishing || !savedId || !slots.length || validation.errors.length > 0} onClick={() => void publish()} className="rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-40">{publishing ? 'Inachapisha...' : 'Publish Timetable'}</button>
                 </div>
               </div>
@@ -869,7 +871,7 @@ export default function TimetableManagement() {
                     </div>
                     <div className="flex items-center gap-2">
                       <span className={'rounded-full px-2.5 py-1 text-xs font-bold ' + statusClass(row.status)}>{row.status === 'draft' ? 'Draft' : row.status === 'published' ? 'Published' : 'Archived'}</span>
-                      {row.status === 'draft' && <button onClick={() => void editDraft(row)} className="rounded-lg bg-blue-50 px-3 py-2 text-xs font-bold text-blue-700 hover:bg-blue-100">Hariri</button>}
+                      {row.status === 'draft' && <><button onClick={() => void editDraft(row)} className="rounded-lg bg-blue-50 px-3 py-2 text-xs font-bold text-blue-700 hover:bg-blue-100">Hariri</button><button onClick={() => void deleteDraft(row)} className="rounded-lg bg-red-50 px-3 py-2 text-xs font-bold text-red-700 hover:bg-red-100">Futa Draft</button></>}
                     </div>
                   </div>
                 )
