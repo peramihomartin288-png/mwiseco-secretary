@@ -259,7 +259,6 @@ export function generateSubjectFromAllocation(
   currentSlots: TimetableSlot[],
   otherPublishedSlots: TimetableSlot[] = [],
 ): SubjectGenerationResult {
-  const scheduled = [...currentSlots]
   const requiredByStream = getAllocationPeriodsByStream(allocation, targetStreams)
   const perStream: SubjectGenerationResult['perStream'] = {}
   const teachers = normalizeTeacherName(allocation.teacher_name)
