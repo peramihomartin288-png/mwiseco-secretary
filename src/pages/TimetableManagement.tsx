@@ -45,6 +45,251 @@ function slotFromRow(slot: TimetableSlot): TimetableSlot {
   return { ...slot, slot_type: slot.slot_type || 'lesson', activity_name: slot.activity_name || null }
 }
 
+type ImportedExcelForm = {
+  formKey: string
+  sheetName: string
+  sourceYear: string
+  streams: string[]
+  slots: TimetableSlot[]
+  lessonCount: number
+  activityCount: number
+}
+type ExcelImportPreview = {
+  fileName: string
+  sourceYear: string
+  forms: ImportedExcelForm[]
+}
+
+function normalizeFormLookup(value: string): string {
+  const normalized = value.toLowerCase().replace(/[^a-z0-9]/g, '')
+  if (normalized.includes('form1') || normalized.includes('formone') || normalized.includes('kidatochakwanza')) return 'form1'
+  if (normalized.includes('form2') || normalized.includes('formtwo') || normalized.includes('kidatochapili')) return 'form2'
+  if (normalized.includes('form3') || normalized.includes('formthree') || normalized.includes('kidatochatatu')) return 'form3'
+  if (normalized.includes('form4') || normalized.includes('formfour') || normalized.includes('kidatoch nne') || normalized.includes('kidatochanne')) return 'form4'
+  return ''
+}
+
+function parseExcelStreamLabels(value: string): string[] {
+  const match = value.toUpperCase().trim().match(/([A-J](?:\\s*[,/&]\\s*[A-J])*)\\s*$/)
+  if (!match) return []
+  return [...new Set(match[1].split(/[,/&]/).map(item => item.trim()).filter(item => STREAM_LABELS.includes(item)))].sort(streamSort)
+}
+
+function isExcelActivityLabel(value: string): boolean {
+  const normalized = value.toUpperCase().replace(/[._]/g, ' ').replace(/\\s+/g, ' ').trim()
+  return [
+    'FREE', 'WEEKLY TEST', 'WEEKLY EXAM', 'RELIGION', 'DEBATE', 'DIBATE',
+    'DISCUSSION', 'MASJID', 'MASJD', 'MOSQUE', 'BIOLOGY PRACTICAL',
+    'CONSULTATION', 'STUDY PERIOD', 'ENVIRONMENTAL', 'CLEANLINESS',
+    'CLEANESS', 'CLUB', 'EXHIBITION', 'TALENT', 'GAMES', 'SPORT',
+  ].some(term => normalized.includes(term))
+}
+
+function parseExcelTimetableSheet(sheetName: string, sheet: XLSX.WorkSheet): ImportedExcelForm | null {
+  const reference = sheet['!ref'] || 'A1:A1'
+  const range = XLSX.utils.decode_range(reference)
+  const cellText = (row: number, column: number): string => {
+    const cell = sheet[XLSX.utils.encode_cell({ r: row, c: column })]
+    if (!cell) return ''
+    const value = cell.w ?? cell.v
+    return value == null ? '' : String(value).trim()
+  }
+  const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: false, defval: '' }) as unknown[][]
+  let headerRow = -1
+  for (let row = range.s.r; row <= range.e.r; row++) {
+    if (cellText(row, 1).toUpperCase() === 'CLASS') {
+      headerRow = row
+      break
+    }
+  }
+  if (headerRow < 0) return null
+
+  const headerText = rows.slice(0, headerRow + 1).flat().map(String).join(' ') + ' ' + sheetName
+  const formKey = normalizeFormLookup(headerText)
+  if (!formKey) return null
+
+  type MergeCell = { value: string; key: string }
+  const mergeMap = new Map<string, MergeCell>()
+  const merges = (sheet['!merges'] || []) as Array<{ s: { r: number; c: number }; e: { r: number; c: number } }>
+  for (const merge of merges) {
+    const value = cellText(merge.s.r, merge.s.c)
+    if (!value) continue
+    const key = 'merge:' + merge.s.r + ':' + merge.s.c + ':' + merge.e.r + ':' + merge.e.c
+    for (let row = merge.s.r; row <= merge.e.r; row++) {
+      for (let column = merge.s.c; column <= merge.e.c; column++) {
+        mergeMap.set(row + ':' + column, { value, key })
+      }
+    }
+  }
+  const mergedOrCellText = (row: number, column: number) =>
+    mergeMap.get(row + ':' + column)?.value || cellText(row, column)
+
+  const resolveDayStart = (row: number): number => {
+    const value = cellText(row, 0).toUpperCase().trim()
+    if (value.startsWith('MON')) return 1
+    if (value.startsWith('TUE')) return 2
+    if (value.startsWith('WED')) return 3
+    if (value.startsWith('THU')) return 4
+    if (value.startsWith('FRI')) return 5
+    if (value !== 'M' && value !== 'T' && value !== 'W' && value !== 'F') return 0
+    if (value === 'M') return 1
+    if (value === 'W') return 3
+    if (value === 'F') return 5
+    for (let nextRow = row + 1; nextRow <= Math.min(range.e.r, row + 4); nextRow++) {
+      const next = cellText(nextRow, 0).toUpperCase().trim()
+      if (!next) continue
+      if (next === 'H' || next.startsWith('THU')) return 4
+      if (next === 'U' || next.startsWith('TUE')) return 2
+      break
+    }
+    return 2
+  }
+
+  const rowInfo: Array<{ row: number; day: number; streams: string[] }> = []
+  let currentDay = 0
+  for (let row = headerRow + 1; row <= range.e.r; row++) {
+    const dayStart = resolveDayStart(row)
+    if (dayStart) currentDay = dayStart
+    const streams = parseExcelStreamLabels(cellText(row, 1))
+    if (currentDay && streams.length) rowInfo.push({ row, day: currentDay, streams })
+  }
+  if (!rowInfo.length) return null
+
+  const markerColumns = new Set<number>()
+  for (let column = range.s.c; column <= range.e.c; column++) {
+    const combined = rowInfo.map(item => mergedOrCellText(item.row, column).toUpperCase().replace(/\\s/g, '')).join('')
+    if (combined.includes('BREAK') || combined.includes('LUNCH')) markerColumns.add(column)
+  }
+
+  const candidateColumns: number[] = []
+  for (let column = 2; column <= range.e.c; column++) {
+    if (markerColumns.has(column)) continue
+    const hasLesson = rowInfo.some(item => {
+      const value = mergedOrCellText(item.row, column).trim()
+      return value.length > 1 && (!isExcelActivityLabel(value) || value.toUpperCase() === 'FREE')
+    })
+    if (hasLesson) candidateColumns.push(column)
+  }
+
+  const periodColumns = new Map<number, number>()
+  let previousPeriod = 0
+  for (const column of candidateColumns) {
+    const explicit = Number(cellText(headerRow, column))
+    const period = Number.isInteger(explicit) && explicit >= 1 && explicit <= 10
+      ? explicit
+      : previousPeriod + 1
+    if (period >= 1 && period <= 10) {
+      periodColumns.set(column, period)
+      previousPeriod = period
+    }
+  }
+  if (!periodColumns.size) return null
+
+  const allStreams = [...new Set(rowInfo.flatMap(item => item.streams))].sort(streamSort)
+  const groupIds = new Map<string, string>()
+  const groupId = (key: string) => {
+    if (!groupIds.has(key)) groupIds.set(key, crypto.randomUUID())
+    return groupIds.get(key)!
+  }
+  const slotMap = new Map<string, TimetableSlot>()
+  for (const item of rowInfo) {
+    for (const stream of item.streams) {
+      for (const [column, period] of periodColumns) {
+        const merge = mergeMap.get(item.row + ':' + column)
+        const value = (merge?.value || cellText(item.row, column)).trim()
+        if (!value || value.length < 2) continue
+        const activity = isExcelActivityLabel(value)
+        const slot: TimetableSlot = {
+          allocation_id: null,
+          slot_type: activity ? 'activity' : 'lesson',
+          activity_name: activity ? value : null,
+          activity_group_id: activity
+            ? groupId(merge?.key || ('activity:' + item.day + ':' + period + ':' + value.toUpperCase()))
+            : null,
+          stream,
+          day_of_week: item.day,
+          period_no: period,
+          start_time: PERIODS.find(periodItem => periodItem.number === period)?.start || null,
+          end_time: PERIODS.find(periodItem => periodItem.number === period)?.end || null,
+          subject_id: null,
+          subject_name: value,
+          teacher_profile_id: null,
+          teacher_name: '',
+        }
+        slotMap.set(stream + ':' + item.day + ':' + period, slot)
+      }
+    }
+  }
+
+  const afterClassLabels = new Map<number, Set<string>>()
+  for (const item of rowInfo) {
+    for (let column = 2; column <= range.e.c; column++) {
+      if (periodColumns.has(column) || markerColumns.has(column)) continue
+      const merge = mergeMap.get(item.row + ':' + column)
+      const value = (merge?.value || cellText(item.row, column)).trim()
+      if (!value || !isExcelActivityLabel(value) || value.toUpperCase() === 'FREE') continue
+      const labels = afterClassLabels.get(item.day) || new Set<string>()
+      labels.add(value)
+      afterClassLabels.set(item.day, labels)
+    }
+  }
+  for (const [day, labels] of afterClassLabels) {
+    const activityName = [...labels].join(' / ')
+    const activityGroup = groupId('after-class:' + day + ':' + activityName.toUpperCase())
+    for (const stream of allStreams) {
+      const slot: TimetableSlot = {
+        allocation_id: null,
+        slot_type: 'activity',
+        activity_name: activityName,
+        activity_group_id: activityGroup,
+        stream,
+        day_of_week: day,
+        period_no: 11,
+        start_time: null,
+        end_time: null,
+        subject_id: null,
+        subject_name: activityName,
+        teacher_profile_id: null,
+        teacher_name: '',
+      }
+      slotMap.set(stream + ':' + day + ':11', slot)
+    }
+  }
+
+  const sourceYear = (rows.flat().map(value => String(value)).join(' ').match(/20\\d{2}/) || [])[0] || ''
+  const slots = [...slotMap.values()].sort((a, b) =>
+    a.day_of_week - b.day_of_week || streamSort(a.stream, b.stream) || a.period_no - b.period_no,
+  )
+  return {
+    formKey,
+    sheetName,
+    sourceYear,
+    streams: allStreams,
+    slots,
+    lessonCount: slots.filter(slot => (slot.slot_type || 'lesson') === 'lesson').length,
+    activityCount: slots.filter(slot => slot.slot_type === 'activity').length,
+  }
+}
+
+function parseExcelTimetableWorkbook(fileName: string, workbook: XLSX.WorkBook): ExcelImportPreview {
+  const parsed: ImportedExcelForm[] = []
+  const seen = new Set<string>()
+  for (const sheetName of workbook.SheetNames) {
+    const sheet = workbook.Sheets[sheetName]
+    if (!sheet) continue
+    const result = parseExcelTimetableSheet(sheetName, sheet)
+    if (!result || seen.has(result.formKey)) continue
+    seen.add(result.formKey)
+    parsed.push(result)
+  }
+  const years = [...new Set(parsed.map(item => item.sourceYear).filter(Boolean))]
+  return {
+    fileName,
+    sourceYear: years.length === 1 ? years[0] : years.join(', '),
+    forms: parsed,
+  }
+}
+
 export default function TimetableManagement() {
   const [forms, setForms] = useState<FormRow[]>([])
   const [history, setHistory] = useState<TimetableRow[]>([])
@@ -74,6 +319,9 @@ export default function TimetableManagement() {
   const [generatorAllocationId, setGeneratorAllocationId] = useState('')
   const [generatorStreams, setGeneratorStreams] = useState<string[]>([])
   const [generatingSubject, setGeneratingSubject] = useState(false)
+  const [excelImportPreview, setExcelImportPreview] = useState<ExcelImportPreview | null>(null)
+  const [readingExcel, setReadingExcel] = useState(false)
+  const [importingExcel, setImportingExcel] = useState(false)
 
   const selectedForm = forms.find(form => form.id === formId)
   const selectedStreamsSorted = useMemo(() => [...selectedStreams].sort(streamSort), [selectedStreams])
@@ -328,6 +576,121 @@ export default function TimetableManagement() {
       setError(formatError(err, 'Imeshindikana kufungua timetable tupu.'))
     } finally {
       setStarting(false)
+    }
+  }
+
+
+  async function handleExcelUpload(file: File) {
+    setReadingExcel(true)
+    setError('')
+    setNotice('')
+    try {
+      const bytes = await file.arrayBuffer()
+      const workbook = XLSX.read(bytes, { type: 'array', cellDates: false })
+      const preview = parseExcelTimetableWorkbook(file.name, workbook)
+      if (!preview.forms.length) {
+        throw new Error('Hakuna worksheet ya FORM 1, FORM 2, FORM 3 au FORM 4 iliyotambuliwa. Hakikisha Excel ina mstari wa CLASS na safu za mikondo.')
+      }
+      setExcelImportPreview(preview)
+      const formNames = preview.forms.map(item => item.sheetName).join(', ')
+      setNotice('Excel imesomwa. Vidato vilivyopatikana: ' + formNames + '. Mwaka wa awali: ' + (preview.sourceYear || 'haujatambuliwa') + '.')
+    } catch (err) {
+      setExcelImportPreview(null)
+      setError(formatError(err, 'Imeshindikana kusoma Excel. Hakikisha faili ni .xlsx au .xls.'))
+    } finally {
+      setReadingExcel(false)
+    }
+  }
+
+  async function importExcelDrafts() {
+    if (!excelImportPreview || !excelImportPreview.forms.length) return
+    if (!/^20\\d{2}$/.test(academicYear)) {
+      setError('Weka mwaka wa sasa wa tarakimu nne kabla ya kuingiza Excel.')
+      return
+    }
+    setImportingExcel(true)
+    setError('')
+    setNotice('')
+    const completed: string[] = []
+    const failed: ImportedExcelForm[] = []
+    const issues: string[] = []
+    try {
+      for (const imported of excelImportPreview.forms) {
+        const matchedForm = forms.find(item => normalizeFormLookup(item.name) === imported.formKey)
+        if (!matchedForm) {
+          issues.push(imported.sheetName + ': kidato hiki hakipo kwenye mfumo.')
+          failed.push(imported)
+          continue
+        }
+        if (imported.streams.length < 2 || imported.streams.length > 10) {
+          issues.push(imported.sheetName + ': mikondo iliyosomwa ni ' + imported.streams.join(', ') + '. Mfumo unahitaji mikondo 2–10.')
+          failed.push(imported)
+          continue
+        }
+        let targetAllocations: TeachingAllocation[] = []
+        try {
+          targetAllocations = await loadAllocations(matchedForm.id, academicYear)
+        } catch {
+          targetAllocations = []
+        }
+        const subjectKey = (value: string) => value.toUpperCase().replace(/[^A-Z0-9]/g, '')
+        const importedSlots = imported.slots.map(slot => {
+          if ((slot.slot_type || 'lesson') !== 'lesson') return slot
+          const allocation = targetAllocations.find(item => {
+            const allowed = expandAllocationStreams(item.streams)
+            return subjectKey(item.subject_name) === subjectKey(slot.subject_name) &&
+              (!allowed.length || allowed.includes(slot.stream))
+          })
+          return allocation ? {
+            ...slot,
+            allocation_id: allocation.id,
+            subject_id: allocation.subject_id,
+            teacher_profile_id: allocation.teacher_profile_id,
+            teacher_name: allocation.teacher_name,
+          } : slot
+        })
+        const payload = importedSlots.map(slot => ({
+          allocation_id: slot.allocation_id,
+          slot_type: slot.slot_type || 'lesson',
+          activity_name: slot.activity_name || null,
+          activity_group_id: slot.activity_group_id || null,
+          stream: slot.stream,
+          day_of_week: slot.day_of_week,
+          period_no: slot.period_no,
+          start_time: slot.start_time,
+          end_time: slot.end_time,
+          subject_id: slot.subject_id,
+          subject_name: slot.subject_name,
+          teacher_profile_id: slot.teacher_profile_id,
+          teacher_name: slot.teacher_name || '',
+        }))
+        const { data, error: saveError } = await supabase.functions.invoke('mwiseco-admin-api', {
+          body: {
+            action: 'save_timetable_draft',
+            timetable_id: null,
+            form_id: matchedForm.id,
+            academic_year: academicYear,
+            streams: imported.streams,
+            slots: payload,
+          },
+        })
+        if (saveError) throw saveError
+        if (!data?.ok || !data?.id) throw new Error(data?.error || 'Imeshindikana kuhifadhi ' + imported.sheetName + '.')
+        completed.push(matchedForm.name)
+      }
+      await loadHistory()
+      if (failed.length) {
+        setExcelImportPreview({ ...excelImportPreview, forms: failed })
+        setNotice('Draft zimeundwa kwa: ' + (completed.join(', ') || 'hakuna') + '.')
+        setError(issues.join(' '))
+      } else {
+        setExcelImportPreview(null)
+        setNotice('Excel imeingizwa kikamilifu. Draft zimeundwa kwa ' + completed.join(', ') + ' kwa mwaka ' + academicYear + '. Fungua Draft husika kwenye Historia ili kuhariri timetable baada ya kuingiza.')
+      }
+    } catch (err) {
+      setError(formatError(err, 'Imeshindikana kuingiza Excel kwenye Supabase.'))
+    } finally {
+      setImportingExcel(false)
     }
   }
 
@@ -952,6 +1315,64 @@ export default function TimetableManagement() {
               {starting ? 'Inafungua...' : 'Fungua timetable tupu'}
             </button>
             <span className="text-xs text-slate-500">{loading ? 'Inapakia taarifa...' : 'Chagua mikondo 2 hadi 10. Unaweza kuibadilisha wakati wowote; mabadiliko yatahifadhiwa kiotomatiki.'}</span>
+          </div>
+
+          <div className="mt-6 rounded-2xl border border-blue-200 bg-blue-50/60 p-4 sm:p-5">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div>
+                <h3 className="text-base font-extrabold text-[#102b4e]">Tengeneza Timetable kwa Kutumia Excel</h3>
+                <p className="mt-1 max-w-3xl text-sm leading-6 text-slate-600">
+                  Pakia Excel ya mwaka uliopita. Mfumo utasoma kila worksheet ya FORM, kutambua mikondo na vipindi, kisha utaunda Draft tofauti kwa kila kidato kilichopo. Mwaka utabadilishwa kuwa {academicYear}.
+                </p>
+              </div>
+              <label className="inline-flex cursor-pointer items-center justify-center rounded-xl bg-[#102b4e] px-4 py-3 text-sm font-bold text-white hover:bg-blue-900">
+                {readingExcel ? 'Inasoma Excel...' : 'Chagua Excel'}
+                <input
+                  type="file"
+                  accept=".xlsx,.xls"
+                  disabled={readingExcel || importingExcel}
+                  className="sr-only"
+                  onChange={event => {
+                    const file = event.target.files?.[0]
+                    if (file) void handleExcelUpload(file)
+                    event.currentTarget.value = ''
+                  }}
+                />
+              </label>
+            </div>
+            {excelImportPreview && (
+              <div className="mt-4 rounded-xl border border-blue-200 bg-white p-4">
+                <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+                  <p className="text-sm font-bold text-slate-900">{excelImportPreview.fileName}</p>
+                  <p className="text-xs text-slate-500">Mwaka wa Excel: {excelImportPreview.sourceYear || 'Haujulikani'} → Mwaka mpya: {academicYear}</p>
+                </div>
+                <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+                  {excelImportPreview.forms.map(item => (
+                    <div key={item.formKey} className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                      <p className="text-sm font-extrabold text-[#102b4e]">{item.sheetName}</p>
+                      <p className="mt-1 text-xs text-slate-600">Mikondo: {item.streams.join(', ')}</p>
+                      <p className="mt-1 text-xs text-slate-600">Masomo: {item.lessonCount} · Shughuli: {item.activityCount}</p>
+                    </div>
+                  ))}
+                </div>
+                <div className="mt-4 flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    disabled={importingExcel || readingExcel || loading || !/^20\\d{2}$/.test(academicYear)}
+                    onClick={() => void importExcelDrafts()}
+                    className="rounded-xl bg-emerald-700 px-5 py-3 text-sm font-bold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {importingExcel ? 'Inaingiza vidato...' : 'Ingiza vidato vyote vilivyopatikana'}
+                  </button>
+                  <button type="button" disabled={importingExcel} onClick={() => setExcelImportPreview(null)} className="rounded-xl border border-slate-300 px-4 py-3 text-sm font-semibold text-slate-600 hover:bg-slate-50">
+                    Ondoa Excel
+                  </button>
+                </div>
+                <p className="mt-3 text-xs leading-5 text-slate-500">
+                  Kila kidato kitawekwa kama Draft yake. Baada ya kuingiza, fungua Draft kwenye Historia ili kuhariri masomo, vipindi na shughuli kabla ya Publish. Break na Lunch hazigeuzwi kuwa masomo.
+                </p>
+              </div>
+            )}
           </div>
         </section>
 
