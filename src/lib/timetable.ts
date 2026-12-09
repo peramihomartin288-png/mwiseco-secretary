@@ -10,15 +10,19 @@ export type TeachingAllocation = {
   academic_year: string
 }
 
+export type SlotType = 'lesson' | 'activity'
+
 export type TimetableSlot = {
   id?: string
   timetable_id?: string
-  allocation_id: string
+  allocation_id: string | null
+  slot_type?: SlotType
+  activity_name?: string | null
   stream: string
   day_of_week: number
   period_no: number
-  start_time: string
-  end_time: string
+  start_time: string | null
+  end_time: string | null
   subject_id: string | null
   subject_name: string
   teacher_profile_id: string | null
@@ -28,11 +32,11 @@ export type TimetableSlot = {
 export type PeriodTemplate = { number: number; start: string; end: string; label: string }
 
 export const SCHOOL_DAYS = [
-  { id: 1, label: 'Jumatatu', short: 'Jumatatu' },
-  { id: 2, label: 'Jumanne', short: 'Jumanne' },
-  { id: 3, label: 'Jumatano', short: 'Jumatano' },
-  { id: 4, label: 'Alhamisi', short: 'Alhamisi' },
-  { id: 5, label: 'Ijumaa', short: 'Ijumaa' },
+  { id: 1, label: 'MONDAY', swahili: 'Jumatatu' },
+  { id: 2, label: 'TUESDAY', swahili: 'Jumanne' },
+  { id: 3, label: 'WEDNESDAY', swahili: 'Jumatano' },
+  { id: 4, label: 'THURSDAY', swahili: 'Alhamisi' },
+  { id: 5, label: 'FRIDAY', swahili: 'Ijumaa' },
 ]
 
 export const PERIODS: PeriodTemplate[] = [
@@ -50,11 +54,33 @@ export const PERIODS: PeriodTemplate[] = [
 
 export const STREAM_LABELS = ['A', 'B', 'C', 'D', 'E', 'F']
 
-export function normalizeTeacherName(value: string): string[] {
-  return value
-    .split(/\s*(?:\/|&|\band\b)\s*/i)
-    .map(part => part.trim().toLocaleLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim())
-    .filter(Boolean)
+export const TIMETABLE_ACTIVITIES = [
+  {
+    group: 'Vipindi maalumu',
+    items: ['WEEKLY TEST', 'RELIGION', 'DEBATE', 'MASJID', 'WEEKLY EXAM', 'BIOLOGY PRACTICAL', 'CONSULTATION', 'STUDY PERIOD'],
+  },
+  {
+    group: 'Shughuli za baada ya vipindi',
+    items: [
+      'ENVIRONMENTAL CLEANLINESS',
+      'CLUBS',
+      'TRADITIONAL EXHIBITION',
+      'TALENTS SHOW / DISCOVERING SCIENCE',
+      'GAMES & SPORT',
+      'SOCIAL CLUBS',
+      'REMEDIAL & GROUP DISCUSSION',
+      'CONSULTATION / DISCUSSION',
+    ],
+  },
+]
+
+export function suggestedStreamsForForm(formName: string): string[] {
+  const normalized = formName.toLowerCase().replace(/[^a-z0-9]/g, '')
+  if (normalized.includes('form1') || normalized.includes('formone') || normalized.includes('kidatocha kwanza')) return ['A', 'B', 'C', 'D', 'E']
+  if (normalized.includes('form2') || normalized.includes('formtwo') || normalized.includes('kidatocha pili')) return ['A', 'B', 'C', 'D']
+  if (normalized.includes('form3') || normalized.includes('formthree') || normalized.includes('kidatocha tatu')) return ['A', 'B', 'C', 'D']
+  if (normalized.includes('form4') || normalized.includes('formfour') || normalized.includes('kidatocha nne')) return ['A', 'B', 'C']
+  return ['A', 'B', 'C', 'D', 'E']
 }
 
 export function expandAllocationStreams(values: string[] | null | undefined): string[] {
@@ -67,190 +93,114 @@ export function expandAllocationStreams(values: string[] | null | undefined): st
   return [...new Set(cleaned)]
 }
 
-export function streamLabels(count: number): string[] {
-  return STREAM_LABELS.slice(0, Math.max(1, Math.min(6, count)))
+export function normalizeTeacherName(value: string): string[] {
+  return value
+    .split(/\s*(?:\/|&|\band\b)\s*/i)
+    .map(part => part.trim().toLocaleLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim())
+    .filter(Boolean)
 }
 
-export function expectedPeriodsByStream(
-  allocations: TeachingAllocation[],
-  streams: string[],
-): { counts: Map<string, number>; warnings: string[] } {
-  const counts = new Map<string, number>()
-  const warnings: string[] = []
-  for (const allocation of allocations) {
-    const assigned = expandAllocationStreams(allocation.streams)
-    const eligible = assigned.filter(stream => streams.includes(stream))
-    const total = Number(allocation.periods_per_week)
-    if (!Number.isFinite(total) || total <= 0 || !Number.isInteger(total)) {
-      warnings.push(`${allocation.subject_name}: idadi ya vipindi kwa wiki haijawekwa sawa.`)
-      continue
-    }
-    if (!assigned.length || !eligible.length) {
-      warnings.push(`${allocation.subject_name}: hakuna mkondo unaolingana na mgao wake (${(allocation.streams || []).join(', ') || 'haujaainishwa'}).`)
-      continue
-    }
-    if (assigned.some(stream => !streams.includes(stream))) {
-      const omitted = assigned.filter(stream => !streams.includes(stream))
-      warnings.push(`${allocation.subject_name}: Teacher Allocation ina mikondo ${assigned.join(', ')}, lakini ratiba hii imechagua ${streams.join(', ')}. Mikondo ${omitted.join(', ')} haitajumuishwa.`)
-    }
-    if (total % assigned.length !== 0) {
-      const remainder = total % assigned.length
-      warnings.push(`${allocation.subject_name}: vipindi ${total} havigawanyiki sawa kwenye mikondo ${assigned.join(', ')}; ${remainder} ya mikondo ya mwanzo itapata kipindi cha ziada.`)
-    }
-    const base = Math.floor(total / assigned.length)
-    const remainder = total % assigned.length
-    assigned.forEach((stream, index) => {
-      if (!streams.includes(stream)) return
-      const value = base + (index < remainder ? 1 : 0)
-      counts.set(`${allocation.id}::${stream}`, value)
-    })
-  }
-  return { counts, warnings }
-}
+export type TimetableValidation = { errors: string[]; warnings: string[] }
 
-export function generateTimetable(
-  allocations: TeachingAllocation[],
-  streams: string[],
-  existingPublishedSlots: TimetableSlot[] = [],
-): { slots: TimetableSlot[]; warnings: string[]; expected: Map<string, number> } {
-  const { counts: expected, warnings } = expectedPeriodsByStream(allocations, streams)
-  const tasks: Array<{ allocation: TeachingAllocation; stream: string; count: number }> = []
-  for (const allocation of allocations) {
-    for (const stream of streams) {
-      const count = expected.get(`${allocation.id}::${stream}`) || 0
-      if (count > 0) tasks.push({ allocation, stream, count })
-    }
-  }
-
-  const slots: TimetableSlot[] = []
-  const occupiedCells = new Set<string>()
-  const teacherBusy = new Set<string>()
-  const subjectDayCount = new Map<string, number>()
-  const existing = existingPublishedSlots
-  for (const slot of existing) {
-    for (const teacher of normalizeTeacherName(slot.teacher_name)) {
-      teacherBusy.add(`${teacher}::${slot.day_of_week}::${slot.period_no}`)
-    }
-  }
-
-  tasks.sort((a, b) => b.count - a.count || a.allocation.teacher_name.localeCompare(b.allocation.teacher_name) || a.allocation.subject_name.localeCompare(b.allocation.subject_name))
-
-  for (const task of tasks) {
-    const teachers = normalizeTeacherName(task.allocation.teacher_name)
-    if (!teachers.length) {
-      warnings.push(`${task.allocation.subject_name}: jina la mwalimu halipo.`)
-      continue
-    }
-
-    let remaining = task.count
-    while (remaining > 0) {
-      // Most lessons in the supplied school timetable are taught as double periods.
-      // Keep double periods inside a continuous block, never across break or lunch.
-      let blockSize = remaining >= 2 ? 2 : 1
-      let chosen: { day: number; period: PeriodTemplate; score: number } | undefined
-
-      const findCandidate = (size: number) => {
-        const candidates: Array<{ day: number; period: PeriodTemplate; score: number }> = []
-        for (let day = 1; day <= 5; day++) {
-          for (const period of PERIODS) {
-            const secondPeriod = size === 2 ? PERIODS.find(item => item.number === period.number + 1) : undefined
-            if (size === 2 && (!secondPeriod || period.number === 4 || period.number === 8)) continue
-
-            const block = size === 2 ? [period, secondPeriod!] : [period]
-            const unavailable = block.some(item => {
-              const key = `${task.stream}::${day}::${item.number}`
-              return occupiedCells.has(key) ||
-                teachers.some(teacher => teacherBusy.has(`${teacher}::${day}::${item.number}`))
-            })
-            if (unavailable) continue
-
-            const countKey = `${task.allocation.id}::${task.stream}::${day}`
-            const sameSubjectThatDay = subjectDayCount.get(countKey) || 0
-            const score = sameSubjectThatDay * 100 + period.number * 0.01 + day * 0.001
-            candidates.push({ day, period, score })
-          }
-        }
-        candidates.sort((a, b) => a.score - b.score)
-        return candidates[0]
-      }
-
-      chosen = findCandidate(blockSize)
-      // If a double period cannot fit, try a single period rather than leaving
-      // usable timetable space empty; the weekly-period validator still checks totals.
-      if (!chosen && blockSize === 2) {
-        blockSize = 1
-        chosen = findCandidate(blockSize)
-      }
-      if (!chosen) {
-        warnings.push(`${task.allocation.subject_name} – Mkondo ${task.stream}: vipindi ${task.count - remaining + 1} hadi ${task.count} havikuweza kupangwa bila mgongano wa mwalimu.`)
-        break
-      }
-
-      const block = blockSize === 2
-        ? [chosen.period, PERIODS.find(item => item.number === chosen!.period.number + 1)!]
-        : [chosen.period]
-      const countKey = `${task.allocation.id}::${task.stream}::${chosen.day}`
-      for (const period of block) {
-        occupiedCells.add(`${task.stream}::${chosen.day}::${period.number}`)
-        for (const teacher of teachers) teacherBusy.add(`${teacher}::${chosen.day}::${period.number}`)
-        slots.push({
-          allocation_id: task.allocation.id,
-          stream: task.stream,
-          day_of_week: chosen.day,
-          period_no: period.number,
-          start_time: period.start,
-          end_time: period.end,
-          subject_id: task.allocation.subject_id,
-          subject_name: task.allocation.subject_name,
-          teacher_profile_id: task.allocation.teacher_profile_id,
-          teacher_name: task.allocation.teacher_name,
-        })
-      }
-      subjectDayCount.set(countKey, (subjectDayCount.get(countKey) || 0) + blockSize)
-      remaining -= blockSize
-    }
-  }
-  slots.sort((a, b) => a.stream.localeCompare(b.stream) || a.day_of_week - b.day_of_week || a.period_no - b.period_no)
-  return { slots, warnings, expected }
-}
-
-export function validateTimetable(
+export function validateManualTimetable(
   allocations: TeachingAllocation[],
   streams: string[],
   slots: TimetableSlot[],
   otherPublishedSlots: TimetableSlot[] = [],
-): string[] {
-  const issues: string[] = []
-  const { counts: expected, warnings } = expectedPeriodsByStream(allocations, streams)
-  issues.push(...warnings.filter(warning => !warning.includes('havigawanyiki sawa')))
-  for (const [key, required] of expected) {
-    const [allocationId, stream] = key.split('::')
-    const actual = slots.filter(slot => slot.allocation_id === allocationId && slot.stream === stream).length
-    if (actual !== required) {
-      const allocation = allocations.find(item => item.id === allocationId)
-      issues.push(`${allocation?.subject_name || 'Somo'} – Mkondo ${stream}: vinahitajika vipindi ${required}, vilivyopangwa ${actual}.`)
+): TimetableValidation {
+  const errors: string[] = []
+  const warnings: string[] = []
+  const teacherAtTime = new Map<string, TimetableSlot>()
+
+  for (const slot of slots) {
+    if ((slot.slot_type || 'lesson') !== 'lesson') continue
+    const teachers = normalizeTeacherName(slot.teacher_name)
+    for (const teacher of teachers) {
+      const key = teacher + '::' + slot.day_of_week + '::' + slot.period_no
+      const previous = teacherAtTime.get(key)
+      if (previous && previous.stream !== slot.stream) {
+        errors.push(
+          'Mgongano: ' + slot.teacher_name + ' amepangiwa Stream ' + previous.stream +
+          ' na Stream ' + slot.stream + ' kwa wakati mmoja, ' +
+          (SCHOOL_DAYS[slot.day_of_week - 1]?.label || 'siku') + ', Period ' + slot.period_no + '.',
+        )
+      } else {
+        teacherAtTime.set(key, slot)
+      }
+
+      const external = otherPublishedSlots.find(item =>
+        (item.slot_type || 'lesson') === 'lesson' &&
+        item.day_of_week === slot.day_of_week &&
+        item.period_no === slot.period_no &&
+        normalizeTeacherName(item.teacher_name).includes(teacher),
+      )
+      if (external) {
+        errors.push(
+          'Mgongano wa ratiba zilizochapishwa: ' + slot.teacher_name +
+          ' tayari ana kipindi katika kidato kingine, ' +
+          (SCHOOL_DAYS[slot.day_of_week - 1]?.label || 'siku') + ', Period ' + slot.period_no + '.',
+        )
+      }
+    }
+
+    const allocation = allocations.find(item => item.id === slot.allocation_id)
+    if (allocation && !(allocation.streams || []).length) {
+      warnings.push(allocation.subject_name + ': Teacher Allocation haina mkondo ulioainishwa; hakikisha somo limewekwa kwenye mkondo sahihi.')
     }
   }
 
-  const seen = new Map<string, TimetableSlot>()
+  // A subject appearing in every selected stream at exactly the same time is
+  // surfaced as a review warning. It is not an error because parallel groups
+  // may sometimes be intentional when different teachers are assigned.
+  for ( (const stream of streams) ) {
+    void stream
+  }
+  const lessonGroups = new Map<string, Set<string>>()
   for (const slot of slots) {
-    for (const teacher of normalizeTeacherName(slot.teacher_name)) {
-      const key = `${teacher}::${slot.day_of_week}::${slot.period_no}`
-      const previous = seen.get(key)
-      if (previous && (previous.stream !== slot.stream || previous.subject_name !== slot.subject_name)) {
-        issues.push(`Mgongano: ${slot.teacher_name} amepangiwa ${slot.stream} na ${previous.stream} kwa wakati mmoja (${SCHOOL_DAYS[slot.day_of_week - 1]?.label}, kipindi ${slot.period_no}).`)
-      } else {
-        seen.set(key, slot)
-      }
-      const external = otherPublishedSlots.find(item =>
-        item.day_of_week === slot.day_of_week &&
-        item.period_no === slot.period_no &&
-        normalizeTeacherName(item.teacher_name).includes(teacher)
+    if ((slot.slot_type || 'lesson') !== 'lesson') continue
+    const key = slot.day_of_week + '::' + slot.period_no + '::' + slot.subject_name.trim().toLowerCase()
+    const group = lessonGroups.get(key) || new Set<string>()
+    group.add(slot.stream)
+    lessonGroups.set(key, group)
+  }
+  for (const [key, group] of lessonGroups) {
+    if (streams.length > 1 && streams.every(stream => group.has(stream))) {
+      const [day, period, subject] = key.split('::')
+      const dayLabel = SCHOOL_DAYS[Number(day) - 1]?.label || 'siku'
+      const displaySubject = slots.find(slot =>
+        slot.day_of_week === Number(day) &&
+        slot.period_no === Number(period) &&
+        slot.subject_name.trim().toLowerCase() === subject,
+      )?.subject_name || subject
+      warnings.push(
+        'Ukaguzi: ' + displaySubject + ' imepangwa kwenye mikondo yote kwa wakati mmoja (' +
+        dayLabel + ', Period ' + period + '). Hakiki kama mpangilio huo umekusudiwa.',
       )
-      if (external) {
-        issues.push(`Mgongano wa ratiba zilizochapishwa: ${slot.teacher_name} tayari ana kipindi kingine siku ya ${SCHOOL_DAYS[slot.day_of_week - 1]?.label}, kipindi ${slot.period_no}.`)
-      }
     }
   }
-  return [...new Set(issues)]
+
+  // Compare scheduled totals to Teacher Allocation. Differences are warnings,
+  // not blockers, so the Secretary can deliberately leave supervised periods open.
+  const usedAllocationIds = new Set(slots.filter(slot => (slot.slot_type || 'lesson') === 'lesson').map(slot => slot.allocation_id).filter(Boolean))
+  for (const allocationId of usedAllocationIds) {
+    const allocation = allocations.find(item => item.id === allocationId)
+    if (!allocation) continue
+    const allowed = expandAllocationStreams(allocation.streams)
+    const relevantStreams = allowed.length ? allowed.filter(stream => streams.includes(stream)) : streams
+    const actual = slots.filter(slot =>
+      (slot.slot_type || 'lesson') === 'lesson' && slot.allocation_id === allocationId,
+    ).length
+    const expected = Number(allocation.periods_per_week)
+    if (Number.isFinite(expected) && expected > 0 && relevantStreams.length > 0 && actual !== expected) {
+      warnings.push(
+        allocation.subject_name + ' (' + allocation.teacher_name + '): Teacher Allocation ina vipindi ' +
+        expected + ', lakini kwenye ratiba hii vimepangwa ' + actual + '. Hakiki idadi.',
+      )
+    }
+  }
+
+  return {
+    errors: [...new Set(errors)],
+    warnings: [...new Set(warnings)],
+  }
 }
