@@ -97,37 +97,38 @@ export function expandAllocationStreams(values: string[] | null | undefined): st
 
 export type SpecialPeriodTemplate = {
   day_of_week: number
-  period_no: number
+  period_no?: number
+  period_nos?: number[]
   activity_name: string
   streams: 'ALL' | string[]
 }
 
 const FORM_SPECIAL_PERIODS: Record<string, SpecialPeriodTemplate[]> = {
-  'form1': [
+  form1: [
     { day_of_week: 1, period_no: 11, activity_name: 'WEEKLY TEST', streams: 'ALL' },
-    { day_of_week: 2, period_no: 5, activity_name: 'RELIGION', streams: ['A'] },
+    { day_of_week: 2, period_nos: [5, 6], activity_name: 'RELIGION', streams: 'ALL' },
     { day_of_week: 2, period_no: 11, activity_name: 'DIBATE / GENERAL ENVIRONMENTAL CLEANESS', streams: 'ALL' },
     { day_of_week: 3, period_no: 11, activity_name: 'CLUBS', streams: 'ALL' },
     { day_of_week: 4, period_no: 11, activity_name: 'WEEKLY TEST / CLUBS', streams: 'ALL' },
+    { day_of_week: 5, period_nos: [7, 8, 9], activity_name: 'MOSQUE', streams: 'ALL' },
     { day_of_week: 5, period_no: 11, activity_name: 'GAMES & SPORTS', streams: 'ALL' },
-    { day_of_week: 5, period_no: 7, activity_name: 'MOSQUE', streams: ['A'] },
   ],
-  'form2': [
+  form2: [
     { day_of_week: 1, period_no: 11, activity_name: 'DISCUSSION', streams: 'ALL' },
     { day_of_week: 2, period_no: 11, activity_name: 'DISCUSSION', streams: 'ALL' },
     { day_of_week: 3, period_no: 11, activity_name: 'DISCUSSION', streams: 'ALL' },
     { day_of_week: 4, period_no: 11, activity_name: 'DISCUSSION', streams: 'ALL' },
-    { day_of_week: 5, period_no: 7, activity_name: 'MASJD', streams: ['A'] },
+    { day_of_week: 5, period_nos: [7, 8], activity_name: 'MASJD', streams: 'ALL' },
   ],
-  'form3': [
-    { day_of_week: 5, period_no: 7, activity_name: 'MASJID', streams: ['A'] },
+  form3: [
+    { day_of_week: 5, period_nos: [7, 8, 9], activity_name: 'MASJID', streams: 'ALL' },
   ],
-  'form4': [
+  form4: [
     { day_of_week: 1, period_no: 11, activity_name: 'DISCUSSION', streams: 'ALL' },
     { day_of_week: 2, period_no: 11, activity_name: 'DISCUSSION', streams: 'ALL' },
     { day_of_week: 4, period_no: 11, activity_name: 'DISCUSSION', streams: 'ALL' },
     { day_of_week: 5, period_no: 11, activity_name: 'DISCUSSION', streams: 'ALL' },
-    { day_of_week: 5, period_no: 7, activity_name: 'MASJID', streams: ['A'] },
+    { day_of_week: 5, period_nos: [7, 8], activity_name: 'MASJID', streams: 'ALL' },
   ],
 }
 
@@ -162,54 +163,52 @@ export function seedSpecialPeriodsFromPreviousYear(
     const targets = template.streams === 'ALL'
       ? [...streams]
       : streams.filter(stream => template.streams.includes(stream))
-    if (!targets.length) continue
+    const periodNumbers = template.period_nos?.length
+      ? template.period_nos
+      : template.period_no != null ? [template.period_no] : []
+    if (!targets.length || !periodNumbers.length) continue
 
-    const matching = result.find(slot =>
-      slot.slot_type === 'activity' &&
-      slot.day_of_week === template.day_of_week &&
-      slot.period_no === template.period_no &&
-      (slot.activity_name || slot.subject_name).trim().toLowerCase() === template.activity_name.toLowerCase(),
-    )
-    const groupId = matching?.activity_group_id || crypto.randomUUID()
-
-    for (const stream of targets) {
-      const existing = result.find(slot =>
-        slot.stream === stream &&
-        slot.day_of_week === template.day_of_week &&
-        slot.period_no === template.period_no,
-      )
-      if (existing) {
-        const sameActivity = existing.slot_type === 'activity' &&
-          (existing.activity_name || existing.subject_name).trim().toLowerCase() === template.activity_name.toLowerCase()
-        if (!sameActivity) {
-          conflicts.push(
-            template.activity_name + ' (' + SCHOOL_DAYS[template.day_of_week - 1]?.label +
-            ', Period ' + template.period_no + ', Stream ' + stream +
-            ') haikuwekwa kwa sababu kisanduku hicho tayari kina ratiba.',
-          )
-        } else if (existing.activity_group_id !== groupId) {
-          existing.activity_group_id = groupId
+    const groupId = crypto.randomUUID()
+    for (const periodNumber of periodNumbers) {
+      for (const stream of targets) {
+        const existing = result.find(slot =>
+          slot.stream === stream &&
+          slot.day_of_week === template.day_of_week &&
+          slot.period_no === periodNumber,
+        )
+        if (existing) {
+          const sameActivity = existing.slot_type === 'activity' &&
+            (existing.activity_name || existing.subject_name).trim().toLowerCase() === template.activity_name.toLowerCase()
+          if (!sameActivity) {
+            conflicts.push(
+              template.activity_name + ' (' + SCHOOL_DAYS[template.day_of_week - 1]?.label +
+              ', Period ' + periodNumber + ', Stream ' + stream +
+              ') haikuwekwa kwa sababu kisanduku hicho tayari kina ratiba.',
+            )
+          } else if (!existing.activity_group_id) {
+            existing.activity_group_id = groupId
+          }
+          continue
         }
-        continue
-      }
 
-      const period = PERIODS.find(item => item.number === template.period_no)
-      result.push({
-        allocation_id: null,
-        slot_type: 'activity',
-        activity_name: template.activity_name,
-        activity_group_id: groupId,
-        stream,
-        day_of_week: template.day_of_week,
-        period_no: template.period_no,
-        start_time: period?.start ?? null,
-        end_time: period?.end ?? null,
-        subject_id: null,
-        subject_name: template.activity_name,
-        teacher_profile_id: null,
-        teacher_name: '',
-      })
-      added += 1
+        const period = PERIODS.find(item => item.number === periodNumber)
+        result.push({
+          allocation_id: null,
+          slot_type: 'activity',
+          activity_name: template.activity_name,
+          activity_group_id: groupId,
+          stream,
+          day_of_week: template.day_of_week,
+          period_no: periodNumber,
+          start_time: period?.start ?? null,
+          end_time: period?.end ?? null,
+          subject_id: null,
+          subject_name: template.activity_name,
+          teacher_profile_id: null,
+          teacher_name: '',
+        })
+        added += 1
+      }
     }
   }
 
