@@ -808,11 +808,11 @@ export default function TimetableManagement() {
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <h2 className="text-lg font-bold text-slate-900">3. Ukaguzi, kuhifadhi na kupakua</h2>
-                  <p className="mt-1 text-sm text-slate-500">Warnings zinahitaji kukaguliwa. Migongano ya mwalimu inazuia Publish.</p>
+                  <p className="mt-1 text-sm text-slate-500">Warnings zinahitaji kukaguliwa. Migongano ya mwalimu inazuia Publish. Kwa PDF, chagua “Save as PDF” kwenye dirisha la kuchapisha.</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <button onClick={exportExcel} className="rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-sm font-bold text-emerald-800 hover:bg-emerald-100">Pakua Excel</button>
-                  <button onClick={exportPdf} className="rounded-xl border border-red-300 bg-red-50 px-4 py-2.5 text-sm font-bold text-red-800 hover:bg-red-100">Pakua PDF / Print</button>
+                  <button onClick={exportPdf} className="rounded-xl border border-red-300 bg-red-50 px-4 py-2.5 text-sm font-bold text-red-800 hover:bg-red-100">Pakua PDF</button>
                   <button disabled={saving} onClick={() => void saveDraft()} className="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-bold text-white hover:bg-slate-800 disabled:opacity-50">{saving ? 'Inahifadhi...' : 'Hifadhi Draft'}</button>
                   <button disabled={publishing || !savedId || !slots.length || validation.errors.length > 0} onClick={() => void publish()} className="rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-40">{publishing ? 'Inachapisha...' : 'Publish Timetable'}</button>
                 </div>
