@@ -172,15 +172,13 @@ export default function TimetableManagement() {
   }
 
   function toggleStream(stream: string) {
-    setSelectedStreams(current => {
-      const exists = current.includes(stream)
-      if (!exists && current.length >= 10) { setError('Idadi ya juu ni mikondo 10.'); return current }
-      if (exists && current.length <= 2) { setError('Lazima ubaki na angalau mikondo 2.'); return current }
-      const next = (exists ? current.filter(item => item !== stream) : [...current, stream]).sort(streamSort)
-      setSlots(previous => previous.filter(slot => next.includes(slot.stream)))
-      setError('')
-      return next
-    })
+    const exists = selectedStreams.includes(stream)
+    if (!exists && selectedStreams.length >= 10) { setError('Idadi ya juu ni mikondo 10.'); return }
+    if (exists && selectedStreams.length <= 2) { setError('Lazima ubaki na angalau mikondo 2.'); return }
+    const next = (exists ? selectedStreams.filter(item => item !== stream) : [...selectedStreams, stream]).sort(streamSort)
+    setSelectedStreams(next)
+    setSlots(previous => previous.filter(slot => next.includes(slot.stream)))
+    setError('')
   }
 
   function toggleSpecialStream(stream: string) {
@@ -265,11 +263,12 @@ export default function TimetableManagement() {
   function openCell(stream: string, day: number, period: number) {
     setActiveCell({ stream, day, period })
     const existing = slotsByCell.get(cellKey(stream, day, period))
+    const existingGroup = existing?.activity_group_id ? slots.filter(slot => slot.activity_group_id === existing.activity_group_id) : []
     setModalTab(period === AFTER_CLASS_PERIOD || existing?.slot_type === 'activity' ? 'activity' : 'lesson')
     setSubjectSearch('')
     setCustomActivity('')
-    setSpecialPeriodCount(1)
-    setSpecialStreams([stream])
+    setSpecialPeriodCount(Math.max(1, new Set(existingGroup.map(slot => slot.period_no)).size))
+    setSpecialStreams(existingGroup.length ? [...new Set(existingGroup.map(slot => slot.stream))].sort(streamSort) : [stream])
     setError('')
   }
 
@@ -327,7 +326,8 @@ export default function TimetableManagement() {
     if (!targets.length) { setError('Chagua angalau mkondo mmoja kwa kipindi maalumu.'); return }
     const groupId = crypto.randomUUID()
     const keys = new Set(targets.flatMap(stream => periods.map(periodNo => cellKey(stream, activeCell.day, periodNo))))
-    if (slots.some(slot => keys.has(cellKey(slot.stream, slot.day_of_week, slot.period_no)))) {
+    const currentGroupId = slotsByCell.get(cellKey(activeCell.stream, activeCell.day, activeCell.period))?.activity_group_id
+    if (slots.some(slot => keys.has(cellKey(slot.stream, slot.day_of_week, slot.period_no)) && slot.activity_group_id !== currentGroupId)) {
       setError('Baadhi ya visanduku vilivyochaguliwa vina ratiba tayari. Vifute kwanza au chagua vipindi vingine.'); return
     }
     const nextSlots: TimetableSlot[] = targets.flatMap(stream => periods.map(periodNo => {
@@ -337,7 +337,7 @@ export default function TimetableManagement() {
         end_time: period?.end ?? AFTER_CLASS_TIME.end, subject_id: null, subject_name: activityName.trim(),
         teacher_profile_id: null, teacher_name: '' }
     }))
-    setSlots(current => [...current, ...nextSlots].sort((a,b) => a.day_of_week-b.day_of_week || streamSort(a.stream,b.stream) || a.period_no-b.period_no))
+    setSlots(current => [...current.filter(slot => !currentGroupId || slot.activity_group_id !== currentGroupId), ...nextSlots].sort((a,b) => a.day_of_week-b.day_of_week || streamSort(a.stream,b.stream) || a.period_no-b.period_no))
     setActiveCell(null)
     setNotice('Kipindi maalumu kimewekwa kwenye mikondo na vipindi ulivyochagua. Kinahifadhiwa kiotomatiki.')
   }
