@@ -180,6 +180,8 @@ export default function TimetableManagement() {
     const exists = selectedStreams.includes(stream)
     if (!exists && selectedStreams.length >= 10) { setError('Idadi ya juu ni mikondo 10.'); return }
     if (exists && selectedStreams.length <= 2) { setError('Lazima ubaki na angalau mikondo 2.'); return }
+    if (exists && editorReady && slots.some(slot => slot.stream === stream) &&
+        !window.confirm('Stream ' + stream + ' ina vipindi vilivyopangwa. Ukiiondoa, vipindi vyake vyote vitaondolewa kwenye Draft. Endelea?')) return
     const next = (exists ? selectedStreams.filter(item => item !== stream) : [...selectedStreams, stream]).sort(streamSort)
     setSelectedStreams(next)
     setSlots(previous => previous.filter(slot => next.includes(slot.stream)))
