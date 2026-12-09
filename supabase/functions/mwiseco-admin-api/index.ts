@@ -473,6 +473,32 @@ async function handleAuth(req: Request): Promise<Response> {
     try { payload = result ? JSON.parse(result) : {} } catch {}
     return json({ ok: true, data: payload })
   }
+  if (action === "delete_timetable_draft") {
+    const session = await getSession(token, true)
+    if (!session) return json({ error: "Kikao cha Katibu kimeisha. Ingia tena." }, 401)
+
+    const timetableId = String(body.timetable_id ?? "")
+    if (!/^[0-9a-f-]{36}$/i.test(timetableId)) {
+      return json({ error: "Kitambulisho cha Draft si sahihi." }, 400)
+    }
+
+    // Parent deletion cascades to timetable_slots in one database operation.
+    const response = await db("timetables?id=eq." + encodeURIComponent(timetableId) + "&status=eq.draft", {
+      method: "DELETE",
+      headers: { Prefer: "return=representation" },
+    })
+    const result = await response.text()
+    if (!response.ok) {
+      console.error("timetable draft delete failed", response.status, result.slice(0, 500))
+      let message = "Imeshindikana kufuta Draft."
+      try { message = JSON.parse(result)?.message || JSON.parse(result)?.hint || message } catch {}
+      return json({ error: message }, response.status)
+    }
+    let rows: unknown[] = []
+    try { rows = result ? JSON.parse(result) : [] } catch {}
+    if (!rows.length) return json({ error: "Draft haipo tena au tayari imechapishwa. Sasisha historia ujaribu tena." }, 404)
+    return json({ ok: true })
+  }
   if (action === "save_timetable_draft") {
     const session = await getSession(token, true)
     if (!session) return json({ error: "Kikao cha Katibu kimeisha. Ingia tena." }, 401)
