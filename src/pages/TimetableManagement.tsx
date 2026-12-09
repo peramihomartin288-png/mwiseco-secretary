@@ -320,7 +320,7 @@ function normalizeExcelSubjectKey(value: string): string {
 
 function normalizeExcelTeacherNames(value: string): string[] {
   return value
-    .split(/\s*(?:\/|&|\band\b)\s*/i)
+    .split(/[\/&,]/)
     .map(part => part.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim())
     .filter(Boolean)
 }
