@@ -326,10 +326,28 @@ export function generateSubjectFromAllocation(
   const orderedStreams = [...targetStreams].sort((a, b) =>
     STREAM_LABELS.indexOf(a) - STREAM_LABELS.indexOf(b),
   )
+  const bandFor = (period: number) => period <= 4 ? 0 : period <= 8 ? 1 : 2
+  const streamBandLoad = (stream: string, band: number) => staged.filter(slot =>
+    slot.stream === stream &&
+    (slot.slot_type || 'lesson') === 'lesson' &&
+    bandFor(slot.period_no) === band,
+  ).length
 
-  for (const stream of orderedStreams) {
-    let remaining = Math.max(0, perStream[stream].required - perStream[stream].alreadyScheduled)
-    while (remaining >= 2) {
+  // Allocate one double-period block at a time across streams. This prevents
+  // the first stream in the list from consuming all the best early-week slots.
+  while (orderedStreams.some(stream =>
+    perStream[stream].alreadyScheduled + perStream[stream].added < perStream[stream].required,
+  )) {
+    const pendingStreams = orderedStreams
+      .filter(stream => perStream[stream].alreadyScheduled + perStream[stream].added < perStream[stream].required)
+      .sort((a, b) => {
+        const aDone = perStream[a].alreadyScheduled + perStream[a].added
+        const bDone = perStream[b].alreadyScheduled + perStream[b].added
+        return aDone - bDone || STREAM_LABELS.indexOf(a) - STREAM_LABELS.indexOf(b)
+      })
+
+    let placedThisRound = false
+    for (const stream of pendingStreams) {
       const pairs: Array<{ day: number; first: number; second: number; score: number }> = []
       for (let day = 1; day <= 5; day++) {
         for (const block of candidateBlocks) {
@@ -338,26 +356,41 @@ export function generateSubjectFromAllocation(
             const second = block[index + 1]
             if (!isCellFree(stream, day, first) || !isCellFree(stream, day, second)) continue
             if (!canTeachAt(day, first) || !canTeachAt(day, second)) continue
+
             const load = dayLoad(stream, day)
-            const score = load * 10 + teacherDayLoad(day) * 2 + day * 0.01 + first * 0.001
+            const bandLoad = streamBandLoad(stream, bandFor(first))
+            const adjacentDayLoad = Math.abs(dayLoad(stream, Math.max(1, day - 1)) - dayLoad(stream, Math.min(5, day + 1)))
+            // Strongly prefer less-used days and time bands, then balance the
+            // teacher's weekly spread. This encourages morning, post-break,
+            // and post-lunch lessons instead of repeatedly choosing P1/P2.
+            const score =
+              load * 100 +
+              bandLoad * 35 +
+              adjacentDayLoad * 4 +
+              teacherDayLoad(day) * 2 +
+              day * 0.01 +
+              first * 0.001
             pairs.push({ day, first, second, score })
           }
         }
       }
       pairs.sort((a, b) => a.score - b.score)
       const best = pairs[0]
-      if (!best) break
-      const firstSlot = makeSlot(stream, best.day, best.first)
-      const secondSlot = makeSlot(stream, best.day, best.second)
-      staged.push(firstSlot, secondSlot)
+      if (!best) continue
+
+      staged.push(makeSlot(stream, best.day, best.first), makeSlot(stream, best.day, best.second))
       for (const name of teachers) {
         plannedTeacherTimes.add(name + '::' + best.day + '::' + best.first)
         plannedTeacherTimes.add(name + '::' + best.day + '::' + best.second)
       }
       perStream[stream].added += 2
-      remaining -= 2
+      placedThisRound = true
     }
 
+    if (!placedThisRound) break
+  }
+
+  for (const stream of orderedStreams) {
     const finalScheduled = perStream[stream].alreadyScheduled + perStream[stream].added
     if (finalScheduled < perStream[stream].required) {
       return {
