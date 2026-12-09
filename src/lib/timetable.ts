@@ -183,7 +183,8 @@ export function validateManualTimetable(
     const allocation = allocations.find(item => item.id === allocationId)
     if (!allocation) continue
     const allowed = expandAllocationStreams(allocation.streams)
-    const targetStreams = allowed.length ? allowed : streams
+    if (!allowed.length) continue
+    const targetStreams = allowed
     const relevantStreams = targetStreams.filter(stream => streams.includes(stream))
     const actual = slots.filter(slot =>
       (slot.slot_type || 'lesson') === 'lesson' && slot.allocation_id === allocationId,
