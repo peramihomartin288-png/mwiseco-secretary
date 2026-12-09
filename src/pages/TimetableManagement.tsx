@@ -443,11 +443,14 @@ export default function TimetableManagement() {
   function renderCell(stream: string, day: number, period: number, printMode = false) {
     const slot = slotsByCell.get(cellKey(stream, day, period))
     const isActivity = slot?.slot_type === 'activity'
+    const groupMembers = slot?.activity_group_id ? slots.filter(item => item.activity_group_id === slot.activity_group_id) : []
+    const groupFirst = groupMembers.length ? groupMembers.slice().sort((a,b) => streamSort(a.stream,b.stream) || a.period_no-b.period_no)[0] : null
+    const showGroupLabel = !slot?.activity_group_id || (groupFirst?.stream === stream && groupFirst?.period_no === period)
     const content = slot ? (
-      <div className="flex h-full min-h-[42px] flex-col items-center justify-center gap-0.5 px-1 py-1 text-center">
-        <span className="text-[10px] font-extrabold uppercase leading-tight tracking-wide">{isActivity ? (slot.activity_name || slot.subject_name) : slot.subject_name}</span>
+      <div className={'flex h-full min-h-[42px] flex-col items-center justify-center gap-0.5 px-1 py-1 text-center ' + (slot.activity_group_id ? 'bg-[linear-gradient(135deg,#fff7df_0%,#fff7df_47%,#e7c979_48%,#e7c979_51%,#fff7df_52%)]' : '')}>
+        {showGroupLabel && <span className="text-[10px] font-extrabold uppercase leading-tight tracking-wide">{isActivity ? (slot.activity_name || slot.subject_name) : slot.subject_name}</span>}
         {!isActivity && slot.teacher_name && <span className="text-[9px] leading-tight text-slate-500">{slot.teacher_name}</span>}
-        {isActivity && <span className="text-[8px] font-bold uppercase tracking-wide text-amber-700">Activity</span>}
+        {isActivity && showGroupLabel && <span className="text-[8px] font-bold uppercase tracking-wide text-amber-700">Activity · {groupMembers.length > 1 ? 'SHARED' : 'SPECIAL'}</span>}
       </div>
     ) : (
       <div className="flex min-h-[42px] items-center justify-center px-1 text-[10px] text-slate-400">
@@ -510,7 +513,7 @@ export default function TimetableManagement() {
                 )}
                 <th className="border border-slate-300 bg-[#e8eef6] px-2 py-1.5 text-[10px] font-extrabold text-[#102b4e]">{stream}</th>
                 {PERIODS.slice(0, 4).map(period => (
-                  <td key={period.number} className="min-w-[94px] border border-slate-300 p-0 align-middle">
+                  <td key={period.number} className={'min-w-[94px] p-0 align-middle ' + (slotsByCell.get(cellKey(stream, day.id, period.number))?.activity_group_id ? 'border-0' : 'border border-slate-300')}>
                     {renderCell(stream, day.id, period.number, printMode)}
                   </td>
                 ))}
@@ -941,6 +944,26 @@ export default function TimetableManagement() {
                 </>
               ) : (
                 <>
+                  {activeCell.period !== AFTER_CLASS_PERIOD && (
+                    <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-3">
+                      <div>
+                        <p className="mb-2 text-xs font-extrabold uppercase tracking-wide text-slate-700">Idadi ya vipindi maalumu</p>
+                        <div className="flex gap-2">
+                          {[1, 2].map(count => <button key={count} onClick={() => setSpecialPeriodCount(count)} className={'rounded-lg px-4 py-2 text-sm font-bold ' + (specialPeriodCount === count ? 'bg-amber-600 text-white' : 'border border-amber-300 bg-white text-slate-700')}>{count} {count === 1 ? 'Kipindi' : 'Vipindi'}</button>)}
+                        </div>
+                      </div>
+                      <div>
+                        <p className="mb-2 text-xs font-extrabold uppercase tracking-wide text-slate-700">Chagua mikondo itakayohusika</p>
+                        <div className="flex flex-wrap gap-2">
+                          {selectedStreamsSorted.map(stream => <label key={stream} className={'flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-bold ' + (specialStreams.includes(stream) ? 'border-amber-600 bg-amber-100 text-amber-900' : 'border-slate-300 bg-white text-slate-600')}>
+                            <input type="checkbox" checked={specialStreams.includes(stream)} onChange={() => toggleSpecialStream(stream)} />
+                            Stream {stream}
+                          </label>)}
+                        </div>
+                      </div>
+                      <p className="text-xs text-slate-600">Kipindi maalumu kitaunganishwa kwenye mikondo na idadi ya vipindi utakayochagua.</p>
+                    </div>
+                  )}
                   {TIMETABLE_ACTIVITIES.filter(group => activeCell.period === AFTER_CLASS_PERIOD ? group.group.includes('baada') : true).map(group => (
                     <div key={group.group}>
                       <h3 className="mb-2 text-xs font-extrabold uppercase tracking-wide text-slate-500">{group.group}</h3>
