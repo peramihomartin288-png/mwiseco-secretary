@@ -256,7 +256,7 @@ export default function TimetableManagement() {
   function openCell(stream: string, day: number, period: number) {
     setActiveCell({ stream, day, period })
     const existing = slotsByCell.get(cellKey(stream, day, period))
-    setModalTab(existing?.slot_type === 'activity' ? 'activity' : 'lesson')
+    setModalTab(period === AFTER_CLASS_PERIOD || existing?.slot_type === 'activity' ? 'activity' : 'lesson')
     setSubjectSearch('')
     setCustomActivity('')
     setError('')
