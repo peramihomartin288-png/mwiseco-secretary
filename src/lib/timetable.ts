@@ -286,7 +286,7 @@ export function generateSubjectFromAllocation(
   const dayLoad = (stream: string, day: number) => staged.filter(slot =>
     slot.stream === stream && slot.day_of_week === day && (slot.slot_type || 'lesson') === 'lesson',
   ).length
-  const teacherDayLoad = (day: number) => [...plannedTeacherTimes].filter(key => key.endsWith('::' + day)).length
+  const teacherDayLoad = (day: number) => [...plannedTeacherTimes].filter(key => Number(key.split('::')[1]) === day).length
   const isCellFree = (stream: string, day: number, period: number) =>
     !staged.some(slot => slot.stream === stream && slot.day_of_week === day && slot.period_no === period)
   const canTeachAt = (day: number, period: number) =>
