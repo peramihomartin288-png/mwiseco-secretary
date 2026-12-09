@@ -118,7 +118,7 @@ const FORM_SPECIAL_PERIODS: Record<string, SpecialPeriodTemplate[]> = {
     { day_of_week: 2, period_no: 11, activity_name: 'DISCUSSION', streams: 'ALL' },
     { day_of_week: 3, period_no: 11, activity_name: 'DISCUSSION', streams: 'ALL' },
     { day_of_week: 4, period_no: 11, activity_name: 'DISCUSSION', streams: 'ALL' },
-    { day_of_week: 5, period_nos: [7, 8], activity_name: 'MASJD', streams: 'ALL' },
+    { day_of_week: 5, period_nos: [7, 8], activity_name: 'MASJID', streams: 'ALL' },
   ],
   form3: [
     { day_of_week: 5, period_nos: [7, 8], activity_name: 'MASJID', streams: 'ALL' },
