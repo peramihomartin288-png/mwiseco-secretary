@@ -94,6 +94,301 @@ export function expandAllocationStreams(values: string[] | null | undefined): st
   return [...new Set(cleaned)]
 }
 
+
+export type SpecialPeriodTemplate = {
+  day_of_week: number
+  period_no: number
+  activity_name: string
+  streams: 'ALL' | string[]
+}
+
+const FORM_SPECIAL_PERIODS: Record<string, SpecialPeriodTemplate[]> = {
+  'form1': [
+    { day_of_week: 1, period_no: 11, activity_name: 'WEEKLY TEST', streams: 'ALL' },
+    { day_of_week: 2, period_no: 11, activity_name: 'DEBATE / GENERAL ENVIRONMENTAL CLEANLINESS', streams: 'ALL' },
+    { day_of_week: 3, period_no: 11, activity_name: 'CLUBS', streams: 'ALL' },
+    { day_of_week: 4, period_no: 11, activity_name: 'WEEKLY TEST / CLUBS', streams: 'ALL' },
+    { day_of_week: 5, period_no: 11, activity_name: 'GAMES & SPORTS', streams: 'ALL' },
+    { day_of_week: 5, period_no: 7, activity_name: 'MOSQUE', streams: ['A'] },
+  ],
+  'form2': [
+    { day_of_week: 1, period_no: 11, activity_name: 'DISCUSSION', streams: 'ALL' },
+    { day_of_week: 2, period_no: 11, activity_name: 'DISCUSSION', streams: 'ALL' },
+    { day_of_week: 3, period_no: 11, activity_name: 'DISCUSSION', streams: 'ALL' },
+    { day_of_week: 4, period_no: 11, activity_name: 'DISCUSSION', streams: 'ALL' },
+    { day_of_week: 5, period_no: 7, activity_name: 'MASJID', streams: ['A'] },
+  ],
+  'form3': [
+    { day_of_week: 5, period_no: 7, activity_name: 'MASJID', streams: ['A'] },
+  ],
+  'form4': [
+    { day_of_week: 1, period_no: 11, activity_name: 'DISCUSSION', streams: 'ALL' },
+    { day_of_week: 2, period_no: 11, activity_name: 'DISCUSSION', streams: 'ALL' },
+    { day_of_week: 4, period_no: 11, activity_name: 'DISCUSSION', streams: 'ALL' },
+    { day_of_week: 5, period_no: 11, activity_name: 'DISCUSSION', streams: 'ALL' },
+    { day_of_week: 5, period_no: 7, activity_name: 'MASJID', streams: ['A'] },
+  ],
+}
+
+function normalizeFormKey(formName: string): string {
+  const value = formName.toLowerCase().replace(/[^a-z0-9]/g, '')
+  if (value.includes('form1') || value.includes('formone')) return 'form1'
+  if (value.includes('form2') || value.includes('formtwo')) return 'form2'
+  if (value.includes('form3') || value.includes('formthree')) return 'form3'
+  if (value.includes('form4') || value.includes('formfour')) return 'form4'
+  return ''
+}
+
+/**
+ * Templates transcribed from the uploaded 2026 workbook:
+ * FORM 1-4 sheets. The workbook has a form-specific after-class activity
+ * column; Form 1 also lists two parallel Tuesday activities, kept together
+ * as one label because the 2027 timetable has one after-class column.
+ * MASJID/MOSQUE appears in the Friday Period 7 cell for Stream A.
+ */
+export function seedSpecialPeriodsFromPreviousYear(
+  formName: string,
+  streams: string[],
+  existingSlots: TimetableSlot[] = [],
+): { slots: TimetableSlot[]; added: number; conflicts: string[] } {
+  const templates = FORM_SPECIAL_PERIODS[normalizeFormKey(formName)] || []
+  const result = [...existingSlots]
+  const conflicts: string[] = []
+  let added = 0
+
+  for (const template of templates) {
+    const targets = template.streams === 'ALL'
+      ? [...streams]
+      : streams.filter(stream => template.streams.includes(stream))
+    if (!targets.length) continue
+
+    const matching = result.find(slot =>
+      slot.slot_type === 'activity' &&
+      slot.day_of_week === template.day_of_week &&
+      slot.period_no === template.period_no &&
+      (slot.activity_name || slot.subject_name).trim().toLowerCase() === template.activity_name.toLowerCase(),
+    )
+    const groupId = matching?.activity_group_id || crypto.randomUUID()
+
+    for (const stream of targets) {
+      const existing = result.find(slot =>
+        slot.stream === stream &&
+        slot.day_of_week === template.day_of_week &&
+        slot.period_no === template.period_no,
+      )
+      if (existing) {
+        const sameActivity = existing.slot_type === 'activity' &&
+          (existing.activity_name || existing.subject_name).trim().toLowerCase() === template.activity_name.toLowerCase()
+        if (!sameActivity) {
+          conflicts.push(
+            template.activity_name + ' (' + SCHOOL_DAYS[template.day_of_week - 1]?.label +
+            ', Period ' + template.period_no + ', Stream ' + stream +
+            ') haikuwekwa kwa sababu kisanduku hicho tayari kina ratiba.',
+          )
+        } else if (existing.activity_group_id !== groupId) {
+          existing.activity_group_id = groupId
+        }
+        continue
+      }
+
+      const period = PERIODS.find(item => item.number === template.period_no)
+      result.push({
+        allocation_id: null,
+        slot_type: 'activity',
+        activity_name: template.activity_name,
+        activity_group_id: groupId,
+        stream,
+        day_of_week: template.day_of_week,
+        period_no: template.period_no,
+        start_time: period?.start ?? null,
+        end_time: period?.end ?? null,
+        subject_id: null,
+        subject_name: template.activity_name,
+        teacher_profile_id: null,
+        teacher_name: '',
+      })
+      added += 1
+    }
+  }
+
+  result.sort((a, b) =>
+    a.day_of_week - b.day_of_week ||
+    STREAM_LABELS.indexOf(a.stream) - STREAM_LABELS.indexOf(b.stream) ||
+    a.period_no - b.period_no,
+  )
+  return { slots: result, added, conflicts: [...new Set(conflicts)] }
+}
+
+/** Allocation periods are totals spread across the full eligible stream range. */
+export function getAllocationPeriodsByStream(
+  allocation: TeachingAllocation,
+  selectedStreams: string[],
+): Record<string, number> {
+  const allowedStreams = expandAllocationStreams(allocation.streams)
+  const distributionStreams = allowedStreams.length ? allowedStreams : selectedStreams
+  const total = Math.max(0, Math.floor(Number(allocation.periods_per_week) || 0))
+  const base = distributionStreams.length ? Math.floor(total / distributionStreams.length) : 0
+  const remainder = distributionStreams.length ? total % distributionStreams.length : 0
+  const output: Record<string, number> = {}
+  for (const stream of selectedStreams) {
+    const index = distributionStreams.indexOf(stream)
+    output[stream] = index < 0 ? 0 : base + (index < remainder ? 1 : 0)
+  }
+  return output
+}
+
+export type SubjectGenerationResult = {
+  slots: TimetableSlot[]
+  added: number
+  perStream: Record<string, { required: number; alreadyScheduled: number; added: number }>
+  error: string | null
+}
+
+/**
+ * Greedy but deterministic generator for one selected Teacher Allocation.
+ * It protects existing special periods and existing lessons, never places
+ * the same teacher in two streams at the same day/period, and prefers pairs
+ * of consecutive periods within the same lesson block (it never crosses Break
+ * or Lunch). If all requested periods cannot fit, the original grid is kept.
+ */
+export function generateSubjectFromAllocation(
+  allocation: TeachingAllocation,
+  targetStreams: string[],
+  currentSlots: TimetableSlot[],
+  otherPublishedSlots: TimetableSlot[] = [],
+): SubjectGenerationResult {
+  const scheduled = [...currentSlots]
+  const requiredByStream = getAllocationPeriodsByStream(allocation, targetStreams)
+  const perStream: SubjectGenerationResult['perStream'] = {}
+  const teachers = normalizeTeacherName(allocation.teacher_name)
+  const teacherKeys = (slot: TimetableSlot) =>
+    normalizeTeacherName(slot.teacher_name).map(name => name + '::' + slot.day_of_week + '::' + slot.period_no)
+  const occupiedTeacherTimes = new Set<string>()
+
+  for (const slot of [...currentSlots, ...otherPublishedSlots]) {
+    if ((slot.slot_type || 'lesson') !== 'lesson') continue
+    for (const key of teacherKeys(slot)) occupiedTeacherTimes.add(key)
+  }
+
+  for (const stream of targetStreams) {
+    const required = requiredByStream[stream] || 0
+    const alreadyScheduled = currentSlots.filter(slot =>
+      (slot.slot_type || 'lesson') === 'lesson' &&
+      slot.allocation_id === allocation.id &&
+      slot.stream === stream,
+    ).length
+    perStream[stream] = { required, alreadyScheduled, added: 0 }
+  }
+
+  const candidateBlocks = [[1, 2, 3, 4], [5, 6, 7, 8], [9, 10]]
+  const staged: TimetableSlot[] = [...currentSlots]
+  const plannedTeacherTimes = new Set(occupiedTeacherTimes)
+  const dayLoad = (stream: string, day: number) => staged.filter(slot =>
+    slot.stream === stream && slot.day_of_week === day && (slot.slot_type || 'lesson') === 'lesson',
+  ).length
+  const teacherDayLoad = (day: number) => [...plannedTeacherTimes].filter(key => key.endsWith('::' + day)).length
+  const isCellFree = (stream: string, day: number, period: number) =>
+    !staged.some(slot => slot.stream === stream && slot.day_of_week === day && slot.period_no === period)
+  const canTeachAt = (day: number, period: number) =>
+    teachers.every(name => !plannedTeacherTimes.has(name + '::' + day + '::' + period))
+  const makeSlot = (stream: string, day: number, periodNumber: number): TimetableSlot => {
+    const period = PERIODS.find(item => item.number === periodNumber)!
+    return {
+      allocation_id: allocation.id,
+      slot_type: 'lesson',
+      activity_name: null,
+      activity_group_id: null,
+      stream,
+      day_of_week: day,
+      period_no: periodNumber,
+      start_time: period.start,
+      end_time: period.end,
+      subject_id: allocation.subject_id,
+      subject_name: allocation.subject_name,
+      teacher_profile_id: allocation.teacher_profile_id,
+      teacher_name: allocation.teacher_name,
+    }
+  }
+
+  const orderedStreams = [...targetStreams].sort((a, b) =>
+    STREAM_LABELS.indexOf(a) - STREAM_LABELS.indexOf(b),
+  )
+
+  for (const stream of orderedStreams) {
+    let remaining = Math.max(0, perStream[stream].required - perStream[stream].alreadyScheduled)
+    while (remaining >= 2) {
+      const pairs: Array<{ day: number; first: number; second: number; score: number }> = []
+      for (let day = 1; day <= 5; day++) {
+        for (const block of candidateBlocks) {
+          for (let index = 0; index < block.length - 1; index++) {
+            const first = block[index]
+            const second = block[index + 1]
+            if (!isCellFree(stream, day, first) || !isCellFree(stream, day, second)) continue
+            if (!canTeachAt(day, first) || !canTeachAt(day, second)) continue
+            const load = dayLoad(stream, day)
+            const score = load * 10 + teacherDayLoad(day) * 2 + day * 0.01 + first * 0.001
+            pairs.push({ day, first, second, score })
+          }
+        }
+      }
+      pairs.sort((a, b) => a.score - b.score)
+      const best = pairs[0]
+      if (!best) break
+      const firstSlot = makeSlot(stream, best.day, best.first)
+      const secondSlot = makeSlot(stream, best.day, best.second)
+      staged.push(firstSlot, secondSlot)
+      for (const name of teachers) {
+        plannedTeacherTimes.add(name + '::' + best.day + '::' + best.first)
+        plannedTeacherTimes.add(name + '::' + best.day + '::' + best.second)
+      }
+      perStream[stream].added += 2
+      remaining -= 2
+    }
+
+    while (remaining > 0) {
+      const singles: Array<{ day: number; period: number; score: number }> = []
+      for (let day = 1; day <= 5; day++) {
+        for (const period of PERIODS) {
+          if (!isCellFree(stream, day, period.number) || !canTeachAt(day, period.number)) continue
+          const load = dayLoad(stream, day)
+          const score = load * 10 + teacherDayLoad(day) * 2 + day * 0.01 + period.number * 0.001
+          singles.push({ day, period: period.number, score })
+        }
+      }
+      singles.sort((a, b) => a.score - b.score)
+      const best = singles[0]
+      if (!best) break
+      staged.push(makeSlot(stream, best.day, best.period))
+      for (const name of teachers) plannedTeacherTimes.add(name + '::' + best.day + '::' + best.period)
+      perStream[stream].added += 1
+      remaining -= 1
+    }
+
+    const finalScheduled = perStream[stream].alreadyScheduled + perStream[stream].added
+    if (finalScheduled < perStream[stream].required) {
+      return {
+        slots: currentSlots,
+        added: 0,
+        perStream,
+        error: allocation.subject_name + ': hakuna nafasi za kutosha kwa Stream ' + stream +
+          '. Vipindi vinavyohitajika: ' + perStream[stream].required +
+          ', vilivyopangwa/kuongezwa: ' + finalScheduled + '.',
+      }
+    }
+  }
+
+  return {
+    slots: staged.sort((a, b) =>
+      a.day_of_week - b.day_of_week ||
+      STREAM_LABELS.indexOf(a.stream) - STREAM_LABELS.indexOf(b.stream) ||
+      a.period_no - b.period_no,
+    ),
+    added: Object.values(perStream).reduce((sum, item) => sum + item.added, 0),
+    perStream,
+    error: null,
+  }
+}
+
 export function normalizeTeacherName(value: string): string[] {
   return value
     .split(/\s*(?:\/|&|\band\b)\s*/i)
