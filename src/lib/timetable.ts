@@ -183,16 +183,25 @@ export function validateManualTimetable(
     const allocation = allocations.find(item => item.id === allocationId)
     if (!allocation) continue
     const allowed = expandAllocationStreams(allocation.streams)
-    const relevantStreams = allowed.length ? allowed.filter(stream => streams.includes(stream)) : streams
+    const targetStreams = allowed.length ? allowed : streams
+    const relevantStreams = targetStreams.filter(stream => streams.includes(stream))
     const actual = slots.filter(slot =>
       (slot.slot_type || 'lesson') === 'lesson' && slot.allocation_id === allocationId,
     ).length
-    const expected = Number(allocation.periods_per_week)
-    if (Number.isFinite(expected) && expected > 0 && relevantStreams.length > 0 && actual !== expected) {
-      warnings.push(
-        allocation.subject_name + ' (' + allocation.teacher_name + '): Teacher Allocation ina vipindi ' +
-        expected + ', lakini kwenye ratiba hii vimepangwa ' + actual + '. Hakiki idadi.',
-      )
+    const total = Number(allocation.periods_per_week)
+    if (Number.isFinite(total) && total > 0 && relevantStreams.length > 0 && targetStreams.length > 0) {
+      const base = Math.floor(total / targetStreams.length)
+      const remainder = total % targetStreams.length
+      const expected = relevantStreams.reduce((sum, stream) => {
+        const index = targetStreams.indexOf(stream)
+        return sum + base + (index >= 0 && index < remainder ? 1 : 0)
+      }, 0)
+      if (actual !== expected) {
+        warnings.push(
+          allocation.subject_name + ' (' + allocation.teacher_name + '): kwenye mikondo iliyochaguliwa vinahitajika vipindi ' +
+          expected + ', lakini vimepangwa ' + actual + '. Hakiki idadi.',
+        )
+      }
     }
   }
 
