@@ -490,31 +490,26 @@ export default function TimetableManagement() {
         <table className={printMode ? 'w-full border-collapse text-center' : 'min-w-[1500px] w-full border-collapse text-center'}>
           <thead>
             <tr className="bg-[#102b4e] text-white">
-              <th rowSpan={2} className="border border-slate-500 px-2 py-3 text-[10px] font-extrabold">DAY</th>
-              <th rowSpan={2} className="border border-slate-500 px-2 py-3 text-[10px] font-extrabold">STREAM</th>
+              <th className="border border-slate-500 px-2 py-3 text-[10px] font-extrabold">DAY</th>
+              <th className="border border-slate-500 px-2 py-3 text-[10px] font-extrabold">STREAM</th>
               {PERIODS.slice(0, 4).map(period => (
                 <th key={period.number} className="border border-slate-500 px-1 py-2 text-[9px] font-bold">
                   <div>PERIOD {period.number}</div><div className="mt-1 font-medium">{period.label}</div>
                 </th>
               ))}
-              <th rowSpan={2} className="border border-slate-500 bg-[#f5efd9] px-1 py-2 text-[9px] font-extrabold text-slate-800">BREAK<br/>10:20–10:50</th>
+              <th className="border border-slate-500 bg-[#f5efd9] px-1 py-2 text-[9px] font-extrabold text-slate-800">BREAK<br/>10:20–10:50</th>
               {PERIODS.slice(4, 8).map(period => (
                 <th key={period.number} className="border border-slate-500 px-1 py-2 text-[9px] font-bold">
                   <div>PERIOD {period.number}</div><div className="mt-1 font-medium">{period.label}</div>
                 </th>
               ))}
-              <th rowSpan={2} className="border border-slate-500 bg-[#f5efd9] px-1 py-2 text-[9px] font-extrabold text-slate-800">LUNCH<br/>13:30–14:10</th>
+              <th className="border border-slate-500 bg-[#f5efd9] px-1 py-2 text-[9px] font-extrabold text-slate-800">LUNCH<br/>13:30–14:10</th>
               {PERIODS.slice(8, 10).map(period => (
                 <th key={period.number} className="border border-slate-500 px-1 py-2 text-[9px] font-bold">
                   <div>PERIOD {period.number}</div><div className="mt-1 font-medium">{period.label}</div>
                 </th>
               ))}
-              <th rowSpan={2} className="border border-slate-500 px-2 py-2 text-[9px] font-extrabold">AFTER-CLASS<br/>ACTIVITY</th>
-            </tr>
-            <tr className="bg-[#173c65] text-white">
-              {PERIODS.slice(0, 4).map(period => <th key={'time-' + period.number} className="border border-slate-500 py-1 text-[8px]">{period.label}</th>)}
-              {PERIODS.slice(4, 8).map(period => <th key={'time-' + period.number} className="border border-slate-500 py-1 text-[8px]">{period.label}</th>)}
-              {PERIODS.slice(8, 10).map(period => <th key={'time-' + period.number} className="border border-slate-500 py-1 text-[8px]">{period.label}</th>)}
+              <th className="border border-slate-500 px-2 py-2 text-[9px] font-extrabold">AFTER-CLASS<br/>ACTIVITY</th>
             </tr>
           </thead>
           <tbody>
@@ -672,7 +667,7 @@ export default function TimetableManagement() {
 
   return (
     <AppLayout>
-      <style>{'@media print { @page { size: A3 landscape; margin: 7mm; } body * { visibility: hidden !important; } #timetable-print-view, #timetable-print-view * { visibility: visible !important; } #timetable-print-view { display: block !important; position: absolute; inset: 0; width: 100%; background: #fff; color: #111827; } #timetable-print-view table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 6.4pt; } #timetable-print-view th, #timetable-print-view td { border: .5pt solid #64748b; padding: 2pt 1pt; vertical-align: middle; overflow-wrap: anywhere; } #timetable-print-view th { print-color-adjust: exact; -webkit-print-color-adjust: exact; } #timetable-print-view .timetable-print-grid { overflow: visible !important; } #timetable-print-view .timetable-print-grid table { min-width: 0 !important; } #timetable-print-view .timetable-print-grid td > div { min-height: 26pt !important; } #timetable-print-view .timetable-print-grid span { font-size: 6pt !important; } #timetable-print-view .timetable-print-grid tr { break-inside: avoid; } .no-print { display: none !important; } }'}</style>
+      <style>{'@media print { @page { size: A3 landscape; margin: 7mm; } body * { visibility: hidden !important; } #timetable-print-view, #timetable-print-view * { visibility: visible !important; } #timetable-print-view { display: block !important; position: absolute; inset: 0; width: 100%; background: #fff; color: #111827; } #timetable-print-view table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 6.4pt; } #timetable-print-view th, #timetable-print-view td { border: .5pt solid #64748b; padding: 2pt 1pt; vertical-align: middle; overflow-wrap: anywhere; } #timetable-print-view th { print-color-adjust: exact; -webkit-print-color-adjust: exact; } #timetable-print-view .timetable-print-grid { overflow: visible !important; } #timetable-print-view .timetable-print-grid table { min-width: 0 !important; } #timetable-print-view .timetable-print-grid th, #timetable-print-view .timetable-print-grid td { min-width: 0 !important; } #timetable-print-view .timetable-print-grid td > div { min-height: 26pt !important; } #timetable-print-view .timetable-print-grid span { font-size: 6pt !important; } #timetable-print-view .timetable-print-grid tr { break-inside: avoid; } .no-print { display: none !important; } }'}</style>
 
       <div id="timetable-print-view" className="hidden">
         <header className="mb-2 flex items-center border border-[#c5a65a]">
