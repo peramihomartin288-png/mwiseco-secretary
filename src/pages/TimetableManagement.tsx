@@ -5,11 +5,11 @@ import { supabase } from '../lib/supabase'
 import {
   PERIODS,
   SCHOOL_DAYS,
+  STREAM_LABELS,
+  TIMETABLE_ACTIVITIES,
   expandAllocationStreams,
-  generateTimetable,
-  expectedPeriodsByStream,
-  streamLabels,
-  validateTimetable,
+  suggestedStreamsForForm,
+  validateManualTimetable,
   type TeachingAllocation,
   type TimetableSlot,
 } from '../lib/timetable'
@@ -25,99 +25,81 @@ type TimetableRow = {
   created_at: string
   published_at: string | null
 }
+type ActiveCell = { stream: string; day: number; period: number }
 
-const yearDefault = '2027'
-const cellKey = (stream: string, day: number, period: number) => `${stream}::${day}::${period}`
+const DEFAULT_YEAR = '2027'
+const AFTER_CLASS_PERIOD = 11
+const AFTER_CLASS_TIME = { start: null, end: null }
+const cellKey = (stream: string, day: number, period: number) => stream + '::' + day + '::' + period
+const streamSort = (a: string, b: string) => STREAM_LABELS.indexOf(a) - STREAM_LABELS.indexOf(b)
 
-function TemplateBreak({ label, time }: { label: string; time: string }) {
-  return (
-    <tr className="bg-slate-100">
-      <td colSpan={7} className="border-y border-slate-200 px-3 py-2 text-center text-[11px] font-bold tracking-wide text-slate-600">
-        {label} <span className="font-medium text-slate-500">· {time}</span>
-      </td>
-    </tr>
-  )
+function formatError(error: unknown, fallback: string) {
+  if (error && typeof error === 'object' && 'message' in error) return String((error as { message: unknown }).message)
+  return fallback
+}
+
+function slotFromRow(slot: TimetableSlot): TimetableSlot {
+  return { ...slot, slot_type: slot.slot_type || 'lesson', activity_name: slot.activity_name || null }
 }
 
 export default function TimetableManagement() {
   const [forms, setForms] = useState<FormRow[]>([])
   const [history, setHistory] = useState<TimetableRow[]>([])
   const [formId, setFormId] = useState('')
-  const [academicYear, setAcademicYear] = useState(yearDefault)
-  const [streamCount, setStreamCount] = useState('4')
-  const [selectedStream, setSelectedStream] = useState('A')
+  const [academicYear, setAcademicYear] = useState(DEFAULT_YEAR)
+  const [selectedStreams, setSelectedStreams] = useState<string[]>([])
   const [allocations, setAllocations] = useState<TeachingAllocation[]>([])
   const [slots, setSlots] = useState<TimetableSlot[]>([])
   const [otherPublishedSlots, setOtherPublishedSlots] = useState<TimetableSlot[]>([])
+  const [editorReady, setEditorReady] = useState(false)
   const [savedId, setSavedId] = useState<string | null>(null)
   const [editingId, setEditingId] = useState<string | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [generating, setGenerating] = useState(false)
   const [saving, setSaving] = useState(false)
   const [publishing, setPublishing] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [starting, setStarting] = useState(false)
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
-  const [generatorWarnings, setGeneratorWarnings] = useState<string[]>([])
+  const [activeCell, setActiveCell] = useState<ActiveCell | null>(null)
+  const [modalTab, setModalTab] = useState<'lesson' | 'activity'>('lesson')
+  const [subjectSearch, setSubjectSearch] = useState('')
+  const [customActivity, setCustomActivity] = useState('')
 
-  const streams = useMemo(() => streamLabels(Number(streamCount)), [streamCount])
   const selectedForm = forms.find(form => form.id === formId)
-  const validationIssues = useMemo(
-    () => allocations.length ? validateTimetable(allocations, streams, slots, otherPublishedSlots) : [],
-    [allocations, streams, slots, otherPublishedSlots],
-  )
-  const unlinkedTeachers = useMemo(
-    () => [...new Set(allocations.filter(item => !item.teacher_profile_id).map(item => item.teacher_name))],
-    [allocations],
-  )
+  const selectedStreamsSorted = useMemo(() => [...selectedStreams].sort(streamSort), [selectedStreams])
   const slotsByCell = useMemo(() => {
     const map = new Map<string, TimetableSlot>()
     for (const slot of slots) map.set(cellKey(slot.stream, slot.day_of_week, slot.period_no), slot)
     return map
   }, [slots])
 
+  const validation = useMemo(
+    () => validateManualTimetable(allocations, selectedStreamsSorted, slots, otherPublishedSlots),
+    [allocations, selectedStreamsSorted, slots, otherPublishedSlots],
+  )
+
+  const usedAllocations = useMemo(() => {
+    const ids = new Set(slots.filter(slot => (slot.slot_type || 'lesson') === 'lesson').map(slot => slot.allocation_id).filter(Boolean))
+    return allocations.filter(item => ids.has(item.id))
+  }, [allocations, slots])
+
+  const unlinkedTeachers = useMemo(
+    () => [...new Set(usedAllocations.filter(item => !item.teacher_profile_id).map(item => item.teacher_name))],
+    [usedAllocations],
+  )
+
+  const lessonCount = slots.filter(slot => (slot.slot_type || 'lesson') === 'lesson').length
+  const activityCount = slots.filter(slot => slot.slot_type === 'activity').length
+  const blankCount = Math.max(0, selectedStreamsSorted.length * SCHOOL_DAYS.length * (PERIODS.length + 1) - slots.length)
+
   async function loadHistory() {
     const { data, error: loadError } = await supabase
       .from('timetables')
       .select('id,form_id,academic_year,stream_count,streams,status,created_at,published_at')
       .order('created_at', { ascending: false })
-      .limit(30)
+      .limit(40)
     if (loadError) throw loadError
     setHistory((data || []) as TimetableRow[])
-  }
-
-  useEffect(() => {
-    let active = true
-    async function init() {
-      setLoading(true)
-      setError('')
-      try {
-        const { data, error: formsError } = await supabase.from('forms').select('id,name').order('name')
-        if (formsError) throw formsError
-        if (!active) return
-        setForms((data || []) as FormRow[])
-        await loadHistory()
-      } catch (err) {
-        if (active) setError(err instanceof Error ? err.message : 'Imeshindikana kupakia taarifa za ratiba.')
-      } finally {
-        if (active) setLoading(false)
-      }
-    }
-    void init()
-    return () => { active = false }
-  }, [])
-
-  function resetEditor() {
-    setFormId('')
-    setStreamCount('4')
-    setSelectedStream('A')
-    setAllocations([])
-    setSlots([])
-    setOtherPublishedSlots([])
-    setSavedId(null)
-    setEditingId(null)
-    setGeneratorWarnings([])
-    setNotice('')
-    setError('')
   }
 
   async function loadAllocations(targetFormId: string, targetYear: string) {
@@ -137,47 +119,102 @@ export default function TimetableManagement() {
       .select('id,form_id')
       .eq('academic_year', targetYear)
       .eq('status', 'published')
+      .neq('form_id', targetFormId)
     if (parentError) throw parentError
-    const ids = (published || [])
-      .filter(item => item.form_id !== targetFormId)
-      .map(item => item.id as string)
+    const ids = (published || []).map(item => item.id as string)
     if (!ids.length) return [] as TimetableSlot[]
     const { data, error: slotsError } = await supabase
       .from('timetable_slots')
-      .select('timetable_id,allocation_id,stream,day_of_week,period_no,start_time,end_time,subject_id,subject_name,teacher_profile_id,teacher_name')
+      .select('timetable_id,allocation_id,slot_type,activity_name,stream,day_of_week,period_no,start_time,end_time,subject_id,subject_name,teacher_profile_id,teacher_name')
       .in('timetable_id', ids)
     if (slotsError) throw slotsError
-    return (data || []) as TimetableSlot[]
+    return ((data || []) as TimetableSlot[]).map(slotFromRow)
   }
 
-  async function generate() {
-    if (!formId) {
-      setError('Tafadhali chagua kidato kwanza.')
-      return
+  useEffect(() => {
+    let active = true
+    async function init() {
+      setLoading(true)
+      setError('')
+      try {
+        const { data, error: formsError } = await supabase.from('forms').select('id,name').order('name')
+        if (formsError) throw formsError
+        if (!active) return
+        setForms((data || []) as FormRow[])
+        await loadHistory()
+      } catch (err) {
+        if (active) setError(formatError(err, 'Imeshindikana kupakia taarifa za ratiba.'))
+      } finally {
+        if (active) setLoading(false)
+      }
     }
-    setGenerating(true)
+    void init()
+    return () => { active = false }
+  }, [])
+
+  function resetEditor() {
+    setEditorReady(false)
+    setAllocations([])
+    setSlots([])
+    setOtherPublishedSlots([])
+    setSavedId(null)
+    setEditingId(null)
+    setActiveCell(null)
     setNotice('')
     setError('')
+  }
+
+  function chooseForm(nextFormId: string) {
+    setFormId(nextFormId)
+    const form = forms.find(item => item.id === nextFormId)
+    setSelectedStreams(form ? suggestedStreamsForForm(form.name) : [])
+    resetEditor()
+  }
+
+  function toggleStream(stream: string) {
+    setSelectedStreams(current => {
+      const next = current.includes(stream) ? current.filter(item => item !== stream) : [...current, stream]
+      return next.sort(streamSort)
+    })
+  }
+
+  async function startNewTimetable() {
+    if (!formId) {
+      setError('Chagua kidato kwanza.')
+      return
+    }
+    if (!selectedStreams.length) {
+      setError('Chagua angalau mkondo mmoja.')
+      return
+    }
+    if (!/^20\d{2}$/.test(academicYear)) {
+      setError('Weka mwaka sahihi wa tarakimu nne.')
+      return
+    }
+
+    setStarting(true)
+    setError('')
+    setNotice('')
     try {
       const [source, existing] = await Promise.all([
         loadAllocations(formId, academicYear),
         loadOtherPublishedSlots(formId, academicYear),
       ])
-      if (!source.length) throw new Error(`Hakuna Teacher Allocation ya ${selectedForm?.name || 'kidato hiki'} kwa mwaka ${academicYear}.`)
-      const streamSet = streamLabels(Number(streamCount))
-      const generated = generateTimetable(source, streamSet, existing)
       setAllocations(source)
       setOtherPublishedSlots(existing)
-      setSlots(generated.slots)
-      setGeneratorWarnings(generated.warnings)
-      setSelectedStream(streamSet[0] || 'A')
+      setSlots([])
       setSavedId(null)
       setEditingId(null)
-      setNotice(`Ratiba ya ${selectedForm?.name || 'kidato'} imetengenezwa. Kagua vipindi na taarifa za tahadhari kabla ya kuhifadhi.`)
+      setEditorReady(true)
+      setNotice(
+        source.length
+          ? 'Jedwali tupu limefunguliwa. Bonyeza kisanduku chochote uchague somo au shughuli.'
+          : 'Jedwali tupu limefunguliwa, lakini hakuna Teacher Allocation ya kidato na mwaka huu. Unaweza kupanga shughuli maalumu; ongeza Teacher Allocation ili kuchagua masomo.',
+      )
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Imeshindikana kutengeneza ratiba.')
+      setError(formatError(err, 'Imeshindikana kufungua timetable tupu.'))
     } finally {
-      setGenerating(false)
+      setStarting(false)
     }
   }
 
@@ -186,74 +223,107 @@ export default function TimetableManagement() {
     setError('')
     setNotice('')
     try {
-      const [source, other] = await Promise.all([
+      const [source, other, slotResult] = await Promise.all([
         loadAllocations(row.form_id, row.academic_year),
         loadOtherPublishedSlots(row.form_id, row.academic_year),
+        supabase
+          .from('timetable_slots')
+          .select('id,timetable_id,allocation_id,slot_type,activity_name,stream,day_of_week,period_no,start_time,end_time,subject_id,subject_name,teacher_profile_id,teacher_name')
+          .eq('timetable_id', row.id)
+          .order('day_of_week')
+          .order('period_no'),
       ])
-      const { data, error: slotError } = await supabase
-        .from('timetable_slots')
-        .select('id,timetable_id,allocation_id,stream,day_of_week,period_no,start_time,end_time,subject_id,subject_name,teacher_profile_id,teacher_name')
-        .eq('timetable_id', row.id)
-        .order('day_of_week')
-        .order('period_no')
-      if (slotError) throw slotError
+      if (slotResult.error) throw slotResult.error
       setFormId(row.form_id)
       setAcademicYear(row.academic_year)
-      setStreamCount(String(row.stream_count))
-      setSelectedStream(row.streams?.[0] || 'A')
+      setSelectedStreams((row.streams || []).slice().sort(streamSort))
       setAllocations(source)
       setOtherPublishedSlots(other)
-      setSlots((data || []) as TimetableSlot[])
+      setSlots(((slotResult.data || []) as TimetableSlot[]).map(slotFromRow))
       setSavedId(row.id)
       setEditingId(row.id)
-      setGeneratorWarnings(expectedPeriodsByStream(source, row.streams || streamLabels(row.stream_count)).warnings)
-      setNotice('Rasimu imefunguliwa. Badilisha vipindi kisha hifadhi tena.')
+      setEditorReady(true)
+      setActiveCell(null)
+      setNotice('Draft imefunguliwa. Bonyeza kisanduku kubadilisha somo au shughuli.')
       window.scrollTo({ top: 0, behavior: 'smooth' })
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Imeshindikana kufungua rasimu.')
+      setError(formatError(err, 'Imeshindikana kufungua rasimu.'))
     } finally {
       setLoading(false)
     }
   }
 
-  function changeCell(stream: string, day: number, periodNumber: number, allocationId: string) {
-    const period = PERIODS.find(item => item.number === periodNumber)
+  function openCell(stream: string, day: number, period: number) {
+    setActiveCell({ stream, day, period })
+    const existing = slotsByCell.get(cellKey(stream, day, period))
+    setModalTab(existing?.slot_type === 'activity' ? 'activity' : 'lesson')
+    setSubjectSearch('')
+    setCustomActivity('')
+    setError('')
+  }
+
+  function replaceCell(nextSlot: TimetableSlot | null) {
+    if (!activeCell) return
+    const key = cellKey(activeCell.stream, activeCell.day, activeCell.period)
+    setSlots(current => {
+      const remaining = current.filter(slot => cellKey(slot.stream, slot.day_of_week, slot.period_no) !== key)
+      return nextSlot ? [...remaining, nextSlot].sort((a, b) =>
+        a.day_of_week - b.day_of_week || streamSort(a.stream, b.stream) || a.period_no - b.period_no,
+      ) : remaining
+    })
+    setSavedId(null)
+    setActiveCell(null)
+    setNotice('Mabadiliko yamewekwa kwenye jedwali. Hifadhi Draft ili yahifadhiwe Supabase.')
+    setError('')
+  }
+
+  function chooseLesson(allocation: TeachingAllocation) {
+    if (!activeCell) return
+    const period = PERIODS.find(item => item.number === activeCell.period)
     if (!period) return
-    if (!allocationId) {
-      setSlots(current => current.filter(slot => cellKey(slot.stream, slot.day_of_week, slot.period_no) !== cellKey(stream, day, periodNumber)))
-      setSavedId(null)
+    const allowed = expandAllocationStreams(allocation.streams)
+    if (allowed.length && !allowed.includes(activeCell.stream)) {
+      setError(allocation.subject_name + ' haijaidhinishwa kwa Stream ' + activeCell.stream + ' kwenye Teacher Allocation.')
       return
     }
-    const allocation = allocations.find(item => item.id === allocationId)
-    if (!allocation) return
-    const eligible = expandAllocationStreams(allocation.streams)
-    if (!eligible.includes(stream)) {
-      setError(`${allocation.subject_name} haijaidhinishwa kwa mkondo ${stream} kwenye Teacher Allocation.`)
-      return
-    }
-    const next: TimetableSlot = {
+    replaceCell({
       allocation_id: allocation.id,
-      stream,
-      day_of_week: day,
-      period_no: periodNumber,
+      slot_type: 'lesson',
+      activity_name: null,
+      stream: activeCell.stream,
+      day_of_week: activeCell.day,
+      period_no: activeCell.period,
       start_time: period.start,
       end_time: period.end,
       subject_id: allocation.subject_id,
       subject_name: allocation.subject_name,
       teacher_profile_id: allocation.teacher_profile_id,
       teacher_name: allocation.teacher_name,
-    }
-    setSlots(current => [
-      ...current.filter(slot => cellKey(slot.stream, slot.day_of_week, slot.period_no) !== cellKey(stream, day, periodNumber)),
-      next,
-    ].sort((a, b) => a.stream.localeCompare(b.stream) || a.day_of_week - b.day_of_week || a.period_no - b.period_no))
-    setSavedId(null)
-    setError('')
+    })
+  }
+
+  function chooseActivity(activityName: string) {
+    if (!activeCell || !activityName.trim()) return
+    const period = PERIODS.find(item => item.number === activeCell.period)
+    replaceCell({
+      allocation_id: null,
+      slot_type: 'activity',
+      activity_name: activityName.trim(),
+      stream: activeCell.stream,
+      day_of_week: activeCell.day,
+      period_no: activeCell.period,
+      start_time: period?.start ?? AFTER_CLASS_TIME.start,
+      end_time: period?.end ?? AFTER_CLASS_TIME.end,
+      subject_id: null,
+      subject_name: activityName.trim(),
+      teacher_profile_id: null,
+      teacher_name: '',
+    })
   }
 
   async function saveDraft() {
-    if (!formId || !allocations.length || !slots.length) {
-      setError('Tengeneza ratiba na uhakikishe kuna vipindi vilivyopangwa kabla ya kuhifadhi.')
+    if (!formId || !selectedStreamsSorted.length) {
+      setError('Chagua kidato na mikondo kabla ya kuhifadhi.')
       return
     }
     setSaving(true)
@@ -266,8 +336,8 @@ export default function TimetableManagement() {
         .insert({
           form_id: formId,
           academic_year: academicYear,
-          stream_count: Number(streamCount),
-          streams,
+          stream_count: selectedStreamsSorted.length,
+          streams: selectedStreamsSorted,
           status: 'draft',
           created_by_email: window.localStorage.getItem('mwiseco_email') || null,
         })
@@ -276,33 +346,42 @@ export default function TimetableManagement() {
       if (parentError || !parent?.id) throw parentError || new Error('Imeshindikana kuunda rasimu.')
       createdId = parent.id as string
 
-      const records = slots.map(slot => ({
-        timetable_id: createdId,
-        allocation_id: slot.allocation_id,
-        stream: slot.stream,
-        day_of_week: slot.day_of_week,
-        period_no: slot.period_no,
-        start_time: slot.start_time,
-        end_time: slot.end_time,
-        subject_id: slot.subject_id,
-        subject_name: slot.subject_name,
-        teacher_profile_id: slot.teacher_profile_id,
-        teacher_name: slot.teacher_name,
-      }))
-      const { error: slotError } = await supabase.from('timetable_slots').insert(records)
-      if (slotError) throw slotError
+      if (slots.length) {
+        const records = slots.map(slot => ({
+          timetable_id: createdId,
+          allocation_id: slot.allocation_id,
+          slot_type: slot.slot_type || 'lesson',
+          activity_name: slot.activity_name || null,
+          stream: slot.stream,
+          day_of_week: slot.day_of_week,
+          period_no: slot.period_no,
+          start_time: slot.start_time,
+          end_time: slot.end_time,
+          subject_id: slot.subject_id,
+          subject_name: slot.subject_name,
+          teacher_profile_id: slot.teacher_profile_id,
+          teacher_name: slot.teacher_name || '',
+        }))
+        const { error: slotError } = await supabase.from('timetable_slots').insert(records)
+        if (slotError) throw slotError
+      }
 
       if (editingId) {
-        const { error: deleteError } = await supabase.from('timetables').delete().eq('id', editingId).eq('status', 'draft')
+        const { error: deleteError } = await supabase
+          .from('timetables')
+          .delete()
+          .eq('id', editingId)
+          .eq('status', 'draft')
         if (deleteError) throw deleteError
       }
+
       setSavedId(createdId)
       setEditingId(createdId)
       await loadHistory()
-      setNotice('Rasimu imehifadhiwa salama. Unaweza kuendelea kuhariri au kufanya ukaguzi kabla ya kuchapisha.')
+      setNotice('Draft imehifadhiwa Supabase. Unaweza kuendelea kuhariri, kupakua nakala ya ukaguzi, au Publish baada ya kukagua.')
     } catch (err) {
       if (createdId) await supabase.from('timetables').delete().eq('id', createdId)
-      setError(err instanceof Error ? err.message : 'Imeshindikana kuhifadhi rasimu.')
+      setError(formatError(err, 'Imeshindikana kuhifadhi rasimu.'))
     } finally {
       setSaving(false)
     }
@@ -310,25 +389,29 @@ export default function TimetableManagement() {
 
   async function publish() {
     if (!savedId) {
-      setError('Hifadhi ratiba kama Draft kwanza.')
+      setError('Hifadhi Draft kwanza kabla ya Publish.')
       return
     }
-    if (validationIssues.length) {
-      setError('Ratiba bado ina makosa yanayozuia uchapishaji. Rekebisha yote kabla ya kuchapisha.')
+    if (!slots.length) {
+      setError('Ratiba haina vipindi au shughuli zilizopangwa.')
       return
     }
+    if (validation.errors.length) {
+      setError('Kuna migongano ya walimu inayozuia Publish. Rekebisha makosa yaliyoorodheshwa.')
+      return
+    }
+
     setPublishing(true)
     setError('')
     setNotice('')
     const archivedIds: string[] = []
     let didPublish = false
     try {
-      // Re-read other published forms immediately before publishing to catch late clashes.
       const latestOtherSlots = await loadOtherPublishedSlots(formId, academicYear)
-      const latestIssues = validateTimetable(allocations, streams, slots, latestOtherSlots)
+      const latestValidation = validateManualTimetable(allocations, selectedStreamsSorted, slots, latestOtherSlots)
       setOtherPublishedSlots(latestOtherSlots)
-      if (latestIssues.length) {
-        setError(`Ratiba imepata ${latestIssues.length} suala jipya la ukaguzi. Rekebisha kabla ya kuchapisha.`)
+      if (latestValidation.errors.length) {
+        setError('Ratiba imepata mgongano mpya na ratiba nyingine iliyochapishwa. Rekebisha kabla ya Publish.')
         return
       }
 
@@ -338,8 +421,6 @@ export default function TimetableManagement() {
         item.status === 'published' &&
         item.id !== savedId,
       )
-
-      // Archive the previous version first; restore it if the new publish fails.
       for (const old of oldPublished) {
         const { error: archiveError } = await supabase
           .from('timetables')
@@ -357,54 +438,231 @@ export default function TimetableManagement() {
         .eq('status', 'draft')
       if (publishError) throw publishError
       didPublish = true
-
       await loadHistory()
-      setNotice('Ratiba imechapishwa rasmi. Ratiba ya zamani ya kidato hiki imehifadhiwa kwenye kumbukumbu.')
+      setNotice('Ratiba imechapishwa rasmi. Matoleo ya zamani ya kidato hiki yamehamishiwa Archived.')
     } catch (err) {
       if (!didPublish) {
         for (const id of archivedIds) {
           await supabase.from('timetables').update({ status: 'published', updated_at: new Date().toISOString() }).eq('id', id)
         }
       }
-      setError(err instanceof Error ? err.message : 'Imeshindikana kuchapisha ratiba.')
+      setError(formatError(err, 'Imeshindikana kuchapisha ratiba.'))
     } finally {
       setPublishing(false)
     }
   }
 
+  function renderCell(stream: string, day: number, period: number, printMode = false) {
+    const slot = slotsByCell.get(cellKey(stream, day, period))
+    const isActivity = slot?.slot_type === 'activity'
+    const content = slot ? (
+      <div className="flex h-full min-h-[42px] flex-col items-center justify-center gap-0.5 px-1 py-1 text-center">
+        <span className="text-[10px] font-extrabold uppercase leading-tight tracking-wide">{isActivity ? (slot.activity_name || slot.subject_name) : slot.subject_name}</span>
+        {!isActivity && slot.teacher_name && <span className="text-[9px] leading-tight text-slate-500">{slot.teacher_name}</span>}
+        {isActivity && <span className="text-[8px] font-bold uppercase tracking-wide text-amber-700">Activity</span>}
+      </div>
+    ) : (
+      <div className="flex min-h-[42px] items-center justify-center px-1 text-[10px] text-slate-400">
+        {printMode ? '—' : <span className="font-semibold">+ Weka</span>}
+      </div>
+    )
+    if (printMode) return content
+    return (
+      <button
+        type="button"
+        onClick={() => openCell(stream, day, period)}
+        aria-label={day + ' Period ' + period + ' Stream ' + stream}
+        className={
+          'h-full min-h-[44px] w-full rounded-sm transition hover:ring-2 hover:ring-inset hover:ring-blue-500 ' +
+          (slot
+            ? isActivity ? 'bg-amber-50 text-slate-800' : 'bg-white text-slate-900'
+            : 'border border-dashed border-slate-200 bg-white text-slate-400 hover:bg-blue-50')
+        }
+      >
+        {content}
+      </button>
+    )
+  }
+
+  function renderGrid(printMode = false) {
+    return (
+      <div className={printMode ? 'timetable-print-grid' : 'overflow-x-auto rounded-xl border border-slate-300 bg-white'}>
+        <table className={printMode ? 'w-full border-collapse text-center' : 'min-w-[1500px] w-full border-collapse text-center'}>
+          <thead>
+            <tr className="bg-[#102b4e] text-white">
+              <th rowSpan={2} className="border border-slate-500 px-2 py-3 text-[10px] font-extrabold">DAY</th>
+              <th rowSpan={2} className="border border-slate-500 px-2 py-3 text-[10px] font-extrabold">STREAM</th>
+              {PERIODS.slice(0, 4).map(period => (
+                <th key={period.number} className="border border-slate-500 px-1 py-2 text-[9px] font-bold">
+                  <div>PERIOD {period.number}</div><div className="mt-1 font-medium">{period.label}</div>
+                </th>
+              ))}
+              <th rowSpan={2} className="border border-slate-500 bg-[#f5efd9] px-1 py-2 text-[9px] font-extrabold text-slate-800">BREAK<br/>10:20–10:50</th>
+              {PERIODS.slice(4, 8).map(period => (
+                <th key={period.number} className="border border-slate-500 px-1 py-2 text-[9px] font-bold">
+                  <div>PERIOD {period.number}</div><div className="mt-1 font-medium">{period.label}</div>
+                </th>
+              ))}
+              <th rowSpan={2} className="border border-slate-500 bg-[#f5efd9] px-1 py-2 text-[9px] font-extrabold text-slate-800">LUNCH<br/>13:30–14:10</th>
+              {PERIODS.slice(8, 10).map(period => (
+                <th key={period.number} className="border border-slate-500 px-1 py-2 text-[9px] font-bold">
+                  <div>PERIOD {period.number}</div><div className="mt-1 font-medium">{period.label}</div>
+                </th>
+              ))}
+              <th rowSpan={2} className="border border-slate-500 px-2 py-2 text-[9px] font-extrabold">AFTER-CLASS<br/>ACTIVITY</th>
+            </tr>
+            <tr className="bg-[#173c65] text-white">
+              {PERIODS.slice(0, 4).map(period => <th key={'time-' + period.number} className="border border-slate-500 py-1 text-[8px]">{period.label}</th>)}
+              {PERIODS.slice(4, 8).map(period => <th key={'time-' + period.number} className="border border-slate-500 py-1 text-[8px]">{period.label}</th>)}
+              {PERIODS.slice(8, 10).map(period => <th key={'time-' + period.number} className="border border-slate-500 py-1 text-[8px]">{period.label}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {SCHOOL_DAYS.map(day => selectedStreamsSorted.map((stream, streamIndex) => (
+              <tr key={day.id + '-' + stream} className={streamIndex === 0 ? 'border-t-2 border-t-[#bf9a48]' : ''}>
+                {streamIndex === 0 && (
+                  <th rowSpan={selectedStreamsSorted.length} className="min-w-[82px] border border-slate-500 bg-[#173c65] px-2 text-[10px] font-extrabold text-white">
+                    {day.label}
+                  </th>
+                )}
+                <th className="border border-slate-300 bg-[#e8eef6] px-2 py-1.5 text-[10px] font-extrabold text-[#102b4e]">{stream}</th>
+                {PERIODS.slice(0, 4).map(period => (
+                  <td key={period.number} className="min-w-[94px] border border-slate-300 p-0 align-middle">
+                    {renderCell(stream, day.id, period.number, printMode)}
+                  </td>
+                ))}
+                {streamIndex === 0 && (
+                  <td rowSpan={selectedStreamsSorted.length} className="border border-slate-400 bg-[#f7f0dc] px-1 py-2 text-[9px] font-extrabold leading-tight tracking-wide text-slate-700 [writing-mode:vertical-rl] rotate-180">
+                    SHARED BREAK
+                  </td>
+                )}
+                {PERIODS.slice(4, 8).map(period => (
+                  <td key={period.number} className="min-w-[94px] border border-slate-300 p-0 align-middle">
+                    {renderCell(stream, day.id, period.number, printMode)}
+                  </td>
+                ))}
+                {streamIndex === 0 && (
+                  <td rowSpan={selectedStreamsSorted.length} className="border border-slate-400 bg-[#f7f0dc] px-1 py-2 text-[9px] font-extrabold leading-tight tracking-wide text-slate-700 [writing-mode:vertical-rl] rotate-180">
+                    SHARED LUNCH
+                  </td>
+                )}
+                {PERIODS.slice(8, 10).map(period => (
+                  <td key={period.number} className="min-w-[94px] border border-slate-300 p-0 align-middle">
+                    {renderCell(stream, day.id, period.number, printMode)}
+                  </td>
+                ))}
+                <td className="min-w-[125px] border border-slate-300 p-0 align-middle">
+                  {renderCell(stream, day.id, AFTER_CLASS_PERIOD, printMode)}
+                </td>
+              </tr>
+            )))}
+          </tbody>
+        </table>
+      </div>
+    )
+  }
+
   function exportPdf() {
+    if (!editorReady) return
     window.print()
   }
 
   function exportExcel() {
-    const rows: Array<Array<string | number>> = [
-      ['MWISHO WA SHAMBA SECONDARY SCHOOL'],
-      [`TIMETABLE ${selectedForm?.name || ''} ${academicYear}`],
-      ['Kipindi', 'Muda', ...SCHOOL_DAYS.map(day => day.label)],
+    if (!editorReady || !selectedForm) return
+    const rows: Array<Array<string | number>> = []
+    const streamCount = selectedStreamsSorted.length
+    const totalColumns = 15
+    rows.push(['MWISHO WA SHAMBA SECONDARY SCHOOL'])
+    rows.push(['ACADEMIC MASTER TIMETABLE', selectedForm.name.toUpperCase(), academicYear, 'WORKING DRAFT'])
+    rows.push(['WEEK: MONDAY - FRIDAY', 'STREAMS: ' + selectedStreamsSorted.join(', '), 'FORMAT: One page per form'])
+    rows.push(['DAY', 'STREAM', 'PERIOD 1', 'PERIOD 2', 'PERIOD 3', 'PERIOD 4', 'BREAK 10:20-10:50', 'PERIOD 5', 'PERIOD 6', 'PERIOD 7', 'PERIOD 8', 'LUNCH 13:30-14:10', 'PERIOD 9', 'PERIOD 10', 'AFTER-CLASS ACTIVITY'])
+
+    const merges: XLSX.Range[] = [
+      { s: { r: 0, c: 0 }, e: { r: 0, c: totalColumns - 1 } },
+      { s: { r: 1, c: 0 }, e: { r: 1, c: 1 } },
+      { s: { r: 1, c: 2 }, e: { r: 1, c: 3 } },
+      { s: { r: 2, c: 0 }, e: { r: 2, c: 1 } },
     ]
-    for (const period of PERIODS) {
-      rows.push([
-        period.number,
-        period.label,
-        ...SCHOOL_DAYS.map(day => {
-          const slot = slotsByCell.get(cellKey(selectedStream, day.id, period.number))
-          return slot ? `${slot.subject_name}\n${slot.teacher_name}` : ''
-        }),
-      ])
-      if (period.number === 4) rows.push(['', '10:20–10:50', 'BREAK', 'BREAK', 'BREAK', 'BREAK', 'BREAK'])
-      if (period.number === 8) rows.push(['', '13:30–14:10', 'LUNCH', 'LUNCH', 'LUNCH', 'LUNCH', 'LUNCH'])
+    let currentRow = 4
+    for (const day of SCHOOL_DAYS) {
+      for (let index = 0; index < streamCount; index++) {
+        const stream = selectedStreamsSorted[index]
+        const row: Array<string | number> = Array(totalColumns).fill('')
+        row[0] = index === 0 ? day.label : ''
+        row[1] = stream
+        const writeSlot = (column: number, period: number) => {
+          const slot = slotsByCell.get(cellKey(stream, day.id, period))
+          row[column] = slot
+            ? (slot.slot_type === 'activity' ? (slot.activity_name || slot.subject_name) : slot.subject_name) +
+              (slot.teacher_name ? '\n' + slot.teacher_name : '')
+            : ''
+        }
+        writeSlot(2, 1)
+        writeSlot(3, 2)
+        writeSlot(4, 3)
+        writeSlot(5, 4)
+        row[6] = index === 0 ? 'SHARED BREAK' : ''
+        writeSlot(7, 5)
+        writeSlot(8, 6)
+        writeSlot(9, 7)
+        writeSlot(10, 8)
+        row[11] = index === 0 ? 'SHARED LUNCH' : ''
+        writeSlot(12, 9)
+        writeSlot(13, 10)
+        writeSlot(14, AFTER_CLASS_PERIOD)
+        rows.push(row)
+        if (index === 0 && streamCount > 1) {
+          merges.push({ s: { r: currentRow, c: 0 }, e: { r: currentRow + streamCount - 1, c: 0 } })
+          merges.push({ s: { r: currentRow, c: 6 }, e: { r: currentRow + streamCount - 1, c: 6 } })
+          merges.push({ s: { r: currentRow, c: 11 }, e: { r: currentRow + streamCount - 1, c: 11 } })
+        }
+        currentRow++
+      }
     }
-    const workbook = XLSX.utils.book_new()
+
     const sheet = XLSX.utils.aoa_to_sheet(rows)
-    sheet['!cols'] = [{ wch: 10 }, { wch: 18 }, ...SCHOOL_DAYS.map(() => ({ wch: 25 }))]
-    XLSX.utils.book_append_sheet(workbook, sheet, `Form ${selectedForm?.name || 'Ratiba'} ${selectedStream}`.slice(0, 31))
-    XLSX.writeFile(workbook, `MWISECO_TIMETABLE_${academicYear}_${(selectedForm?.name || 'FORM').replace(/\s+/g, '_')}_${selectedStream}.xlsx`)
+    sheet['!merges'] = merges
+    sheet['!cols'] = [
+      { wch: 15 }, { wch: 8 },
+      { wch: 21 }, { wch: 21 }, { wch: 21 }, { wch: 21 },
+      { wch: 12 },
+      { wch: 21 }, { wch: 21 }, { wch: 21 }, { wch: 21 },
+      { wch: 12 },
+      { wch: 21 }, { wch: 21 }, { wch: 28 },
+    ]
+    sheet['!rows'] = [{ hpt: 26 }, { hpt: 22 }, { hpt: 20 }, { hpt: 28 }]
+      .concat(Array(rows.length - 4).fill({ hpt: 38 }))
+    sheet['!freeze'] = { xSplit: 2, ySplit: 4, topLeftCell: 'C5', activePane: 'bottomRight', state: 'frozen' }
+    const workbook = XLSX.utils.book_new()
+    workbook.Props = {
+      Title: 'Mwisho wa Shamba Secondary School Timetable ' + academicYear,
+      Subject: selectedForm.name + ' academic timetable',
+      Author: 'Mwisho wa Shamba Secondary School',
+      CreatedDate: new Date(),
+    }
+    XLSX.utils.book_append_sheet(workbook, sheet, selectedForm.name.replace(/[^a-z0-9]/gi, '').slice(0, 20) || 'Timetable')
+    XLSX.writeFile(
+      workbook,
+      'MWISECO_TIMETABLE_' + academicYear + '_' + selectedForm.name.replace(/\s+/g, '_').toUpperCase() + '.xlsx',
+    )
   }
 
-  const visibleAllocations = useMemo(() => allocations.filter(item => {
-    const eligible = expandAllocationStreams(item.streams)
-    return eligible.includes(selectedStream)
-  }), [allocations, selectedStream])
+  const activePeriod = activeCell?.period === AFTER_CLASS_PERIOD
+    ? { label: 'After-Class Activity', time: 'Baada ya Period 10' }
+    : PERIODS.find(period => period.number === activeCell?.period)
+  const existingActiveSlot = activeCell
+    ? slotsByCell.get(cellKey(activeCell.stream, activeCell.day, activeCell.period))
+    : undefined
+
+  const visibleAllocations = useMemo(() => {
+    const query = subjectSearch.trim().toLowerCase()
+    return allocations.filter(item => {
+      const allowed = expandAllocationStreams(item.streams)
+      const canTeachStream = !allowed.length || !activeCell || allowed.includes(activeCell.stream)
+      const matches = !query || (item.subject_name + ' ' + item.teacher_name).toLowerCase().includes(query)
+      return canTeachStream && matches
+    })
+  }, [allocations, activeCell, subjectSearch])
 
   const statusClass = (status: TimetableRow['status']) => ({
     draft: 'bg-amber-50 text-amber-800',
@@ -414,211 +672,195 @@ export default function TimetableManagement() {
 
   return (
     <AppLayout>
-      <style>{`
-        @media print {
-          body * { visibility: hidden !important; }
-          #timetable-print-view, #timetable-print-view * { visibility: visible !important; }
-          #timetable-print-view { display: block !important; position: absolute; inset: 0; width: 100%; padding: 12mm; background: #fff; color: #111827; }
-          #timetable-print-view table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 10px; }
-          #timetable-print-view th, #timetable-print-view td { border: 1px solid #9ca3af; padding: 7px 5px; text-align: left; vertical-align: top; }
-          #timetable-print-view th { background: #e5e7eb !important; print-color-adjust: exact; }
-          #timetable-print-view .print-break { background: #f3f4f6 !important; text-align: center; font-weight: 700; print-color-adjust: exact; }
-          @page { size: landscape; margin: 10mm; }
-        }
-      `}</style>
+      <style>{'@media print { @page { size: A3 landscape; margin: 7mm; } body * { visibility: hidden !important; } #timetable-print-view, #timetable-print-view * { visibility: visible !important; } #timetable-print-view { display: block !important; position: absolute; inset: 0; width: 100%; background: #fff; color: #111827; } #timetable-print-view table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 6.4pt; } #timetable-print-view th, #timetable-print-view td { border: .5pt solid #64748b; padding: 2pt 1pt; vertical-align: middle; overflow-wrap: anywhere; } #timetable-print-view th { print-color-adjust: exact; -webkit-print-color-adjust: exact; } #timetable-print-view .timetable-print-grid { overflow: visible !important; } #timetable-print-view .timetable-print-grid table { min-width: 0 !important; } #timetable-print-view .timetable-print-grid td > div { min-height: 26pt !important; } #timetable-print-view .timetable-print-grid span { font-size: 6pt !important; } #timetable-print-view .timetable-print-grid tr { break-inside: avoid; } .no-print { display: none !important; } }'}</style>
+
       <div id="timetable-print-view" className="hidden">
-        <h1 className="mb-1 text-center text-xl font-bold">MWISHO WA SHAMBA SECONDARY SCHOOL</h1>
-        <p className="mb-1 text-center text-sm font-semibold">TIMETABLE · {selectedForm?.name || ''} · {academicYear}</p>
-        <p className="mb-4 text-center text-sm">Mkondo {selectedStream}</p>
-        <table>
-          <thead>
-            <tr>
-              <th style={{ width: '7%' }}>Kipindi</th>
-              <th style={{ width: '14%' }}>Muda</th>
-              {SCHOOL_DAYS.map(day => <th key={day.id}>{day.label}</th>)}
-            </tr>
-          </thead>
-          <tbody>
-            {PERIODS.map(period => (
-              <Fragment key={`print-period-${period.number}`}>
-                <tr>
-                  <td>{period.number}</td>
-                  <td>{period.label}</td>
-                  {SCHOOL_DAYS.map(day => {
-                    const slot = slotsByCell.get(cellKey(selectedStream, day.id, period.number))
-                    return <td key={day.id}>{slot ? <><strong>{slot.subject_name}</strong><br />{slot.teacher_name}</> : ''}</td>
-                  })}
-                </tr>
-                {period.number === 4 && <tr><td colSpan={7} className="print-break">BREAK · 10:20–10:50</td></tr>}
-                {period.number === 8 && <tr><td colSpan={7} className="print-break">LUNCH · 13:30–14:10</td></tr>}
-              </Fragment>
-            ))}
-          </tbody>
-        </table>
-        <p className="mt-5 text-xs">Mwisho wa Shamba Secondary School · Timetable {academicYear}</p>
+        <header className="mb-2 flex items-center border border-[#c5a65a]">
+          <div className="flex h-[58px] w-[76px] items-center justify-center border-r border-slate-300 p-1">
+            <img src="/logo.png" alt="School logo" className="h-full w-full object-contain" />
+          </div>
+          <div className="flex-1 bg-[#102b4e] px-4 py-3 text-white">
+            <h1 className="text-lg font-extrabold tracking-wide">MWISHO WA SHAMBA SECONDARY SCHOOL</h1>
+            <p className="mt-1 text-[8px] uppercase tracking-widest text-blue-100">Academic Master Timetable · {selectedForm?.name || ''}</p>
+          </div>
+          <div className="w-[145px] bg-[#f7f0dc] px-3 py-2 text-center text-[#102b4e]">
+            <p className="text-xl font-extrabold">{academicYear}</p>
+            <p className="text-[8px] font-bold uppercase">Academic Year</p>
+            <p className="text-[8px] font-bold uppercase">{savedId ? 'Saved Draft' : 'Working Draft'}</p>
+          </div>
+        </header>
+        <div className="mb-1 flex justify-between border border-slate-200 bg-slate-100 px-2 py-1 text-[8px]">
+          <span><strong>WEEK:</strong> MONDAY - FRIDAY</span>
+          <span><strong>STREAMS:</strong> {selectedStreamsSorted.join(', ')}</span>
+          <span><strong>FORMAT:</strong> One page per form</span>
+        </div>
+        {renderGrid(true)}
+        <div className="mt-2 flex items-center justify-between border border-slate-200 px-2 py-1 text-[8px]">
+          <span>■ TEACHER CLASH - requires timetable review</span>
+          <span>■ SPECIAL ACTIVITY / ALLOCATION CONFIRMATION</span>
+          <span>Day labels, streams and lesson cells grouped from the selected form timetable.</span>
+        </div>
+        <p className="mt-2 text-[8px] text-slate-500">
+          DOCUMENT STATUS: {savedId ? 'Saved Draft' : 'Working Draft'} for academic review. Check warnings before approving as the final official timetable.
+        </p>
+        <footer className="mt-3 flex justify-between border-t border-[#c5a65a] pt-1 text-[8px] text-slate-500">
+          <span>MWISHO WA SHAMBA SECONDARY SCHOOL · {academicYear} ACADEMIC TIMETABLE · {selectedForm?.name || ''}</span>
+          <span>PAGE 1</span>
+        </footer>
       </div>
-      <div className="mx-auto max-w-7xl space-y-6 pb-10 print:hidden">
-        <header className="overflow-hidden rounded-3xl bg-slate-950 px-6 py-7 text-white shadow-xl sm:px-8">
+
+      <div className="no-print mx-auto max-w-[1600px] space-y-5 pb-10">
+        <header className="overflow-hidden rounded-3xl bg-[#102b4e] px-5 py-6 text-white shadow-xl sm:px-7">
           <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
             <div>
-              <p className="text-xs font-bold uppercase tracking-[0.18em] text-cyan-300">Academic Management · 2027</p>
-              <h1 className="mt-2 text-3xl font-bold tracking-tight">Timetable Generator</h1>
-              <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-300">Tengeneza ratiba kwa kutumia Teacher Allocation. Mfumo unagawa masomo, walimu, mikondo na muda wa vipindi moja kwa moja.</p>
+              <p className="text-xs font-bold uppercase tracking-[0.18em] text-amber-300">Academic Management · {academicYear}</p>
+              <h1 className="mt-2 text-3xl font-extrabold tracking-tight">Manual Timetable Builder</h1>
+              <p className="mt-2 max-w-3xl text-sm leading-6 text-blue-100">
+                Tengeneza ratiba kwa kubofya kila kisanduku na kuchagua somo au shughuli. Mfumo utakagua migongano wakati unaendelea kupanga.
+              </p>
             </div>
-            <button onClick={resetEditor} className="rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white hover:bg-white/15">Anza ratiba mpya</button>
+            <button onClick={resetEditor} className="rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white hover:bg-white/15">
+              Anza ratiba mpya
+            </button>
           </div>
         </header>
 
         {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</div>}
-        {notice && <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{notice}</div>}
+        {notice && <div role="status" className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900">{notice}</div>}
 
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-          <div className="mb-5 flex items-center justify-between gap-3">
-            <div>
-              <h2 className="text-lg font-bold text-slate-900">1. Tengeneza ratiba</h2>
-              <p className="mt-1 text-sm text-slate-500">Chagua kidato na idadi ya mikondo; mfumo utafanya mengine.</p>
-            </div>
-            <span className="hidden rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700 sm:inline-flex">Automatic setup</span>
+          <div className="mb-4">
+            <h2 className="text-lg font-bold text-slate-900">1. Chagua kidato na mikondo</h2>
+            <p className="mt-1 text-sm text-slate-500">Mikondo ya kawaida imechaguliwa awali kulingana na kiolezo cha 2027. Unaweza kubadilisha uchaguzi.</p>
           </div>
-          <div className="grid gap-4 md:grid-cols-3">
-            <label className="block text-sm font-semibold text-slate-700">
-              Kidato
-              <select value={formId} onChange={event => { setFormId(event.target.value); setSavedId(null); setEditingId(null); setSelectedStream('A'); setSlots([]); setAllocations([]); setOtherPublishedSlots([]); setGeneratorWarnings([]) }} className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
-                <option value="">Chagua kidato</option>
+          <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_160px]">
+            <label className="block">
+              <span className="mb-1.5 block text-xs font-bold uppercase tracking-wide text-slate-600">Kidato</span>
+              <select value={formId} onChange={event => chooseForm(event.target.value)} className="w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-sm outline-none focus:border-blue-500">
+                <option value="">Chagua kidato...</option>
                 {forms.map(form => <option key={form.id} value={form.id}>{form.name}</option>)}
               </select>
             </label>
-            <label className="block text-sm font-semibold text-slate-700">
-              Idadi ya mikondo
-              <select value={streamCount} onChange={event => { setStreamCount(event.target.value); setSelectedStream('A'); setSavedId(null); setEditingId(null); setSlots([]); setAllocations([]); setOtherPublishedSlots([]); setGeneratorWarnings([]) }} className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
-                {[1, 2, 3, 4, 5, 6].map(count => <option key={count} value={count}>{count} {count === 1 ? 'mkondo' : 'mikondo'}</option>)}
-              </select>
-            </label>
-            <label className="block text-sm font-semibold text-slate-700">
-              Mwaka wa masomo
-              <input value={academicYear} onChange={event => { setAcademicYear(event.target.value); setSavedId(null); setEditingId(null); setSlots([]); setAllocations([]); setOtherPublishedSlots([]); setGeneratorWarnings([]) }} inputMode="numeric" maxLength={4} className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100" />
+            <label className="block">
+              <span className="mb-1.5 block text-xs font-bold uppercase tracking-wide text-slate-600">Mwaka</span>
+              <input value={academicYear} onChange={event => setAcademicYear(event.target.value)} inputMode="numeric" maxLength={4} className="w-full rounded-xl border border-slate-300 px-3 py-3 text-sm outline-none focus:border-blue-500" />
             </label>
           </div>
-          <div className="mt-4 flex flex-wrap items-center gap-2">
-            {streams.map(stream => <span key={stream} className="rounded-lg bg-blue-50 px-3 py-1.5 text-sm font-bold text-blue-700">Mkondo {stream}</span>)}
+          <div className="mt-4">
+            <p className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-600">Mikondo itakayoonekana</p>
+            <div className="flex flex-wrap gap-2">
+              {STREAM_LABELS.map(stream => (
+                <label key={stream} className={'flex cursor-pointer items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-bold transition ' + (selectedStreams.includes(stream) ? 'border-blue-700 bg-blue-700 text-white' : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50')}>
+                  <input type="checkbox" checked={selectedStreams.includes(stream)} onChange={() => toggleStream(stream)} className="accent-blue-700" />
+                  Stream {stream}
+                </label>
+              ))}
+            </div>
           </div>
           <div className="mt-5 flex flex-wrap items-center gap-3">
-            <button disabled={generating || loading || !formId || !/^20\d{2}$/.test(academicYear)} onClick={() => void generate()} className="rounded-xl bg-blue-700 px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50">{generating ? 'Inatengeneza ratiba…' : 'Generate Timetable'}</button>
-            {loading && <span className="text-sm text-slate-500">Inapakia taarifa…</span>}
-            {allocations.length > 0 && <span className="text-sm text-slate-500">{allocations.length} Teacher Allocation records zimepatikana.</span>}
+            <button disabled={starting || loading || !formId || !selectedStreams.length} onClick={() => void startNewTimetable()} className="rounded-xl bg-[#102b4e] px-5 py-3 text-sm font-bold text-white hover:bg-blue-900 disabled:cursor-not-allowed disabled:opacity-50">
+              {starting ? 'Inafungua...' : 'Fungua timetable tupu'}
+            </button>
+            <span className="text-xs text-slate-500">{loading ? 'Inapakia taarifa...' : 'Jedwali litakuwa tupu mpaka Secretary achague vipindi.'}</span>
           </div>
         </section>
 
-        {allocations.length > 0 && (
+        {editorReady && (
           <>
-            <section className="grid gap-3 sm:grid-cols-3">
-              <div className="rounded-2xl border border-slate-200 bg-white p-4"><p className="text-xs text-slate-500">Vipindi vilivyopangwa</p><p className="mt-1 text-2xl font-bold text-slate-900">{slots.length}</p></div>
-              <div className="rounded-2xl border border-slate-200 bg-white p-4"><p className="text-xs text-slate-500">Walimu ambao bado hawajaunganishwa na akaunti</p><p className="mt-1 text-2xl font-bold text-amber-700">{unlinkedTeachers.length}</p></div>
-              <div className="rounded-2xl border border-slate-200 bg-white p-4"><p className="text-xs text-slate-500">Tahadhari za ratiba</p><p className={`mt-1 text-2xl font-bold ${validationIssues.length ? 'text-red-700' : 'text-emerald-700'}`}>{validationIssues.length}</p></div>
+            <section className="grid gap-3 sm:grid-cols-4">
+              <div className="rounded-2xl border border-slate-200 bg-white p-4">
+                <p className="text-xs text-slate-500">Masomo yaliyopangwa</p>
+                <p className="mt-1 text-2xl font-extrabold text-[#102b4e]">{lessonCount}</p>
+              </div>
+              <div className="rounded-2xl border border-slate-200 bg-white p-4">
+                <p className="text-xs text-slate-500">Shughuli maalumu</p>
+                <p className="mt-1 text-2xl font-extrabold text-amber-700">{activityCount}</p>
+              </div>
+              <div className="rounded-2xl border border-slate-200 bg-white p-4">
+                <p className="text-xs text-slate-500">Visanduku vilivyo wazi</p>
+                <p className="mt-1 text-2xl font-extrabold text-slate-700">{blankCount}</p>
+              </div>
+              <div className="rounded-2xl border border-slate-200 bg-white p-4">
+                <p className="text-xs text-slate-500">Migongano ya walimu</p>
+                <p className={'mt-1 text-2xl font-extrabold ' + (validation.errors.length ? 'text-red-700' : 'text-emerald-700')}>{validation.errors.length}</p>
+              </div>
             </section>
 
-            {generatorWarnings.length > 0 && (
-              <section className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
-                <h3 className="font-bold text-amber-900">Tahadhari kutoka Teacher Allocation</h3>
-                <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-amber-900">{generatorWarnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>
-              </section>
-            )}
-
-            {unlinkedTeachers.length > 0 && (
-              <section className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-                <p className="font-bold">Walimu bado hawajaunganishwa na Teacher App</p>
-                <p className="mt-1">Ratiba inahifadhi majina haya kutoka Teacher Allocation. Kwa sasa rekodi zote za Teacher Allocation 2027 hazina Teacher Profile ID. Ratiba itahifadhi majina ya walimu; kuonyesha ratiba binafsi kwenye Teacher App kutahitaji kuoanisha kila jina na akaunti yake.</p>
-                <p className="mt-2 text-xs">Walimu wasio na profile link: {unlinkedTeachers.slice(0, 8).join(' · ')}{unlinkedTeachers.length > 8 ? ' …' : ''}</p>
-              </section>
-            )}
-
             <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
-              <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+              <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
                 <div>
-                  <h2 className="text-lg font-bold text-slate-900">2. Kagua na hariri vipindi</h2>
-                  <p className="mt-1 text-sm text-slate-500">Bonyeza kisanduku cha kipindi uchague somo jingine. Muda wa kipindi hautabadilika.</p>
+                  <h2 className="text-lg font-bold text-slate-900">2. Panga ratiba kwa kubofya kila kisanduku</h2>
+                  <p className="mt-1 text-sm text-slate-500">
+                    {selectedForm?.name} · Mikondo {selectedStreamsSorted.join(', ')} · {academicYear}
+                  </p>
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  {streams.map(stream => <button key={stream} onClick={() => setSelectedStream(stream)} className={`rounded-lg px-4 py-2 text-sm font-bold ${selectedStream === stream ? 'bg-blue-700 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}>Mkondo {stream}</button>)}
+                <div className="flex flex-wrap gap-2 text-xs">
+                  <span className="rounded-lg bg-slate-100 px-3 py-2">Masomo: kutoka Teacher Allocation</span>
+                  <span className="rounded-lg bg-amber-50 px-3 py-2 text-amber-800">Shughuli: chagua kwenye orodha</span>
+                  <span className="rounded-lg bg-slate-100 px-3 py-2">Break na Lunch: pamoja</span>
                 </div>
               </div>
-              <div className="mt-4 overflow-x-auto rounded-xl border border-slate-200">
-                <table className="min-w-[860px] w-full border-collapse text-sm">
-                  <thead className="bg-slate-900 text-white">
-                    <tr>
-                      <th className="w-28 px-3 py-3 text-left">Kipindi</th>
-                      <th className="w-32 px-3 py-3 text-left">Muda</th>
-                      {SCHOOL_DAYS.map(day => <th key={day.id} className="px-3 py-3 text-left">{day.label}</th>)}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {PERIODS.map(period => (
-                      <Fragment key={`period-group-${period.number}`}>
-                        <tr key={`period-${period.number}`} className="border-b border-slate-100">
-                          <td className="bg-slate-50 px-3 py-2.5 font-bold text-slate-700">{period.number}</td>
-                          <td className="whitespace-nowrap px-3 py-2.5 text-xs font-semibold text-slate-500">{period.label}</td>
-                          {SCHOOL_DAYS.map(day => {
-                            const slot = slotsByCell.get(cellKey(selectedStream, day.id, period.number))
-                            return (
-                              <td key={day.id} className="min-w-[150px] border-l border-slate-100 p-1.5 align-top">
-                                <select
-                                  aria-label={`${day.label}, kipindi ${period.number}, mkondo ${selectedStream}`}
-                                  value={slot?.allocation_id || ''}
-                                  onChange={event => changeCell(selectedStream, day.id, period.number, event.target.value)}
-                                  className={`w-full rounded-lg border px-2 py-2 text-xs outline-none focus:border-blue-500 ${slot ? 'border-blue-200 bg-blue-50 text-blue-900' : 'border-dashed border-slate-200 bg-white text-slate-400'}`}
-                                >
-                                  <option value="">— Kipindi wazi —</option>
-                                  {visibleAllocations.map(allocation => <option key={allocation.id} value={allocation.id}>{allocation.subject_name} · {allocation.teacher_name}</option>)}
-                                </select>
-                                {slot && <p className="mt-1 line-clamp-1 px-1 text-[10px] text-slate-500">{slot.teacher_name}</p>}
-                              </td>
-                            )
-                          })}
-                        </tr>
-                        {period.number === 4 && <TemplateBreak key="break" label="BREAK" time="10:20–10:50" />}
-                        {period.number === 8 && <TemplateBreak key="lunch" label="LUNCH" time="13:30–14:10" />}
-                      </Fragment>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <div className="mt-3 flex flex-wrap gap-2 text-xs text-slate-500">
-                <span className="rounded-lg bg-slate-100 px-2.5 py-1">Break: 10:20–10:50</span>
-                <span className="rounded-lg bg-slate-100 px-2.5 py-1">Lunch: 13:30–14:10</span>
-                <span className="rounded-lg bg-slate-100 px-2.5 py-1">Vipindi 10 kwa siku</span>
+              {renderGrid(false)}
+              <div className="mt-3 flex flex-wrap gap-3 text-xs text-slate-500">
+                <span>■ Somo na mwalimu</span>
+                <span className="text-amber-700">■ Shughuli maalumu</span>
+                <span>— Bado hakuna kilichopangwa</span>
+                <span>Bonyeza kisanduku kuhariri au kufuta.</span>
               </div>
             </section>
 
             <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                  <h2 className="text-lg font-bold text-slate-900">3. Ukaguzi na uchapishaji</h2>
-                  <p className="mt-1 text-sm text-slate-500">Ratiba inaweza kuchapishwa baada ya hesabu zote na migongano kukaguliwa.</p>
+                  <h2 className="text-lg font-bold text-slate-900">3. Ukaguzi, kuhifadhi na kupakua</h2>
+                  <p className="mt-1 text-sm text-slate-500">Warnings zinahitaji kukaguliwa. Migongano ya mwalimu inazuia Publish.</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <button onClick={exportExcel} className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Pakua Excel</button>
-                  <button onClick={exportPdf} className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Print / Save PDF</button>
-                  <button disabled={saving || !slots.length} onClick={() => void saveDraft()} className="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-bold text-white hover:bg-slate-800 disabled:opacity-50">{saving ? 'Inahifadhi…' : 'Hifadhi Draft'}</button>
-                  <button disabled={publishing || !savedId || validationIssues.length > 0} onClick={() => void publish()} className="rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-40">{publishing ? 'Inachapisha…' : 'Publish Timetable'}</button>
+                  <button onClick={exportExcel} className="rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-sm font-bold text-emerald-800 hover:bg-emerald-100">Pakua Excel</button>
+                  <button onClick={exportPdf} className="rounded-xl border border-red-300 bg-red-50 px-4 py-2.5 text-sm font-bold text-red-800 hover:bg-red-100">Pakua PDF / Print</button>
+                  <button disabled={saving} onClick={() => void saveDraft()} className="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-bold text-white hover:bg-slate-800 disabled:opacity-50">{saving ? 'Inahifadhi...' : 'Hifadhi Draft'}</button>
+                  <button disabled={publishing || !savedId || !slots.length || validation.errors.length > 0} onClick={() => void publish()} className="rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-40">{publishing ? 'Inachapisha...' : 'Publish Timetable'}</button>
                 </div>
               </div>
-              {validationIssues.length > 0 ? (
+
+              {validation.errors.length > 0 && (
                 <div className="mt-4 rounded-xl border border-red-200 bg-red-50 p-4">
-                  <h3 className="font-bold text-red-900">Ratiba haiwezi kuchapishwa bado ({validationIssues.length})</h3>
-                  <ul className="mt-2 max-h-64 list-disc space-y-1 overflow-y-auto pl-5 text-sm text-red-800">{validationIssues.map((issue, index) => <li key={index}>{issue}</li>)}</ul>
+                  <h3 className="font-bold text-red-900">Makosa yanayozuia Publish ({validation.errors.length})</h3>
+                  <ul className="mt-2 max-h-64 list-disc space-y-1 overflow-y-auto pl-5 text-sm text-red-800">
+                    {validation.errors.map((item, index) => <li key={'error-' + index}>{item}</li>)}
+                  </ul>
                 </div>
-              ) : (
-                <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">Ukaguzi wa hesabu za vipindi na migongano umefaulu. Hifadhi Draft kisha unaweza kuchapisha.</div>
               )}
-              {savedId && <p className="mt-3 text-xs text-slate-500">Draft ID: {savedId}</p>}
+              {validation.warnings.length > 0 && (
+                <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4">
+                  <h3 className="font-bold text-amber-900">Warnings za kukagua ({validation.warnings.length})</h3>
+                  <ul className="mt-2 max-h-72 list-disc space-y-1 overflow-y-auto pl-5 text-sm text-amber-900">
+                    {validation.warnings.map((item, index) => <li key={'warning-' + index}>{item}</li>)}
+                  </ul>
+                </div>
+              )}
+              {!validation.errors.length && !validation.warnings.length && (
+                <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
+                  Hakuna mgongano wa mwalimu au warning iliyogunduliwa kwenye ratiba hii.
+                </div>
+              )}
+              {unlinkedTeachers.length > 0 && (
+                <p className="mt-3 text-xs text-slate-500">
+                  Walimu ambao bado hawajaunganishwa na Teacher App: {unlinkedTeachers.join(' · ')}. Majina yao yataonekana kwenye ratiba, lakini kuonyesha ratiba binafsi kwa akaunti za walimu kutahitaji Teacher Profile ID.
+                </p>
+              )}
+              {savedId && <p className="mt-3 text-xs text-slate-500">Saved Draft ID: {savedId}</p>}
             </section>
           </>
         )}
 
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
           <div className="mb-4 flex items-center justify-between gap-3">
-            <div><h2 className="text-lg font-bold text-slate-900">Ratiba zilizohifadhiwa</h2><p className="mt-1 text-sm text-slate-500">Fungua Draft ili kuendelea kuhariri.</p></div>
-            <button onClick={() => void loadHistory().catch(err => setError(err.message))} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-600">Refresh</button>
+            <div>
+              <h2 className="text-lg font-bold text-slate-900">Ratiba zilizohifadhiwa</h2>
+              <p className="mt-1 text-sm text-slate-500">Fungua Draft ili kuendelea kuhariri.</p>
+            </div>
+            <button onClick={() => void loadHistory().catch(err => setError(formatError(err, 'Imeshindikana kusasisha historia.')))} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-600">Refresh</button>
           </div>
           {history.length ? (
             <div className="space-y-2">
@@ -627,11 +869,11 @@ export default function TimetableManagement() {
                 return (
                   <div key={row.id} className="flex flex-col gap-3 rounded-xl border border-slate-200 p-3 sm:flex-row sm:items-center sm:justify-between">
                     <div>
-                      <p className="font-semibold text-slate-900">{form?.name || 'Kidato'} · {row.academic_year} · Mikondo {row.streams.join(', ')}</p>
+                      <p className="font-semibold text-slate-900">{form?.name || 'Kidato'} · {row.academic_year} · Streams {(row.streams || []).join(', ')}</p>
                       <p className="mt-1 text-xs text-slate-500">{new Date(row.created_at).toLocaleString('sw-TZ')}</p>
                     </div>
                     <div className="flex items-center gap-2">
-                      <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${statusClass(row.status)}`}>{row.status === 'draft' ? 'Draft' : row.status === 'published' ? 'Published' : 'Archived'}</span>
+                      <span className={'rounded-full px-2.5 py-1 text-xs font-bold ' + statusClass(row.status)}>{row.status === 'draft' ? 'Draft' : row.status === 'published' ? 'Published' : 'Archived'}</span>
                       {row.status === 'draft' && <button onClick={() => void editDraft(row)} className="rounded-lg bg-blue-50 px-3 py-2 text-xs font-bold text-blue-700 hover:bg-blue-100">Hariri</button>}
                     </div>
                   </div>
@@ -640,9 +882,96 @@ export default function TimetableManagement() {
             </div>
           ) : <p className="rounded-xl bg-slate-50 py-8 text-center text-sm text-slate-500">Hakuna ratiba zilizohifadhiwa bado.</p>}
         </section>
-
-        <p className="text-xs leading-5 text-slate-500">Kiolezo cha muda kinatumia vipindi vya dakika 40, Break na Lunch kama ilivyo kwenye Excel ya 2027. Kwenye Form IV, muda wa kipindi cha 7 umewekwa 12:10–12:50 ili kuondoa mwingiliano uliopo kwenye faili; hakiki tofauti hiyo kabla ya kutangaza ratiba rasmi.</p>
       </div>
+
+      {activeCell && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-3 sm:p-6" onMouseDown={event => { if (event.target === event.currentTarget) setActiveCell(null) }}>
+          <div role="dialog" aria-modal="true" aria-labelledby="slot-dialog-title" className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+            <header className="flex items-start justify-between gap-3 bg-[#102b4e] px-5 py-4 text-white">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-widest text-amber-300">{SCHOOL_DAYS[activeCell.day - 1]?.label} · STREAM {activeCell.stream}</p>
+                <h2 id="slot-dialog-title" className="mt-1 text-lg font-extrabold">{activePeriod?.label || 'Chagua kipengele'}</h2>
+                {activeCell.period !== AFTER_CLASS_PERIOD && <p className="mt-1 text-xs text-blue-100">{(activePeriod as { label?: string; start?: string; end?: string } | undefined)?.start} – {(activePeriod as { label?: string; start?: string; end?: string } | undefined)?.end}</p>}
+              </div>
+              <button onClick={() => setActiveCell(null)} className="rounded-lg bg-white/10 px-3 py-2 text-sm font-bold hover:bg-white/20">Funga ✕</button>
+            </header>
+
+            <div className="flex border-b border-slate-200 p-2">
+              <button onClick={() => setModalTab('lesson')} className={'flex-1 rounded-lg px-3 py-2.5 text-sm font-bold ' + (modalTab === 'lesson' ? 'bg-blue-700 text-white' : 'text-slate-600 hover:bg-slate-100')}>Chagua somo</button>
+              <button onClick={() => setModalTab('activity')} className={'flex-1 rounded-lg px-3 py-2.5 text-sm font-bold ' + (modalTab === 'activity' ? 'bg-amber-600 text-white' : 'text-slate-600 hover:bg-slate-100')}>Shughuli / kipindi maalumu</button>
+            </div>
+
+            <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
+              {existingActiveSlot && (
+                <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Kilichopo sasa</p>
+                    <p className="mt-1 text-sm font-bold text-slate-900">{existingActiveSlot.slot_type === 'activity' ? (existingActiveSlot.activity_name || existingActiveSlot.subject_name) : existingActiveSlot.subject_name}</p>
+                    {existingActiveSlot.teacher_name && <p className="text-xs text-slate-500">{existingActiveSlot.teacher_name}</p>}
+                  </div>
+                  <button onClick={() => replaceCell(null)} className="rounded-lg border border-red-200 bg-white px-3 py-2 text-xs font-bold text-red-700 hover:bg-red-50">Futa kwenye kisanduku</button>
+                </div>
+              )}
+
+              {modalTab === 'lesson' ? (
+                <>
+                  <label className="block">
+                    <span className="mb-1.5 block text-xs font-bold uppercase tracking-wide text-slate-600">Tafuta somo au mwalimu</span>
+                    <input value={subjectSearch} onChange={event => setSubjectSearch(event.target.value)} placeholder="Mfano: Mathematics au jina la mwalimu" className="w-full rounded-xl border border-slate-300 px-3 py-3 text-sm outline-none focus:border-blue-500" />
+                  </label>
+                  {visibleAllocations.length ? (
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {visibleAllocations.map(allocation => {
+                        const allocationStreams = expandAllocationStreams(allocation.streams)
+                        return (
+                          <button key={allocation.id} onClick={() => chooseLesson(allocation)} className="rounded-xl border border-slate-200 p-3 text-left transition hover:border-blue-400 hover:bg-blue-50">
+                            <span className="block text-sm font-extrabold text-[#102b4e]">{allocation.subject_name}</span>
+                            <span className="mt-1 block text-xs text-slate-600">{allocation.teacher_name}</span>
+                            <span className="mt-2 flex flex-wrap gap-1 text-[10px] text-slate-500">
+                              <span className="rounded bg-slate-100 px-1.5 py-1">{allocation.periods_per_week ?? '—'} vipindi/wiki</span>
+                              <span className="rounded bg-slate-100 px-1.5 py-1">{allocationStreams.length ? allocationStreams.join(', ') : 'Stream haijaainishwa'}</span>
+                            </span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  ) : (
+                    <p className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-sm text-slate-500">
+                      Hakuna somo linalolingana na mkondo huu. Hakiki Teacher Allocation ya kidato hiki.
+                    </p>
+                  )}
+                  <p className="text-xs leading-5 text-slate-500">Masomo yanatoka kwenye Teacher Allocation ya kidato na mwaka uliochagua. Mwalimu asiye na Stream kwenye allocation ataonekana na warning ili Secretary ahakiki.</p>
+                </>
+              ) : (
+                <>
+                  {TIMETABLE_ACTIVITIES.filter(group => activeCell.period === AFTER_CLASS_PERIOD ? group.group.includes('baada') : true).map(group => (
+                    <div key={group.group}>
+                      <h3 className="mb-2 text-xs font-extrabold uppercase tracking-wide text-slate-500">{group.group}</h3>
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        {group.items.map(item => (
+                          <button key={item} onClick={() => chooseActivity(item)} className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-3 text-left text-sm font-bold text-slate-800 hover:border-amber-400 hover:bg-amber-100">
+                            {item}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                  <div className="border-t border-slate-200 pt-4">
+                    <label className="mb-1.5 block text-xs font-bold uppercase tracking-wide text-slate-600">Shughuli nyingine (jina la ziada)</label>
+                    <div className="flex gap-2">
+                      <input value={customActivity} onChange={event => setCustomActivity(event.target.value)} placeholder="Andika jina la shughuli..." className="min-w-0 flex-1 rounded-xl border border-slate-300 px-3 py-3 text-sm outline-none focus:border-amber-500" />
+                      <button disabled={!customActivity.trim()} onClick={() => chooseActivity(customActivity)} className="rounded-xl bg-amber-600 px-4 py-3 text-sm font-bold text-white disabled:opacity-40">Weka</button>
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+            <footer className="flex justify-end border-t border-slate-200 bg-slate-50 px-4 py-3">
+              <button onClick={() => setActiveCell(null)} className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-100">Funga</button>
+            </footer>
+          </div>
+        </div>
+      )}
     </AppLayout>
   )
 }
