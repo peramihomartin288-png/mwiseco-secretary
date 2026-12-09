@@ -522,12 +522,13 @@ export default function TimetableManagement() {
       const periodRun = periodSection.filter(item => groupPeriods.includes(item.number)).map(item => item.number)
       if (stream !== streamRun[0] || period !== periodRun[0]) return null
       const label = slot.activity_name || slot.subject_name
+      const diagonalAngle = -Math.atan((streamRun.length * 44) / (periodRun.length * 94)) * 180 / Math.PI
       return (
         <td key={period} rowSpan={streamRun.length} colSpan={periodRun.length}
           className="relative min-w-[94px] overflow-hidden border-0 bg-[#fff7df] p-0 align-middle">
           <div className="relative flex h-full min-h-[44px] w-full items-center justify-center overflow-hidden"
             style={{ minHeight: Math.max(44, streamRun.length * 44) + 'px' }}>
-            <span className="absolute left-[3%] bottom-[8%] origin-bottom-left -rotate-[35deg] whitespace-nowrap text-[10px] font-extrabold uppercase tracking-wide text-slate-800">
+            <span style={{ transform: 'rotate(' + diagonalAngle + 'deg)' }} className="absolute left-[3%] bottom-[8%] origin-bottom-left whitespace-nowrap text-[10px] font-extrabold uppercase tracking-wide text-slate-800">
               {label}
             </span>
           </div>
