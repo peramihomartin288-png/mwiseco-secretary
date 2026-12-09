@@ -473,6 +473,48 @@ async function handleAuth(req: Request): Promise<Response> {
     try { payload = result ? JSON.parse(result) : {} } catch {}
     return json({ ok: true, data: payload })
   }
+  if (action === "save_timetable_draft") {
+    const session = await getSession(token, true)
+    if (!session) return json({ error: "Kikao cha Katibu kimeisha. Ingia tena." }, 401)
+
+    const timetableId = body.timetable_id == null ? null : String(body.timetable_id)
+    const formId = String(body.form_id ?? "")
+    const academicYear = String(body.academic_year ?? "")
+    const streams = body.streams
+    const slots = body.slots
+    if (!/^[0-9a-f-]{36}$/i.test(formId) ||
+        (timetableId !== null && !/^[0-9a-f-]{36}$/i.test(timetableId)) ||
+        !/^20[0-9]{2}$/.test(academicYear) ||
+        !Array.isArray(streams) || streams.length < 2 || streams.length > 10 ||
+        new Set(streams).size !== streams.length ||
+        streams.some((stream) => !/^[A-J]$/.test(String(stream))) ||
+        !Array.isArray(slots) || slots.length > 550) {
+      return json({ error: "Taarifa za ratiba si sahihi. Hakikisha mikondo ni 2–10." }, 400)
+    }
+
+    const response = await db("rpc/save_timetable_draft", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        p_timetable_id: timetableId,
+        p_form_id: formId,
+        p_academic_year: academicYear,
+        p_streams: streams,
+        p_created_by_email: session.email,
+        p_slots: slots,
+      }),
+    })
+    const result = await response.text()
+    if (!response.ok) {
+      let message = "Imeshindikana kuhifadhi ratiba kiotomatiki."
+      try { message = JSON.parse(result)?.message || JSON.parse(result)?.hint || message } catch {}
+      console.error("timetable autosave failed", response.status, result.slice(0, 500))
+      return json({ error: message }, response.status)
+    }
+    let id: unknown = null
+    try { id = result ? JSON.parse(result) : null } catch {}
+    return json({ ok: true, id })
+  }
   if (action === "logout") {
     if (/^[a-f0-9]{64}$/i.test(token)) {
       const tokenHash = await sha256(token)
