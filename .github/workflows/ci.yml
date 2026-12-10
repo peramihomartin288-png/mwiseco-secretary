@@ -22,6 +22,7 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
 
       - name: Install dependencies
         run: npm ci
@@ -33,13 +34,20 @@ jobs:
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
           VITE_VAPID_PUBLIC_KEY: ${{ secrets.VITE_VAPID_PUBLIC_KEY }}
 
+      - name: Verify payment return redirects
+        run: |
+          test -f dist/index.html
+          if [ ! -f dist/_redirects ]; then
+            cp public/_redirects dist/_redirects
+          fi
+          grep -Fx '/payment-return/teacher https://mwiseco-teachers.pages.dev/?payment=success 302' dist/_redirects
+          grep -Fx '/payment-cancel/teacher https://mwiseco-teachers.pages.dev/?payment=cancelled 302' dist/_redirects
+          echo 'Verified dist/_redirects:'
+          cat dist/_redirects
+
       - name: Deploy to Cloudflare Pages
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: npx --yes wrangler@latest pages deploy dist --project-name=mwiseco-secretary --branch=main --commit-dirty=true
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
-
-# Trigger Pages deployment for the latest ABS analysis update.
