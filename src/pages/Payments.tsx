@@ -31,7 +31,7 @@ type MockTestResult = {
     idempotency: string
   }>
   expired_order: string
-  real_azampay_calls: number
+  real_dvary_calls: number
   persistent_test_orders: number
   persistent_test_subscriptions: number
 }
@@ -43,7 +43,6 @@ export default function PaymentsPage() {
   const [recipient, setRecipient] = useState('Martin Isaya Peramiho')
   const [selectedPlan, setSelectedPlan] = useState('')
   const [phone, setPhone] = useState('')
-  const [provider, setProvider] = useState('Airtel')
   const [status, setStatus] = useState<PaymentStatus | null>(null)
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
@@ -98,8 +97,12 @@ export default function PaymentsPage() {
     setError('')
     setMessage('')
     try {
-      const result = await callPayment({ action: 'create_order', plan_code: selectedPlan, payer_phone: phone, provider })
-      setMessage(result.message || 'Ombi limetumwa. Fuata maelekezo kwenye simu yako.')
+      const result = await callPayment({ action: 'create_order', plan_code: selectedPlan, payer_phone: phone })
+      if (result.checkout_url) {
+        window.location.assign(result.checkout_url)
+        return
+      }
+      setMessage(result.message || 'Ombi limetumwa. Fuata maelekezo kwenye checkout ya Dvary Pay.')
       await refresh()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Imeshindikana kuanzisha malipo.')
@@ -182,25 +185,15 @@ export default function PaymentsPage() {
                   Namba yako ya simu ya kulipia
                   <input className="rounded-xl border border-slate-300 px-3 py-3 outline-none focus:border-blue-500" value={phone} onChange={e => setPhone(e.target.value)} inputMode="tel" placeholder="Mfano 07XXXXXXXX" required />
                 </label>
-                <label className="grid gap-2 text-sm font-semibold text-slate-700">
-                  Mtandao wa malipo
-                  <select className="rounded-xl border border-slate-300 bg-white px-3 py-3 outline-none focus:border-blue-500" value={provider} onChange={e => setProvider(e.target.value)}>
-                    <option value="Airtel">Airtel Money</option>
-                    <option value="Tigo">Tigo Pesa</option>
-                    <option value="Halopesa">HaloPesa</option>
-                    <option value="Azampesa">AzamPesa</option>
-                    <option value="Mpesa">M-Pesa</option>
-                  </select>
-                </label>
               </div>
               <button type="submit" disabled={submitting || !selectedPlan || !phone.trim()} className="w-full rounded-xl bg-blue-700 px-5 py-3 font-extrabold text-white shadow-sm transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50">
-                {submitting ? 'Inatuma ombi…' : 'Lipa sasa kupitia AzamPay'}
+                {submitting ? 'Inatuma ombi…' : 'Endelea kulipa kupitia Dvary Pay'}
               </button>
             </form>
           )}
           {message && <p role="status" className="mt-4 text-sm font-bold text-emerald-700">{message}</p>}
           {error && <p role="alert" className="mt-4 text-sm font-bold text-red-600">{error}</p>}
-          <p className="mt-4 text-xs leading-5 text-slate-500">Malipo yataanzishwa kwa simu uliyoingiza. Subscription huongezwa baada ya uthibitisho kutoka AzamPay.</p>
+          <p className="mt-4 text-xs leading-5 text-slate-500">Malipo yataanzishwa kwa simu uliyoingiza. Subscription huongezwa baada ya Dvary Pay kuthibitisha malipo kupitia webhook salama.</p>
         </section>
       </div>
 
@@ -211,7 +204,7 @@ export default function PaymentsPage() {
             <h2 className="mt-1 text-lg font-extrabold text-slate-900">Jaribu mfumo wa malipo</h2>
             <p className="mt-2 text-sm leading-6 text-slate-600">
               Hupima mipango yote minne, uanzishaji wa subscription, muda wa miezi 6/12,
-              uthibitisho unaorudiwa na oda iliyoisha muda. Haitumi ombi kwa AzamPay,
+              uthibitisho unaorudiwa na oda iliyoisha muda. Haitumi ombi kwa Dvary Pay,
               haitumii pesa, na hifadhi ya majaribio husafishwa baada ya kipimo.
             </p>
           </div>
