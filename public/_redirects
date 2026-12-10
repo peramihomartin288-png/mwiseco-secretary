@@ -1,2 +1,3 @@
 /payment-return/teacher https://www.mwiseco-teacher.us.ci/ 302
+/payment-cancel/teacher https://www.mwiseco-teacher.us.ci/?payment=cancelled 302
 /* /index.html 200
