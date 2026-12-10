@@ -38,6 +38,15 @@ type MockTestResult = {
 
 const money = (amount: number) => 'TSh ' + Number(amount || 0).toLocaleString('en-TZ')
 
+function formatRemaining(endsAt: string, now: number) {
+  const total = Math.max(0, new Date(endsAt).getTime() - now)
+  const days = Math.floor(total / 86400000)
+  const hours = Math.floor((total % 86400000) / 3600000)
+  const minutes = Math.floor((total % 3600000) / 60000)
+  const seconds = Math.floor((total % 60000) / 1000)
+  return `${days} siku · ${hours} saa · ${minutes} dakika · ${seconds} sekunde`
+}
+
 export default function PaymentsPage() {
   const [plans, setPlans] = useState<Plan[]>([])
   const [recipient, setRecipient] = useState('Martin Isaya Peramiho')
@@ -51,6 +60,7 @@ export default function PaymentsPage() {
   const [mockRunning, setMockRunning] = useState(false)
   const [mockResult, setMockResult] = useState<MockTestResult | null>(null)
   const [mockError, setMockError] = useState('')
+  const [clock, setClock] = useState(Date.now())
 
   const callPayment = useCallback(async (body: Record<string, unknown>) => {
     const token = localStorage.getItem('mwiseco_admin_session') || ''
@@ -90,6 +100,10 @@ export default function PaymentsPage() {
   }, [callPayment])
 
   useEffect(() => { void refresh() }, [refresh])
+  useEffect(() => {
+    const timer = window.setInterval(() => setClock(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [])
 
   async function startPayment(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -155,6 +169,7 @@ export default function PaymentsPage() {
             <p className="text-xs font-semibold text-slate-500">HALI YA SUBSCRIPTION</p>
             <p className="mt-1 text-lg font-extrabold text-slate-900">{loading ? 'Inakagua…' : active ? 'Subscription hai' : 'Subscription haijathibitishwa kuwa hai'}</p>
             {active && <p className="mt-1 text-sm text-slate-500">Inaisha: {new Date(status!.subscription!.ends_at).toLocaleDateString('sw-TZ')}</p>}
+            {active && <p className="mt-3 rounded-xl bg-emerald-50 px-3 py-2 text-sm font-extrabold text-emerald-700">Muda uliobaki: {formatRemaining(status!.subscription!.ends_at, clock)}</p>}
             {!active && <p className="mt-1 text-sm text-slate-500">Chagua kifurushi na lipia ili kuhuisha huduma.</p>}
           </div>
           <button type="button" onClick={() => void refresh()} disabled={loading} className="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50">Angalia hali</button>
