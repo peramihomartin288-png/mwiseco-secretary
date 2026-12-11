@@ -3,8 +3,6 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts"
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? ""
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""
 const DVARY_LIVE_SECRET_KEY = Deno.env.get("DVARY_LIVE_SECRET_KEY") ?? ""
-const DVARY_TEST_SECRET_KEY = Deno.env.get("DVARY_TEST_SECRET_KEY") ?? ""
-const TEST_TEACHER_PROFILE_ID = "d09a901b-2658-4712-9f92-530688cc3f44"
 const DVARY_PAY_BASE_URL = (Deno.env.get("DVARY_PAY_BASE_URL") ?? "https://dvarytech.online/api/pay/v1").replace(/\/+$/, "")
 const SECRETARY_EMAIL = "mwishowashambasec07@gmail.com"
 
