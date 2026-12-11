@@ -23,3 +23,7 @@ jobs:
         run: deno check --no-lock supabase/functions/mwiseco-admin-api/index.ts
       - name: Type-check Mwiseco Mock Sandbox function
         run: deno check --no-lock supabase/functions/mwiseco-mock-test/index.ts
+      - name: Type-check Mwiseco Payment function
+        run: deno check --no-lock supabase/functions/mwiseco-payment/index.ts
+      - name: Type-check Dvary payment webhook
+        run: deno check --no-lock supabase/functions/payment-callback/index.ts
