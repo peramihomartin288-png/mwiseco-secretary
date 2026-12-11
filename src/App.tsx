@@ -71,7 +71,7 @@ export default function App() {
       <Suspense fallback={<PageLoading />}>
         <Routes>
           <Route path="/login" element={isLoggedIn ? <Navigate to="/dashboard" replace /> : <Login />} />
-          <Route path="/dashboard" element={isLoggedIn ? <Dashboard /> : <Navigate to="/login" replace />} />
+          <Route path="/dashboard" element={isLoggedIn ? <Dashboard hasActiveSubscription={hasActiveSubscription} /> : <Navigate to="/login" replace />} />
           <Route path="/dashboard/payments" element={isLoggedIn ? <PaymentsPage /> : <Navigate to="/login" replace />} />
           <Route path="/dashboard/peramiho-assistance" element={canUseDashboard ? <PeramihoAssistance /> : <Navigate to={isLoggedIn ? "/dashboard" : "/login"} replace />} />
           <Route path="/dashboard/announcements" element={canUseDashboard ? <AnnouncementsList /> : <Navigate to={isLoggedIn ? "/dashboard" : "/login"} replace />} />
