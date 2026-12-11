@@ -79,7 +79,7 @@ const SectionHeading = ({ title, subtitle, to, action }: { title: string; subtit
   </div>
 )
 
-export default function Dashboard() {
+export default function Dashboard({ hasActiveSubscription }: { hasActiveSubscription: boolean }) {
   const [stats, setStats] = useState<DashboardStats>({ announcements: 0, messages: 0, results: 0, events: 0 })
   const [recentAnnouncements, setRecentAnnouncements] = useState<Announcement[]>([])
   const [upcomingEvents, setUpcomingEvents] = useState<SchoolEvent[]>([])
