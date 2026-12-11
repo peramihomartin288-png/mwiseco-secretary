@@ -147,6 +147,7 @@ export default function PaymentsPage() {
             <p className="mt-1 text-lg font-extrabold text-slate-900">{loading ? 'Inakagua…' : active ? 'Subscription hai' : 'Subscription haijathibitishwa kuwa hai'}</p>
             {active && <p className="mt-1 text-sm text-slate-500">Inaisha: {new Date(status!.subscription!.ends_at).toLocaleDateString('sw-TZ')}</p>}
             {active && <p className="mt-3 rounded-xl bg-emerald-50 px-3 py-2 text-sm font-extrabold text-emerald-700">Muda uliobaki: {formatRemaining(status!.subscription!.ends_at, clock)}</p>}
+            {active && new Date(status!.subscription!.ends_at).getTime() - clock <= 7 * 86400000 && <p role="status" className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-sm font-bold text-amber-700">Subscription inakaribia kuisha. Fanya upya malipo kabla muda haujaisha.</p>}
             {status?.pending_order && <p role="status" className="mt-3 rounded-xl bg-blue-50 px-3 py-2 text-sm font-bold text-blue-700">Ombi la malipo linasubiri uthibitisho wa Dvary Pay. Hali itajisasisha yenyewe.</p>}
             {!active && !status?.pending_order && <p className="mt-1 text-sm text-slate-500">Chagua kifurushi na lipia ili kuhuisha huduma.</p>}
           </div>
