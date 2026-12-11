@@ -16,7 +16,7 @@ const Icons = {
 }
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
-  const { signOut } = useAuth()
+  const { signOut, hasActiveSubscription } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const email = localStorage.getItem('mwiseco_email')
@@ -99,12 +99,29 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             <div className="space-y-1">
               {group.items.map((item) => {
                 const isActive = location.pathname === item.path
-                return (
-                  <Link key={item.path} to={item.path} onClick={() => setIsSidebarOpen(false)} className={`group relative flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 ${isActive ? 'bg-gradient-to-r from-blue-600/90 to-blue-500/80 text-white shadow-lg shadow-blue-900/50' : 'text-blue-200/80 hover:bg-white/5 hover:text-white hover:translate-x-0.5'}`}>
-                    {isActive && <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-6 bg-gradient-to-b from-cyan-400 to-blue-500 rounded-r-full"></span>}
-                    <span className={`transition-transform duration-200 ${isActive ? 'text-white' : 'text-blue-300/70 group-hover:text-cyan-300 group-hover:scale-110'}`}>{item.icon}</span>
+                const isAlwaysAvailable = item.path === '/dashboard' || item.path === '/dashboard/payments'
+                const isLocked = !hasActiveSubscription && !isAlwaysAvailable
+                const itemClass = `group relative flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 ${isLocked ? 'cursor-not-allowed text-blue-200/35 opacity-60' : isActive ? 'bg-gradient-to-r from-blue-600/90 to-blue-500/80 text-white shadow-lg shadow-blue-900/50' : 'text-blue-200/80 hover:bg-white/5 hover:text-white hover:translate-x-0.5'}`
+                const itemContent = (
+                  <>
+                    {isActive && !isLocked && <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-6 bg-gradient-to-b from-cyan-400 to-blue-500 rounded-r-full"></span>}
+                    <span className={`transition-transform duration-200 ${isLocked ? 'text-blue-300/30' : isActive ? 'text-white' : 'text-blue-300/70 group-hover:text-cyan-300 group-hover:scale-110'}`}>{item.icon}</span>
                     <span className="flex-1">{item.name}</span>
-                    {isActive && <span className="w-1.5 h-1.5 rounded-full bg-cyan-300 animate-pulse"></span>}
+                    {isLocked ? (
+                      <span className="flex items-center gap-1 text-[10px] font-semibold text-amber-300/70" aria-label="Imefungwa">
+                        <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="5" y="10" width="14" height="11" rx="2" strokeWidth="2"/><path d="M8 10V7a4 4 0 118 0v3" strokeWidth="2" strokeLinecap="round"/></svg>
+                        <span>Imefungwa</span>
+                      </span>
+                    ) : isActive && <span className="w-1.5 h-1.5 rounded-full bg-cyan-300 animate-pulse"></span>}
+                  </>
+                )
+                return isLocked ? (
+                  <div key={item.path} aria-disabled="true" title="Lipa kifurushi ili kufungua menyu hii" className={itemClass}>
+                    {itemContent}
+                  </div>
+                ) : (
+                  <Link key={item.path} to={item.path} onClick={() => setIsSidebarOpen(false)} className={itemClass}>
+                    {itemContent}
                   </Link>
                 )
               })}
