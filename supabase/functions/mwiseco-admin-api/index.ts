@@ -97,6 +97,17 @@ async function getSession(token: string, renew = true): Promise<{ email: string;
   if (!row || row.email !== SECRETARY_EMAIL) return null
   return { email: row.email, expiresAt: row.expires_at || expiresAt }
 }
+async function hasActiveSecretarySubscription(): Promise<boolean> {
+  const now = encodeURIComponent(new Date().toISOString())
+  const response = await db(
+    "payment_subscriptions?select=id&subscriber_type=eq.secretary&subscriber_id=is.null&starts_at=lte." +
+    now + "&ends_at=gt." + now + "&order=ends_at.desc&limit=1",
+  )
+  if (!response.ok) throw new Error("Subscription verification failed")
+  const rows = await response.json()
+  return Array.isArray(rows) && rows.length > 0
+}
+
 async function recordFailedLogin(ipHash: string) {
   await db("mwiseco_admin_login_attempts", {
     method: "POST",
@@ -212,6 +223,23 @@ async function handleAuth(req: Request): Promise<Response> {
   if (action === "login") return await handleLogin(body, req)
 
   const token = String(body.token ?? req.headers.get("x-mwiseco-admin-session") ?? "")
+
+  // Billing status is readable after login so unpaid Secretaries can reach checkout.
+  if (action === "billing_status") {
+    const session = await getSession(token, true)
+    if (!session) return json({ error: "Kikao cha Katibu kimeisha. Ingia tena." }, 401)
+    return json({ active: await hasActiveSecretarySubscription() })
+  }
+
+  // Every Secretary operation except login/session verification/logout requires
+  // a currently active, server-confirmed subscription.
+  if (action !== "verify" && action !== "logout") {
+    const session = await getSession(token, true)
+    if (!session) return json({ error: "Kikao cha Katibu kimeisha. Ingia tena." }, 401)
+    if (!await hasActiveSecretarySubscription()) {
+      return json({ code: "SUBSCRIPTION_REQUIRED", error: "Akaunti ya Secretary inahitaji kifurushi hai. Tafadhali lipia ili kuendelea." }, 402)
+    }
+  }
   if (action === "advance_academic_year") {
     const session = await getSession(token, true)
     if (!session) return json({ error: "Kikao cha Katibu kimeisha. Ingia tena." }, 401)
@@ -566,6 +594,9 @@ async function proxyRest(req: Request, restPath: string, url: URL): Promise<Resp
   const token = req.headers.get("x-mwiseco-admin-session") || ""
   const session = await getSession(token, true)
   if (!session) return json({ error: "Session imeisha. Ingia tena." }, 401)
+  if (!await hasActiveSecretarySubscription()) {
+    return json({ code: "SUBSCRIPTION_REQUIRED", error: "Akaunti ya Secretary inahitaji kifurushi hai. Tafadhali lipia ili kuendelea." }, 402)
+  }
 
   const table = decodeURIComponent(restPath.split("/")[0] || "")
   if (!allowedTables.has(table) || restPath.includes("/rpc/") || table === "rpc") {
