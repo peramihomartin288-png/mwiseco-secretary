@@ -271,6 +271,27 @@ async function handleCreateOrder(actor: Actor, body: Record<string, unknown>): P
     return json({ error: "Kifurushi ulichochagua si sahihi kwa akaunti hii." }, 400)
   }
 
+  // Expire old open orders before checking for an active request.
+  const subscriberFilter = actor.type === "teacher"
+    ? "subscriber_type=eq.teacher&subscriber_id=eq." + encodeURIComponent(actor.profileId!)
+    : "subscriber_type=eq.secretary&subscriber_id=is.null"
+  const now = encodeURIComponent(new Date().toISOString())
+  await write(
+    "payment_orders?" + subscriberFilter + "&status=in.(created,pending)&expires_at=lte." + now,
+    "PATCH",
+    { status: "expired", failure_reason: "Payment request expired before confirmation" },
+  )
+  const pendingOrders = await rows(
+    "payment_orders?select=id,order_reference&" + subscriberFilter +
+    "&status=in.(created,pending)&expires_at=gt." + now + "&order=created_at.desc&limit=1",
+  )
+  if (pendingOrders[0]) {
+    return json({
+      error: "Tayari kuna ombi la malipo linalosubiri. Subiri uthibitisho wa Dvary au muda wake uishe.",
+      pending_order: pendingOrders[0],
+    }, 409)
+  }
+
   // Use the server-side plan price; the browser cannot submit or override the amount.
   const externalId = "MWI" + Date.now().toString(36).toUpperCase() + crypto.randomUUID().replaceAll("-", "").slice(0, 16).toUpperCase()
   const orderPayload = {
@@ -322,24 +343,35 @@ async function handleCreateOrder(actor: Actor, body: Record<string, unknown>): P
     const payment = result?.data?.object ?? result?.data ?? result?.payment ?? result
     const paymentId = payment?.id ? String(payment.id) : String(payment?.payment_id ?? "")
     const providerStatus = String(payment?.status ?? result?.status ?? "").toLowerCase()
-    const accepted = pushResponse.ok && result?.success !== false &&
-      Boolean(paymentId) && ["processing", "pending", "created", "queued", "success"].includes(providerStatus)
+    const explicitlyRejected =
+      result?.success === false ||
+      ["failed", "rejected", "declined", "cancelled", "canceled"].includes(providerStatus) ||
+      (!pushResponse.ok && pushResponse.status >= 400 && pushResponse.status < 500)
 
-    if (!accepted) {
-      const reason = String(result?.message || result?.error?.message || result?.error || "Dvary Push haikukubali ombi").slice(0, 240)
+    if (explicitlyRejected) {
+      const reason = String(result?.message || result?.error?.message || result?.error || "Dvary imekataa ombi la malipo").slice(0, 240)
       await write(
-        "payment_orders?id=eq." + encodeURIComponent(order.id),
+        "payment_orders?id=eq." + encodeURIComponent(order.id) + "&status=in.(created,pending)",
         "PATCH",
         { status: "failed", failure_reason: reason },
       )
-      console.error("Dvary Push request failed", pushResponse.status, reason)
-      return json({ error: "Dvary haijaweza kuanzisha ombi la USSD. Hakiki LIVE credentials na ujaribu tena." }, 502)
+      console.error("Dvary Push explicitly rejected", pushResponse.status, reason)
+      return json({ error: "Dvary imekataa kuanzisha ombi la USSD. Hakiki namba na jaribu tena baadaye." }, 502)
     }
 
+    // A timeout or provider 5xx is ambiguous: Dvary may already have accepted the
+    // request. Keep the order pending so a late webhook can still activate it.
+    const acceptedOrUncertain = pushResponse.ok || pushResponse.status >= 500
+    if (!acceptedOrUncertain) {
+      return json({ error: "Dvary haijatoa uthibitisho wa ombi. Tafadhali angalia hali ya malipo kabla ya kujaribu tena." }, 502)
+    }
+
+    const update: Record<string, unknown> = { status: "pending" }
+    if (paymentId) update.provider_reference = paymentId
     await write(
-      "payment_orders?id=eq." + encodeURIComponent(order.id),
+      "payment_orders?id=eq." + encodeURIComponent(order.id) + "&status=in.(created,pending)",
       "PATCH",
-      { status: "pending", provider_reference: paymentId },
+      update,
     )
 
     return json({
@@ -349,18 +381,33 @@ async function handleCreateOrder(actor: Actor, body: Record<string, unknown>): P
       amount_tzs: plan.amount_tzs,
       plan_code: plan.code,
       status: "pending",
-      payment_id: paymentId,
-      message: "Tafadhali weka PIN uliyotumiwa kwenye simu yako ili kuthibitisha malipo. Akaunti yako itafunguliwa baada ya Dvary kuthibitisha malipo.",
+      payment_id: paymentId || null,
+      message: paymentId
+        ? "Ombi limetumwa. Fuata maelekezo ya Dvary kwenye simu yako; akaunti itafunguliwa baada ya uthibitisho."
+        : "Ombi linathibitishwa na Dvary. Usitume ombi jingine kwa sasa; hali itasasishwa baada ya uthibitisho.",
       payment_mode: paymentMode,
     })
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Payment request failed"
+    const message = error instanceof Error ? error.message : "Payment request response uncertain"
+    // Do not mark an ambiguous network failure as failed: the provider may have
+    // accepted the push and may still deliver a valid paid webhook.
     await write(
-      "payment_orders?id=eq." + encodeURIComponent(order.id),
+      "payment_orders?id=eq." + encodeURIComponent(order.id) + "&status=in.(created,pending)",
       "PATCH",
-      { status: "failed", failure_reason: message.slice(0, 240) },
+      { status: "pending", failure_reason: "Provider response uncertain; awaiting confirmation" },
     ).catch(() => [])
-    throw error
+    console.warn("Dvary Push result is uncertain; order kept pending:", message.slice(0, 180))
+    return json({
+      ok: true,
+      order_id: order.id,
+      order_reference: order.order_reference,
+      amount_tzs: plan.amount_tzs,
+      plan_code: plan.code,
+      status: "pending",
+      payment_id: null,
+      message: "Majibu ya Dvary bado hayajathibitishwa. Usirudie ombi; subiri taarifa ya hali ya malipo.",
+      payment_mode: paymentMode,
+    }, 202)
   }
 }
 
