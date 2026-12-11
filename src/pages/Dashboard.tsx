@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom'
 import AppLayout from '../components/layout/AppLayout'
 import DownloadAppButton from '../components/DownloadAppButton'
 import { supabase } from '../lib/supabase'
-import { useAuth } from '../hooks/useAuth'
 
 type DashboardStats = {
   announcements: number
