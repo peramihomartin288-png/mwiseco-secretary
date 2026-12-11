@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import AppLayout from '../components/layout/AppLayout'
 import DownloadAppButton from '../components/DownloadAppButton'
 import { supabase } from '../lib/supabase'
+import { useAuth } from '../hooks/useAuth'
 
 type DashboardStats = {
   announcements: number
@@ -91,6 +92,10 @@ export default function Dashboard() {
   }))
 
   useEffect(() => {
+    if (!hasActiveSubscription) {
+      setLoading(false)
+      return
+    }
     const hour = new Date().getHours()
     setGreeting(hour < 12 ? 'Habari za Asubuhi' : hour < 16 ? 'Habari za Mchana' : hour < 19 ? 'Habari za Jioni' : 'Habari za Usiku')
 
@@ -124,7 +129,7 @@ export default function Dashboard() {
     }
 
     void fetchDashboardData()
-  }, [])
+  }, [hasActiveSubscription])
 
   const quickActions = [
     { title: 'Weka tangazo', detail: 'Tuma taarifa mpya kwa jamii ya shule', to: '/dashboard/announcements', icon: '＋', tone: 'bg-blue-50 text-blue-700' },
@@ -133,6 +138,27 @@ export default function Dashboard() {
     { title: 'Simamia walimu', detail: 'Fungua orodha ya walimu na akaunti', to: '/dashboard/profiles', icon: '♙', tone: 'bg-amber-50 text-amber-700' },
     { title: 'Peramiho Assistance', detail: 'Pata msaada wa AI kuhusu Supabase na GitHub', to: '/dashboard/peramiho-assistance', icon: '✦', tone: 'bg-cyan-50 text-cyan-700' },
   ]
+
+  if (!hasActiveSubscription) {
+    return (
+      <AppLayout>
+        <main className="mx-auto grid min-h-[70vh] max-w-5xl place-items-center py-8">
+          <section className="w-full max-w-2xl rounded-3xl border border-red-200 bg-white p-7 text-center shadow-xl sm:p-10">
+            <div className="mb-3 text-5xl" aria-hidden="true">🔒</div>
+            <p className="text-xs font-extrabold tracking-[.16em] text-red-600">MWISECO SECRETARY PORTAL</p>
+            <h1 className="mt-3 text-3xl font-black tracking-tight text-slate-900 sm:text-4xl">AKAUNTI YAKO IMEFUNGWA</h1>
+            <p className="mx-auto mt-4 max-w-xl text-sm leading-7 text-slate-600">
+              Muda wa usajili umeisha au bado hujalipia kifurushi. Unaweza kufungua dashibodi hii na ukurasa wa malipo pekee mpaka malipo yatakapothibitishwa.
+            </p>
+            <Link to="/dashboard/payments" className="mt-6 inline-flex items-center justify-center gap-2 rounded-xl bg-blue-700 px-6 py-3 text-sm font-extrabold text-white shadow-sm transition hover:bg-blue-800">
+              LIPIA SASA <span aria-hidden="true">→</span>
+            </Link>
+            <p className="mt-5 text-xs leading-5 text-slate-500">Akaunti itafunguliwa moja kwa moja baada ya uthibitisho salama wa malipo.</p>
+          </section>
+        </main>
+      </AppLayout>
+    )
+  }
 
   return (
     <AppLayout>
