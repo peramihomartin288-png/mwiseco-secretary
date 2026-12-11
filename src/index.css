@@ -5,3 +5,13 @@ body {
   margin: 0;
   padding: 0;
 }
+
+
+/* Print only the Secretary payment receipt when requested. */
+@media print {
+  body * { visibility: hidden !important; }
+  [aria-label="Risiti ya malipo"], [aria-label="Risiti ya malipo"] * { visibility: visible !important; }
+  [aria-label="Risiti ya malipo"] { position: absolute !important; inset: 0 !important; display: block !important; padding: 0 !important; background: #fff !important; }
+  [aria-label="Risiti ya malipo"] article { width: 100% !important; max-width: none !important; box-shadow: none !important; }
+  [aria-label="Risiti ya malipo"] button { display: none !important; }
+}
