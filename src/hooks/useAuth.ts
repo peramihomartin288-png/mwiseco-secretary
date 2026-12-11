@@ -30,6 +30,7 @@ function clearLegacySession() {
 
 export function useAuth() {
   const [isLoggedIn, setIsLoggedIn] = useState(false)
+  const [hasActiveSubscription, setHasActiveSubscription] = useState(false)
   const [loading, setLoading] = useState(true)
 
   const endSession = useCallback(async () => {
@@ -73,12 +74,14 @@ export function useAuth() {
 
       try {
         await authRequest({ action: 'verify', token })
+        const billing = await authRequest({ action: 'billing_status', token }).catch(() => ({ active: false }))
+        if (active) setHasActiveSubscription(billing.active === true)
         if (awaySince) localStorage.removeItem(AWAY_SINCE_KEY)
         if (active) setIsLoggedIn(true)
       } catch {
         localStorage.removeItem(SESSION_KEY)
         localStorage.removeItem(AWAY_SINCE_KEY)
-        if (active) setIsLoggedIn(false)
+        if (active) { setIsLoggedIn(false); setHasActiveSubscription(false) }
       } finally {
         if (active) setLoading(false)
       }
@@ -99,10 +102,13 @@ export function useAuth() {
       }
       try {
         await authRequest({ action: 'verify', token })
+        const billing = await authRequest({ action: 'billing_status', token }).catch(() => ({ active: false }))
+        setHasActiveSubscription(billing.active === true)
       } catch {
         localStorage.removeItem(SESSION_KEY)
         localStorage.removeItem(AWAY_SINCE_KEY)
         setIsLoggedIn(false)
+        setHasActiveSubscription(false)
       }
     }
 
@@ -151,6 +157,8 @@ export function useAuth() {
     localStorage.removeItem(AWAY_SINCE_KEY)
     clearLegacySession()
     localStorage.setItem('mwiseco_last_active', String(Date.now()))
+    const billing = await authRequest({ action: 'billing_status', token: result.token }).catch(() => ({ active: false }))
+    setHasActiveSubscription(billing.active === true)
     setIsLoggedIn(true)
   }
 
@@ -158,5 +166,5 @@ export function useAuth() {
     await endSession()
   }
 
-  return { isLoggedIn, loading, signIn, signOut }
+  return { isLoggedIn, hasActiveSubscription, loading, signIn, signOut }
 }
