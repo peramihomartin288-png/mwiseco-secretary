@@ -502,6 +502,7 @@ export default function TimetableManagement() {
   const [customActivity, setCustomActivity] = useState('')
   const [specialPeriodCount, setSpecialPeriodCount] = useState(1)
   const [specialStreams, setSpecialStreams] = useState<string[]>([])
+  const [manualPeriodTimes, setManualPeriodTimes] = useState(() => PERIODS.map(period => ({ number: period.number, start: period.start, end: period.end })))
   const [excelImportPreview, setExcelImportPreview] = useState<ExcelImportPreview | null>(null)
   const [readingExcel, setReadingExcel] = useState(false)
   const [importingExcel, setImportingExcel] = useState(false)
@@ -509,11 +510,16 @@ export default function TimetableManagement() {
   const selectedForm = forms.find(form => form.id === formId)
   const selectedStreamsSorted = useMemo(() => [...selectedStreams].sort(streamSort), [selectedStreams])
   const timetableLayout = getTimetableLayout(selectedForm?.name || '')
-  const displayPeriods = PERIODS.slice(0, timetableLayout.periodCount).map(period => {
-    const timeSlot = slots.find(slot => slot.period_no === period.number && slot.start_time && slot.end_time)
-    const start = timeSlot?.start_time || period.start
-    const end = timeSlot?.end_time || period.end
-    return { ...period, start, end, label: start + '–' + end }
+  const importedPeriodCount = slots.reduce((max, slot) => Math.max(max, slot.period_no <= AFTER_CLASS_PERIOD ? slot.period_no : 0), 0)
+  const visiblePeriodCount = Math.max(timetableLayout.periodCount, importedPeriodCount)
+  const displayPeriods = Array.from({ length: visiblePeriodCount }, (_, index) => {
+    const number = index + 1
+    const template = PERIODS.find(period => period.number === number)
+    const configured = manualPeriodTimes.find(period => period.number === number)
+    const timeSlot = slots.find(slot => slot.period_no === number && slot.start_time && slot.end_time)
+    const start = timeSlot?.start_time || configured?.start || template?.start || ''
+    const end = timeSlot?.end_time || configured?.end || template?.end || ''
+    return { number, start, end, label: start && end ? start + '–' + end : 'Muda haijawekwa' }
   })
   const latestDraftRef = useRef({ formId, academicYear, streams: selectedStreamsSorted, slots })
   latestDraftRef.current = { formId, academicYear, streams: selectedStreamsSorted, slots }
@@ -642,6 +648,16 @@ export default function TimetableManagement() {
       : [...current, stream].sort(streamSort))
   }
 
+  function updateManualPeriodTime(periodNumber: number, field: 'start' | 'end', value: string) {
+    const next = manualPeriodTimes.map(period => period.number === periodNumber
+      ? { ...period, [field]: value }
+      : period)
+    setManualPeriodTimes(next)
+    setSlots(current => current.map(slot => slot.period_no === periodNumber
+      ? { ...slot, start_time: field === 'start' ? value : slot.start_time, end_time: field === 'end' ? value : slot.end_time }
+      : slot))
+  }
+
 
   async function startNewTimetable() {
     draftContextRef.current += 1
@@ -667,6 +683,7 @@ export default function TimetableManagement() {
       setOtherPublishedSlots(existing)
       const formName = forms.find(item => item.id === formId)?.name || ''
       const seededSpecials = seedSpecialPeriodsFromPreviousYear(formName, selectedStreamsSorted, [])
+      setManualPeriodTimes(PERIODS.map(period => ({ number: period.number, start: period.start, end: period.end })))
       setSlots(seededSpecials.slots)
       setSavedId(null)
       draftIdRef.current = null
@@ -831,6 +848,7 @@ export default function TimetableManagement() {
         (row.streams || []).slice().sort(streamSort),
         ((slotResult.data || []) as TimetableSlot[]).map(slotFromRow),
       )
+      setManualPeriodTimes(PERIODS.map(period => ({ number: period.number, start: period.start, end: period.end })))
       setSlots(seededSpecials.slots)
       setSavedId(row.id)
       draftIdRef.current = row.id
@@ -881,8 +899,11 @@ export default function TimetableManagement() {
 
   function chooseLesson(subject: SubjectRow) {
     if (!activeCell) return
-    const period = PERIODS.find(item => item.number === activeCell.period)
-    if (!period) return
+    const period = displayPeriods.find(item => item.number === activeCell.period)
+    if (!period || !period.start || !period.end) {
+      setError('Weka muda wa kuanza na kumaliza kipindi hiki kwanza.')
+      return
+    }
     const teacher = teachers.find(item => item.id === selectedTeacherId)
     replaceCell({
       allocation_id: null, slot_type: 'lesson', activity_name: null, activity_group_id: null,
@@ -911,7 +932,7 @@ export default function TimetableManagement() {
       setError('Baadhi ya visanduku vilivyochaguliwa vina ratiba tayari. Vifute kwanza au chagua vipindi vingine.'); return
     }
     const nextSlots: TimetableSlot[] = targets.flatMap(stream => periods.map(periodNo => {
-      const period = PERIODS.find(item => item.number === periodNo)
+      const period = displayPeriods.find(item => item.number === periodNo)
       return { allocation_id: null, slot_type: 'activity' as const, activity_name: activityName.trim(), activity_group_id: groupId,
         stream, day_of_week: activeCell.day, period_no: periodNo, start_time: period?.start ?? AFTER_CLASS_TIME.start,
         end_time: period?.end ?? AFTER_CLASS_TIME.end, subject_id: null, subject_name: activityName.trim(),
@@ -1481,6 +1502,29 @@ export default function TimetableManagement() {
 
         {editorReady && (
           <>
+            <section className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4">
+              <div className="mb-3">
+                <h2 className="text-sm font-bold text-slate-900">Muda wa vipindi</h2>
+                <p className="mt-1 text-xs text-slate-500">Unaweza kubadilisha muda wa kila kipindi. Mabadiliko yatahifadhiwa pamoja na ratiba.</p>
+              </div>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+                {displayPeriods.map(period => (
+                  <div key={period.number} className="rounded-lg border border-slate-200 p-2">
+                    <p className="mb-1 text-xs font-bold text-slate-700">Kipindi {period.number}</p>
+                    <div className="grid grid-cols-2 gap-1">
+                      <label className="min-w-0">
+                        <span className="text-[10px] text-slate-500">Anza</span>
+                        <input type="time" value={manualPeriodTimes.find(item => item.number === period.number)?.start || period.start} onChange={event => updateManualPeriodTime(period.number, 'start', event.target.value)} className="w-full min-w-0 rounded border border-slate-300 px-1 py-1 text-xs" />
+                      </label>
+                      <label className="min-w-0">
+                        <span className="text-[10px] text-slate-500">Maliza</span>
+                        <input type="time" value={manualPeriodTimes.find(item => item.number === period.number)?.end || period.end} onChange={event => updateManualPeriodTime(period.number, 'end', event.target.value)} className="w-full min-w-0 rounded border border-slate-300 px-1 py-1 text-xs" />
+                      </label>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
             <section className="grid gap-3 sm:grid-cols-4">
               <div className="rounded-xl border border-slate-200 bg-white px-3 py-2">
                 <p className="text-xs text-slate-500">Masomo yaliyopangwa</p>
