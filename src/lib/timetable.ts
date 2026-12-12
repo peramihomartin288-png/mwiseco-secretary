@@ -7,6 +7,8 @@ const SUBJECT_ABBREVIATIONS: Record<string, string> = {
   physics: 'PHY',
   geography: 'GEO',
   history: 'HIST',
+  'history ya tanzania na maadili': 'HIST&MA',
+  'historia ya tanzania na maadili': 'HIST&MA',
   civics: 'CIV',
   edk: 'EDK',
   'basic studies': 'B.STU',
