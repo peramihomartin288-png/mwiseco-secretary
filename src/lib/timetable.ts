@@ -1,3 +1,27 @@
+const SUBJECT_ABBREVIATIONS: Record<string, string> = {
+  mathematics: 'MATH', math: 'MATH',
+  kiswahili: 'KISW',
+  english: 'ENG',
+  biology: 'BIO',
+  chemistry: 'CHEM',
+  physics: 'PHY',
+  geography: 'GEO',
+  history: 'HIST',
+  civics: 'CIV',
+  edk: 'EDK',
+  'basic studies': 'B.STU',
+  'book keeping and commerce': 'B&C',
+  'bookkeeping and commerce': 'B&C',
+  'business and commerce': 'B&C',
+};
+
+export function getSubjectAbbreviation(subjectName: string): string {
+  const original = String(subjectName || '').trim();
+  if (!original) return '';
+  const key = original.toLowerCase().replace(/\\s+/g, ' ').replace(/[.]/g, '').trim();
+  return SUBJECT_ABBREVIATIONS[key] || original.toUpperCase();
+}
+
 export type TeachingAllocation = {
   id: string
   form_id: string
