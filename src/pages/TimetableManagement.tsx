@@ -597,6 +597,8 @@ export default function TimetableManagement() {
     : {}
   const latestDraftRef = useRef({ formId, academicYear, streams: selectedStreamsSorted, slots })
   latestDraftRef.current = { formId, academicYear, streams: selectedStreamsSorted, slots }
+  const editorReadyRef = useRef(editorReady)
+  editorReadyRef.current = editorReady
   const slotsByCell = useMemo(() => {
     const map = new Map<string, TimetableSlot>()
     for (const slot of slots) map.set(cellKey(slot.stream, slot.day_of_week, slot.period_no), slot)
@@ -1100,7 +1102,7 @@ export default function TimetableManagement() {
   }
 
   async function saveDraft(): Promise<boolean> {
-    if (!editorReady || saveInFlightRef.current) return false
+    if (!editorReadyRef.current || saveInFlightRef.current) return false
     const snapshot = latestDraftRef.current
     const contextVersion = draftContextRef.current
     if (!snapshot.formId || snapshot.streams.length < 2 || snapshot.streams.length > 10) return false
@@ -1144,9 +1146,10 @@ export default function TimetableManagement() {
       saveInFlightRef.current = false
       setSaving(false)
       const latest = latestDraftRef.current
-      if (contextVersion === draftContextRef.current &&
-          (latest.slots !== snapshot.slots || latest.streams !== snapshot.streams ||
-           latest.formId !== snapshot.formId || latest.academicYear !== snapshot.academicYear)) {
+      if (contextVersion !== draftContextRef.current) {
+        if (editorReadyRef.current) window.setTimeout(() => { void saveDraft() }, 250)
+      } else if (latest.slots !== snapshot.slots || latest.streams !== snapshot.streams ||
+                 latest.formId !== snapshot.formId || latest.academicYear !== snapshot.academicYear) {
         window.setTimeout(() => { void saveDraft() }, 250)
       }
     }
