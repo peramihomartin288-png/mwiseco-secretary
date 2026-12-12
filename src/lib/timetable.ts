@@ -264,9 +264,14 @@ export function generateSubjectFromAllocation(
 ): SubjectGenerationResult {
   const requiredByStream = getAllocationPeriodsByStream(allocation, targetStreams)
   const perStream: SubjectGenerationResult['perStream'] = {}
-  const teachers = normalizeTeacherName(allocation.teacher_name)
-  const teacherKeys = (slot: TimetableSlot) =>
-    normalizeTeacherName(slot.teacher_name).map(name => name + '::' + slot.day_of_week + '::' + slot.period_no)
+  const teacherIdentities = [
+    ...(allocation.teacher_profile_id ? ['profile:' + allocation.teacher_profile_id] : []),
+    ...normalizeTeacherName(allocation.teacher_name).map(name => 'name:' + name),
+  ]
+  const teacherKeys = (slot: TimetableSlot) => [
+    ...(slot.teacher_profile_id ? ['profile:' + slot.teacher_profile_id] : []),
+    ...normalizeTeacherName(slot.teacher_name).map(name => 'name:' + name),
+  ].map(identity => identity + '::' + slot.day_of_week + '::' + slot.period_no)
   const occupiedTeacherTimes = new Set<string>()
 
   for (const slot of [...currentSlots, ...otherPublishedSlots]) {
@@ -303,7 +308,7 @@ export function generateSubjectFromAllocation(
   const isCellFree = (stream: string, day: number, period: number) =>
     !staged.some(slot => slot.stream === stream && slot.day_of_week === day && slot.period_no === period)
   const canTeachAt = (day: number, period: number) =>
-    teachers.every(name => !plannedTeacherTimes.has(name + '::' + day + '::' + period))
+    teacherIdentities.every(identity => !plannedTeacherTimes.has(identity + '::' + day + '::' + period))
   const makeSlot = (stream: string, day: number, periodNumber: number): TimetableSlot => {
     const period = PERIODS.find(item => item.number === periodNumber)!
     return {
@@ -379,9 +384,9 @@ export function generateSubjectFromAllocation(
       if (!best) continue
 
       staged.push(makeSlot(stream, best.day, best.first), makeSlot(stream, best.day, best.second))
-      for (const name of teachers) {
-        plannedTeacherTimes.add(name + '::' + best.day + '::' + best.first)
-        plannedTeacherTimes.add(name + '::' + best.day + '::' + best.second)
+      for (const identity of teacherIdentities) {
+        plannedTeacherTimes.add(identity + '::' + best.day + '::' + best.first)
+        plannedTeacherTimes.add(identity + '::' + best.day + '::' + best.second)
       }
       perStream[stream].added += 2
       placedThisRound = true
@@ -514,6 +519,24 @@ export function validateManualTimetable(
         errors.push('Mgongano wa ratiba zilizochapishwa: ' + slot.teacher_name +
           ' tayari ana kipindi katika kidato kingine, ' + dayLabel(slot.day_of_week) + ', Period ' + slot.period_no + '.')
       }
+    }
+  }
+
+  // A double lesson must be a true adjacent pair in the same stream and day.
+  for (const slot of slots) {
+    if ((slot.slot_type || 'lesson') !== 'lesson') continue
+    const hasPartner = slots.some(other =>
+      other !== slot &&
+      (other.slot_type || 'lesson') === 'lesson' &&
+      other.allocation_id === slot.allocation_id &&
+      other.stream === slot.stream &&
+      other.day_of_week === slot.day_of_week &&
+      (getConsecutivePeriodNumbers(slot.period_no, 2).includes(other.period_no) ||
+       getConsecutivePeriodNumbers(other.period_no, 2).includes(slot.period_no)),
+    )
+    if (!hasPartner) {
+      warnings.push(slot.subject_name + ', Stream ' + slot.stream + ', ' + dayLabel(slot.day_of_week) +
+        ', Period ' + slot.period_no + ': hakiki kama kipindi hiki kinapaswa kuunganishwa na double period.')
     }
   }
 
