@@ -523,7 +523,7 @@ export default function TimetableManagement() {
 
   const lessonCount = slots.filter(slot => (slot.slot_type || 'lesson') === 'lesson').length
   const activityCount = slots.filter(slot => slot.slot_type === 'activity').length
-  const blankCount = Math.max(0, selectedStreamsSorted.length * SCHOOL_DAYS.length * (timetableLayout.periodCount + 1) - slots.length)
+  const blankCount = Math.max(0, selectedStreamsSorted.length * SCHOOL_DAYS.length * (timetableLayout.periodCount + (timetableLayout.showAfterClass ? 1 : 0)) - slots.length)
 
   async function loadHistory() {
     const { data, error: loadError } = await supabase
