@@ -7,19 +7,17 @@ import {
   SCHOOL_DAYS,
   STREAM_LABELS,
   TIMETABLE_ACTIVITIES,
-  expandAllocationStreams,
-  generateSubjectFromAllocation,
-  getAllocationPeriodsByStream,
   getConsecutivePeriodNumbers,
   getSubjectAbbreviation,
   seedSpecialPeriodsFromPreviousYear,
   suggestedStreamsForForm,
   validateManualTimetable,
-  type TeachingAllocation,
   type TimetableSlot,
 } from '../lib/timetable'
 
 type FormRow = { id: string; name: string }
+type SubjectRow = { id: string; name: string }
+type TeacherRow = { id: string; full_name: string; subject?: string | null }
 type TimetableRow = {
   id: string
   form_id: string
@@ -348,29 +346,17 @@ const EXCEL_SUBJECT_ALIASES: Record<string, string> = {
   LT: 'LITERATURE IN ENGLISH',
   HISTMA: 'HISTORY YA TANZANIA NA MAADILI',
   HISMATH: 'HISTORY YA TANZANIA NA MAADILI',
+  HISTORYYATANZANIANAMAADILI: 'HISTORY YA TANZANIA NA MAADILI',
 }
 
 function normalizeExcelSubjectKey(value: string): string {
   return value.toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Z0-9]/g, '')
 }
 
-function normalizeExcelTeacherNames(value: string): string[] {
-  return value
-    .split(/[\/&,]/)
-    .map(part => part.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim())
-    .filter(Boolean)
-}
-
 function prepareExcelImportedSlots(
   imported: ImportedExcelForm,
-  allocations: TeachingAllocation[],
-  otherPublishedSlots: TimetableSlot[],
-): {
-  slots: TimetableSlot[]
-  unmatchedLabels: string[]
-  addedDoublePairs: number
-  extendedSinglePeriods: number
-} {
+  subjects: SubjectRow[],
+): { slots: TimetableSlot[]; unmatchedLabels: string[] } {
   const unmatched = new Set<string>()
   const staged: TimetableSlot[] = []
 
@@ -379,211 +365,32 @@ function prepareExcelImportedSlots(
       staged.push(sourceSlot)
       continue
     }
-
     const sourceLabel = sourceSlot.subject_name.trim()
     const sourceKey = normalizeExcelSubjectKey(sourceLabel)
     const canonicalKey = normalizeExcelSubjectKey(EXCEL_SUBJECT_ALIASES[sourceKey] || sourceLabel)
-    const matches = allocations.filter(allocation => {
-      const allocationKey = normalizeExcelSubjectKey(allocation.subject_name)
-      const allowedStreams = expandAllocationStreams(allocation.streams)
-      return allocationKey === canonicalKey && (!allowedStreams.length || allowedStreams.includes(sourceSlot.stream))
-    })
-
-    if (matches.length !== 1) {
-      unmatched.add(sourceLabel + ' (Stream ' + sourceSlot.stream + (matches.length > 1 ? ', allocation zaidi ya moja' : ', haipo kwenye Teacher Allocation') + ')')
+    const subject = subjects.find(item => normalizeExcelSubjectKey(item.name) === canonicalKey)
+    if (!subject) {
+      unmatched.add(sourceLabel + ' (Stream ' + sourceSlot.stream + ')')
       continue
     }
-
-    const allocation = matches[0]
     staged.push({
       ...sourceSlot,
-      allocation_id: allocation.id,
-      subject_id: allocation.subject_id,
-      subject_name: allocation.subject_name,
-      teacher_profile_id: allocation.teacher_profile_id,
-      teacher_name: allocation.teacher_name,
+      allocation_id: null,
+      subject_id: subject.id,
+      subject_name: subject.name,
+      teacher_profile_id: null,
+      teacher_name: '',
     })
   }
-
-  // Never save a lesson under the original Excel subject label. Require every
-  // timetable subject to resolve to exactly one current Supabase allocation.
-  if (unmatched.size) {
-    return { slots: [], unmatchedLabels: [...unmatched].sort(), addedDoublePairs: 0, extendedSinglePeriods: 0 }
+  if (unmatched.size) return { slots: [], unmatchedLabels: [...unmatched].sort() }
+  return {
+    slots: staged.sort((a, b) =>
+      a.day_of_week - b.day_of_week ||
+      STREAM_LABELS.indexOf(a.stream) - STREAM_LABELS.indexOf(b.stream) ||
+      a.period_no - b.period_no,
+    ),
+    unmatchedLabels: [],
   }
-
-  const occupied = new Map<string, TimetableSlot>()
-  for (const slot of staged) occupied.set(cellKey(slot.stream, slot.day_of_week, slot.period_no), slot)
-
-  const quotaRemaining = new Map<string, number>()
-  for (const allocation of allocations) {
-    const requiredByStream = getAllocationPeriodsByStream(allocation, imported.streams)
-    for (const stream of imported.streams) {
-      const existing = staged.filter(slot =>
-        (slot.slot_type || 'lesson') === 'lesson' &&
-        slot.allocation_id === allocation.id &&
-        slot.stream === stream,
-      ).length
-      quotaRemaining.set(allocation.id + '::' + stream, Math.max(0, (requiredByStream[stream] || 0) - existing))
-    }
-  }
-
-  const pairOptions = new Map<number, number[]>()
-  for (const [first, second] of imported.doublePeriodPairs) {
-    pairOptions.set(first, [...(pairOptions.get(first) || []), second])
-    pairOptions.set(second, [...(pairOptions.get(second) || []), first])
-  }
-  for (const values of pairOptions.values()) values.sort((a, b) => a - b)
-
-  const teacherBusy = new Set<string>()
-  const addBusySlots = (source: TimetableSlot[]) => {
-    for (const slot of source) {
-      if ((slot.slot_type || 'lesson') !== 'lesson') continue
-      for (const teacher of normalizeExcelTeacherNames(slot.teacher_name)) {
-        teacherBusy.add(teacher + '::' + slot.day_of_week + '::' + slot.period_no)
-      }
-    }
-  }
-  addBusySlots([...staged, ...otherPublishedSlots])
-
-  const teacherCanTeach = (allocation: TeachingAllocation, day: number, periods: number[]) => {
-    const teachers = normalizeExcelTeacherNames(allocation.teacher_name)
-    return periods.every(period => teachers.every(teacher => !teacherBusy.has(teacher + '::' + day + '::' + period)))
-  }
-
-  const makeAllocationSlot = (allocation: TeachingAllocation, stream: string, day: number, periodNumber: number): TimetableSlot | null => {
-    const period = PERIODS.find(item => item.number === periodNumber)
-    if (!period) return null
-    return {
-      allocation_id: allocation.id,
-      slot_type: 'lesson',
-      activity_name: null,
-      activity_group_id: null,
-      stream,
-      day_of_week: day,
-      period_no: periodNumber,
-      start_time: period.start,
-      end_time: period.end,
-      subject_id: allocation.subject_id,
-      subject_name: allocation.subject_name,
-      teacher_profile_id: allocation.teacher_profile_id,
-      teacher_name: allocation.teacher_name,
-    }
-  }
-
-  const findUnpairedLessons = () => {
-    const paired = new Set<string>()
-    const lessonSlots = staged
-      .filter(slot => (slot.slot_type || 'lesson') === 'lesson')
-      .slice()
-      .sort((a, b) => a.day_of_week - b.day_of_week || STREAM_LABELS.indexOf(a.stream) - STREAM_LABELS.indexOf(b.stream) || a.period_no - b.period_no)
-
-    for (const slot of lessonSlots) {
-      const key = cellKey(slot.stream, slot.day_of_week, slot.period_no)
-      if (paired.has(key)) continue
-      const neighbor = (pairOptions.get(slot.period_no) || [])
-        .map(period => occupied.get(cellKey(slot.stream, slot.day_of_week, period)))
-        .find(candidate => candidate &&
-          (candidate.slot_type || 'lesson') === 'lesson' &&
-          candidate.allocation_id === slot.allocation_id &&
-          !paired.has(cellKey(candidate.stream, candidate.day_of_week, candidate.period_no)))
-      if (neighbor) {
-        paired.add(key)
-        paired.add(cellKey(neighbor.stream, neighbor.day_of_week, neighbor.period_no))
-      }
-    }
-    return lessonSlots.filter(slot => !paired.has(cellKey(slot.stream, slot.day_of_week, slot.period_no)))
-  }
-
-  let extendedSinglePeriods = 0
-  // First extend an existing single lesson into a free adjacent period. This
-  // checks both the period before and after it, but never crosses a break.
-  for (const single of findUnpairedLessons()) {
-    const remainingKey = single.allocation_id + '::' + single.stream
-    const remaining = quotaRemaining.get(remainingKey) || 0
-    if (remaining < 1) continue
-    const freeNeighbors = (pairOptions.get(single.period_no) || [])
-      .filter(period => !occupied.has(cellKey(single.stream, single.day_of_week, period)))
-      .sort((a, b) => {
-        const nextFirst = (a > single.period_no ? 0 : 1) - (b > single.period_no ? 0 : 1)
-        return nextFirst || a - b
-      })
-    const chosen = freeNeighbors.find(period => {
-      const slot = staged.find(item => item.allocation_id === single.allocation_id && item.stream === single.stream &&
-        item.day_of_week === single.day_of_week && Math.abs(item.period_no - period) === 1)
-      return !slot && teacherCanTeach(allocations.find(item => item.id === single.allocation_id)!, single.day_of_week, [period])
-    })
-    if (chosen == null) continue
-    const allocation = allocations.find(item => item.id === single.allocation_id)
-    if (!allocation) continue
-    const added = makeAllocationSlot(allocation, single.stream, single.day_of_week, chosen)
-    if (!added) continue
-    staged.push(added)
-    occupied.set(cellKey(added.stream, added.day_of_week, added.period_no), added)
-    for (const teacher of normalizeExcelTeacherNames(added.teacher_name)) {
-      teacherBusy.add(teacher + '::' + added.day_of_week + '::' + added.period_no)
-    }
-    quotaRemaining.set(remainingKey, remaining - 1)
-    extendedSinglePeriods += 1
-  }
-
-  const dayLoad = (stream: string, day: number) => staged.filter(slot =>
-    slot.stream === stream && slot.day_of_week === day && (slot.slot_type || 'lesson') === 'lesson',
-  ).length
-  const bandFor = (period: number) => period <= 4 ? 0 : period <= 8 ? 1 : 2
-  const bandLoad = (stream: string, day: number, band: number) => staged.filter(slot =>
-    slot.stream === stream && slot.day_of_week === day &&
-    (slot.slot_type || 'lesson') === 'lesson' && bandFor(slot.period_no) === band,
-  ).length
-
-  let addedDoublePairs = 0
-  // Fill only two adjacent free cells at a time. Existing lessons and special
-  // activities are never overwritten; a teacher is not booked in two streams.
-  while (true) {
-    const candidates: Array<{ allocation: TeachingAllocation; stream: string; day: number; first: number; second: number; score: number }> = []
-    for (const allocation of allocations) {
-      const teachers = normalizeExcelTeacherNames(allocation.teacher_name)
-      for (const stream of imported.streams) {
-        if ((quotaRemaining.get(allocation.id + '::' + stream) || 0) < 2) continue
-        const allowed = expandAllocationStreams(allocation.streams)
-        if (allowed.length && !allowed.includes(stream)) continue
-        for (let day = 1; day <= 5; day++) {
-          for (const [first, second] of imported.doublePeriodPairs) {
-            if (occupied.has(cellKey(stream, day, first)) || occupied.has(cellKey(stream, day, second))) continue
-            if (!teacherCanTeach(allocation, day, [first, second])) continue
-            const score =
-              dayLoad(stream, day) * 100 +
-              bandLoad(stream, day, bandFor(first)) * 30 +
-              teachers.length * 0.01 +
-              day * 0.001 +
-              first * 0.0001
-            candidates.push({ allocation, stream, day, first, second, score })
-          }
-        }
-      }
-    }
-    candidates.sort((a, b) => a.score - b.score)
-    const best = candidates[0]
-    if (!best) break
-    const firstSlot = makeAllocationSlot(best.allocation, best.stream, best.day, best.first)
-    const secondSlot = makeAllocationSlot(best.allocation, best.stream, best.day, best.second)
-    if (!firstSlot || !secondSlot) break
-    staged.push(firstSlot, secondSlot)
-    occupied.set(cellKey(best.stream, best.day, best.first), firstSlot)
-    occupied.set(cellKey(best.stream, best.day, best.second), secondSlot)
-    for (const period of [best.first, best.second]) {
-      for (const teacher of normalizeExcelTeacherNames(best.allocation.teacher_name)) {
-        teacherBusy.add(teacher + '::' + best.day + '::' + period)
-      }
-    }
-    const remainingKey = best.allocation.id + '::' + best.stream
-    quotaRemaining.set(remainingKey, (quotaRemaining.get(remainingKey) || 0) - 2)
-    addedDoublePairs += 1
-  }
-
-  const slots = staged.sort((a, b) =>
-    a.day_of_week - b.day_of_week || STREAM_LABELS.indexOf(a.stream) - STREAM_LABELS.indexOf(b.stream) || a.period_no - b.period_no,
-  )
-  return { slots, unmatchedLabels: [], addedDoublePairs, extendedSinglePeriods }
 }
 
 export default function TimetableManagement() {
@@ -592,7 +399,9 @@ export default function TimetableManagement() {
   const [formId, setFormId] = useState('')
   const [academicYear, setAcademicYear] = useState(DEFAULT_YEAR)
   const [selectedStreams, setSelectedStreams] = useState<string[]>([])
-  const [allocations, setAllocations] = useState<TeachingAllocation[]>([])
+  const [subjects, setSubjects] = useState<SubjectRow[]>([])
+  const [teachers, setTeachers] = useState<TeacherRow[]>([])
+  const [selectedTeacherId, setSelectedTeacherId] = useState('')
   const [slots, setSlots] = useState<TimetableSlot[]>([])
   const [otherPublishedSlots, setOtherPublishedSlots] = useState<TimetableSlot[]>([])
   const [editorReady, setEditorReady] = useState(false)
@@ -613,23 +422,12 @@ export default function TimetableManagement() {
   const [customActivity, setCustomActivity] = useState('')
   const [specialPeriodCount, setSpecialPeriodCount] = useState(1)
   const [specialStreams, setSpecialStreams] = useState<string[]>([])
-  const [generatorOpen, setGeneratorOpen] = useState(false)
-  const [generatorAllocationId, setGeneratorAllocationId] = useState('')
-  const [generatorStreams, setGeneratorStreams] = useState<string[]>([])
-  const [generatingSubject, setGeneratingSubject] = useState(false)
   const [excelImportPreview, setExcelImportPreview] = useState<ExcelImportPreview | null>(null)
   const [readingExcel, setReadingExcel] = useState(false)
   const [importingExcel, setImportingExcel] = useState(false)
 
   const selectedForm = forms.find(form => form.id === formId)
   const selectedStreamsSorted = useMemo(() => [...selectedStreams].sort(streamSort), [selectedStreams])
-  const generatorAllocation = allocations.find(item => item.id === generatorAllocationId)
-  const generatorAllowedStreams = generatorAllocation
-    ? expandAllocationStreams(generatorAllocation.streams)
-    : []
-  const generatorPeriodsByStream = generatorAllocation
-    ? getAllocationPeriodsByStream(generatorAllocation, generatorStreams)
-    : {}
   const latestDraftRef = useRef({ formId, academicYear, streams: selectedStreamsSorted, slots })
   latestDraftRef.current = { formId, academicYear, streams: selectedStreamsSorted, slots }
   const editorReadyRef = useRef(editorReady)
@@ -641,18 +439,8 @@ export default function TimetableManagement() {
   }, [slots])
 
   const validation = useMemo(
-    () => validateManualTimetable(allocations, selectedStreamsSorted, slots, otherPublishedSlots),
-    [allocations, selectedStreamsSorted, slots, otherPublishedSlots],
-  )
-
-  const usedAllocations = useMemo(() => {
-    const ids = new Set(slots.filter(slot => (slot.slot_type || 'lesson') === 'lesson').map(slot => slot.allocation_id).filter(Boolean))
-    return allocations.filter(item => ids.has(item.id))
-  }, [allocations, slots])
-
-  const unlinkedTeachers = useMemo(
-    () => [...new Set(usedAllocations.filter(item => !item.teacher_profile_id).map(item => item.teacher_name))],
-    [usedAllocations],
+    () => validateManualTimetable(selectedStreamsSorted, slots, otherPublishedSlots),
+    [selectedStreamsSorted, slots, otherPublishedSlots],
   )
 
   const lessonCount = slots.filter(slot => (slot.slot_type || 'lesson') === 'lesson').length
@@ -667,17 +455,6 @@ export default function TimetableManagement() {
       .limit(40)
     if (loadError) throw loadError
     setHistory((data || []) as TimetableRow[])
-  }
-
-  async function loadAllocations(targetFormId: string, targetYear: string) {
-    const { data, error: allocationError } = await supabase
-      .from('teaching_allocations_2027')
-      .select('id,form_id,teacher_profile_id,teacher_name,subject_id,subject_name,periods_per_week,streams,academic_year')
-      .eq('form_id', targetFormId)
-      .eq('academic_year', targetYear)
-      .order('subject_name')
-    if (allocationError) throw allocationError
-    return (data || []) as TeachingAllocation[]
   }
 
   async function loadOtherPublishedSlots(targetFormId: string, targetYear: string) {
@@ -704,10 +481,25 @@ export default function TimetableManagement() {
       setLoading(true)
       setError('')
       try {
-        const { data, error: formsError } = await supabase.from('forms').select('id,name').order('name')
+        const [{ data: formData, error: formsError }, { data: subjectData, error: subjectError }] = await Promise.all([
+          supabase.from('forms').select('id,name').order('name'),
+          supabase.from('subjects').select('id,name').order('name'),
+        ])
         if (formsError) throw formsError
+        if (subjectError) throw subjectError
         if (!active) return
-        setForms((data || []) as FormRow[])
+        setForms((formData || []) as FormRow[])
+        setSubjects(((subjectData || []) as SubjectRow[]).map(subject =>
+          normalizeExcelSubjectKey(subject.name) === 'HISTORIAYATANZANIANAMAADILI'
+            ? { ...subject, name: 'HISTORY YA TANZANIA NA MAADILI' }
+            : subject,
+        ))
+        const { data: teacherData, error: teacherError } = await supabase
+          .from('profiles')
+          .select('id,full_name,subject')
+          .eq('role', 'Mwalimu')
+          .order('full_name')
+        if (!teacherError) setTeachers((teacherData || []) as TeacherRow[])
         await loadHistory()
       } catch (err) {
         if (active) setError(formatError(err, 'Imeshindikana kupakia taarifa za ratiba.'))
@@ -723,7 +515,7 @@ export default function TimetableManagement() {
     draftContextRef.current += 1
     lastSavedDraftRef.current = null
     setEditorReady(false)
-    setAllocations([])
+    setSelectedTeacherId('')
     setSlots([])
     setOtherPublishedSlots([])
     setSavedId(null)
@@ -763,77 +555,6 @@ export default function TimetableManagement() {
       : [...current, stream].sort(streamSort))
   }
 
-  function openSubjectGenerator() {
-    setGeneratorAllocationId('')
-    setGeneratorStreams([...selectedStreamsSorted])
-    setGeneratorOpen(true)
-    setError('')
-  }
-
-  function chooseGeneratorAllocation(nextId: string) {
-    const allocation = allocations.find(item => item.id === nextId)
-    const allowed = allocation ? expandAllocationStreams(allocation.streams) : []
-    const defaults = selectedStreamsSorted.filter(stream => !allowed.length || allowed.includes(stream))
-    setGeneratorAllocationId(nextId)
-    setGeneratorStreams(defaults)
-  }
-
-  function toggleGeneratorStream(stream: string) {
-    const allocation = generatorAllocation
-    const allowed = allocation ? expandAllocationStreams(allocation.streams) : []
-    if (allowed.length && !allowed.includes(stream)) return
-    setGeneratorStreams(current => current.includes(stream)
-      ? current.filter(item => item !== stream)
-      : [...current, stream].sort(streamSort))
-  }
-
-  function generateSelectedSubject() {
-    if (!generatorAllocation) {
-      setError('Chagua somo kutoka Teacher Allocation kwanza.')
-      return
-    }
-    if (!generatorStreams.length) {
-      setError('Chagua angalau mkondo mmoja.')
-      return
-    }
-    if (!Number.isFinite(Number(generatorAllocation.periods_per_week)) || Number(generatorAllocation.periods_per_week) <= 0) {
-      setError(generatorAllocation.subject_name + ' haina idadi sahihi ya vipindi kwa wiki kwenye Teacher Allocation.')
-      return
-    }
-    if (Number(generatorAllocation.periods_per_week) % 2 !== 0) {
-      setError(generatorAllocation.subject_name + ': idadi ya vipindi kwenye Teacher Allocation lazima iwe shufwa kwa sababu mfumo hupanga vipindi viwili vinavyofuatana tu.')
-      return
-    }
-
-    setGeneratingSubject(true)
-    setError('')
-    try {
-      const generated = generateSubjectFromAllocation(
-        generatorAllocation,
-        generatorStreams,
-        slots,
-        otherPublishedSlots,
-      )
-      if (generated.error) {
-        setError(generated.error + ' Ratiba haikubadilishwa.')
-        return
-      }
-      setSlots(generated.slots)
-      setGeneratorOpen(false)
-      const summary = Object.entries(generated.perStream)
-        .map(([stream, data]) => 'Stream ' + stream + ': ' + (data.alreadyScheduled + data.added) + '/' + data.required)
-        .join(' · ')
-      setNotice(
-        generated.added
-          ? generatorAllocation.subject_name + ' imepangwa. Vipindi vipya: ' + generated.added + '. ' + summary + '. Mabadiliko yanahifadhiwa Supabase kiotomatiki.'
-          : generatorAllocation.subject_name + ' tayari imetimiza idadi ya vipindi kwenye mikondo uliyochagua. ' + summary + '.',
-      )
-    } catch (err) {
-      setError(formatError(err, 'Imeshindikana kuzalisha somo.'))
-    } finally {
-      setGeneratingSubject(false)
-    }
-  }
 
   async function startNewTimetable() {
     draftContextRef.current += 1
@@ -855,11 +576,7 @@ export default function TimetableManagement() {
     setError('')
     setNotice('')
     try {
-      const [source, existing] = await Promise.all([
-        loadAllocations(formId, academicYear),
-        loadOtherPublishedSlots(formId, academicYear),
-      ])
-      setAllocations(source)
+      const existing = await loadOtherPublishedSlots(formId, academicYear)
       setOtherPublishedSlots(existing)
       const formName = forms.find(item => item.id === formId)?.name || ''
       const seededSpecials = seedSpecialPeriodsFromPreviousYear(formName, selectedStreamsSorted, [])
@@ -867,15 +584,12 @@ export default function TimetableManagement() {
       setSavedId(null)
       draftIdRef.current = null
       setEditorReady(true)
-      const allocationMessage = source.length
-        ? 'Teacher Allocation ' + source.length + ' zimepakiwa.'
-        : 'Hakuna Teacher Allocation ya mwaka huu; ongeza allocation ili kuzalisha masomo.'
       const specialMessage = seededSpecials.added
         ? ' Vipindi maalumu ' + seededSpecials.added + ' vimewekwa kutoka Excel ya 2026.'
         : ' Hakuna kipindi maalumu cha Excel kilichopatikana kwa kidato hiki.'
-      setNotice(allocationMessage + specialMessage + (seededSpecials.conflicts.length
+      setNotice('Orodha ya masomo imepakiwa. Mwalimu ni hiari na unaweza kumuweka wakati wowote. ' + specialMessage + (seededSpecials.conflicts.length
         ? ' Migongano ya template: ' + seededSpecials.conflicts.join(' ')
-        : ' Sasa unaweza kuzalisha somo moja moja kwa Teacher Allocation.'))
+        : ' Bonyeza kisanduku kuchagua somo moja kwa moja.'))
     } catch (err) {
       setError(formatError(err, 'Imeshindikana kufungua timetable tupu.'))
     } finally {
@@ -925,14 +639,16 @@ export default function TimetableManagement() {
       setError('Weka mwaka wa sasa wa tarakimu nne kabla ya kuingiza Excel.')
       return
     }
+    if (!subjects.length) {
+      setError('Orodha ya masomo haijapakiwa. Hakiki muunganisho kisha jaribu tena.')
+      return
+    }
     setImportingExcel(true)
     setError('')
     setNotice('')
     const completed: string[] = []
     const failed: ImportedExcelForm[] = []
     const issues: string[] = []
-    let totalAddedDoublePairs = 0
-    let totalExtendedPeriods = 0
     try {
       for (const imported of excelImportPreview.forms) {
         const matchedForm = forms.find(item => normalizeFormLookup(item.name) === imported.formKey)
@@ -946,24 +662,15 @@ export default function TimetableManagement() {
           failed.push(imported)
           continue
         }
-
-        const targetAllocations = await loadAllocations(matchedForm.id, academicYear)
-        if (!targetAllocations.length) {
-          issues.push(imported.sheetName + ': hakuna Teacher Allocation ya mwaka ' + academicYear + '. Weka Teacher Allocation kwanza.')
-          failed.push(imported)
-          continue
-        }
-        const otherPublishedSlots = await loadOtherPublishedSlots(matchedForm.id, academicYear)
-        const prepared = prepareExcelImportedSlots(imported, targetAllocations, otherPublishedSlots)
+        const prepared = prepareExcelImportedSlots(imported, subjects)
         if (prepared.unmatchedLabels.length) {
-          issues.push(imported.sheetName + ': masomo haya hayakuweza kuunganishwa na Teacher Allocation ya Supabase: ' +
-            prepared.unmatchedLabels.join(', ') + '. Rekebisha majina/Teacher Allocation kisha pakia tena Excel.')
+          issues.push(imported.sheetName + ': masomo haya hayapo kwenye orodha rasmi ya masomo: ' +
+            prepared.unmatchedLabels.join(', ') + '. Ongeza/rekebisha somo kwenye orodha ya masomo kisha pakia Excel tena.')
           failed.push(imported)
           continue
         }
-
         const payload = prepared.slots.map(slot => ({
-          allocation_id: slot.allocation_id,
+          allocation_id: null,
           slot_type: slot.slot_type || 'lesson',
           activity_name: slot.activity_name || null,
           activity_group_id: slot.activity_group_id || null,
@@ -974,8 +681,8 @@ export default function TimetableManagement() {
           end_time: slot.end_time,
           subject_id: slot.subject_id,
           subject_name: slot.subject_name,
-          teacher_profile_id: slot.teacher_profile_id,
-          teacher_name: slot.teacher_name || '',
+          teacher_profile_id: null,
+          teacher_name: '',
         }))
         const { data, error: saveError } = await supabase.functions.invoke('mwiseco-admin-api', {
           body: {
@@ -990,8 +697,6 @@ export default function TimetableManagement() {
         if (saveError) throw saveError
         if (!data?.ok || !data?.id) throw new Error(data?.error || 'Imeshindikana kuhifadhi ' + imported.sheetName + '.')
         completed.push(matchedForm.name)
-        totalAddedDoublePairs += prepared.addedDoublePairs
-        totalExtendedPeriods += prepared.extendedSinglePeriods
       }
       await loadHistory()
       if (failed.length) {
@@ -1002,9 +707,8 @@ export default function TimetableManagement() {
         setExcelImportPreview(null)
         setNotice(
           'Excel imeingizwa kikamilifu. Draft zimeundwa kwa ' + completed.join(', ') + ' kwa mwaka ' + academicYear +
-          '. Mfumo umeongeza ' + totalAddedDoublePairs + ' jozi mpya za double na kuunganisha ' + totalExtendedPeriods +
-          ' vipindi vya pekee na jirani yake. Majina ya masomo na walimu yametoka Teacher Allocation ya Supabase. ' +
-          'Fungua Draft kwenye Historia ili kuhariri kabla ya Publish.',
+          '. Masomo yametambuliwa kutoka kwenye orodha rasmi ya shule; walimu hawakulazimishwa kuwekwa. ' +
+          'Fungua Draft kwenye Historia ili kuhariri na kuongeza walimu kwa hiari kabla ya Publish.',
         )
       }
     } catch (err) {
@@ -1021,8 +725,7 @@ export default function TimetableManagement() {
     setError('')
     setNotice('')
     try {
-      const [source, other, slotResult] = await Promise.all([
-        loadAllocations(row.form_id, row.academic_year),
+      const [other, slotResult] = await Promise.all([
         loadOtherPublishedSlots(row.form_id, row.academic_year),
         supabase
           .from('timetable_slots')
@@ -1035,7 +738,6 @@ export default function TimetableManagement() {
       setFormId(row.form_id)
       setAcademicYear(row.academic_year)
       setSelectedStreams((row.streams || []).slice().sort(streamSort))
-      setAllocations(source)
       setOtherPublishedSlots(other)
       const formName = forms.find(item => item.id === row.form_id)?.name || ''
       const seededSpecials = seedSpecialPeriodsFromPreviousYear(
@@ -1068,6 +770,7 @@ export default function TimetableManagement() {
     setModalTab(period === AFTER_CLASS_PERIOD || existing?.slot_type === 'activity' ? 'activity' : 'lesson')
     setSubjectSearch('')
     setCustomActivity(existing?.slot_type === 'activity' ? (existing.activity_name || existing.subject_name || '') : '')
+    setSelectedTeacherId(existing?.teacher_profile_id || '')
     setSpecialPeriodCount(Math.max(1, new Set(existingGroup.map(slot => slot.period_no)).size))
     setSpecialStreams(existingGroup.length ? [...new Set(existingGroup.map(slot => slot.stream))].sort(streamSort) : [stream])
     setError('')
@@ -1090,34 +793,18 @@ export default function TimetableManagement() {
     setError('')
   }
 
-  function chooseLesson(allocation: TeachingAllocation) {
+  function chooseLesson(subject: SubjectRow) {
     if (!activeCell) return
     const period = PERIODS.find(item => item.number === activeCell.period)
     if (!period) return
-    const allowed = expandAllocationStreams(allocation.streams)
-    if (allowed.length && !allowed.includes(activeCell.stream)) {
-      setError(allocation.subject_name + ' haijaidhinishwa kwa Stream ' + activeCell.stream + ' kwenye Teacher Allocation.')
-      return
-    }
+    const teacher = teachers.find(item => item.id === selectedTeacherId)
     replaceCell({
-      allocation_id: allocation.id, slot_type: 'lesson', activity_name: null, activity_group_id: null,
+      allocation_id: null, slot_type: 'lesson', activity_name: null, activity_group_id: null,
       stream: activeCell.stream, day_of_week: activeCell.day, period_no: activeCell.period,
-      start_time: period.start, end_time: period.end, subject_id: allocation.subject_id,
-      subject_name: allocation.subject_name, teacher_profile_id: allocation.teacher_profile_id,
-      teacher_name: allocation.teacher_name,
+      start_time: period.start, end_time: period.end, subject_id: subject.id,
+      subject_name: subject.name, teacher_profile_id: teacher?.id || null,
+      teacher_name: teacher?.full_name || '',
     })
-    const nextNumbers = getConsecutivePeriodNumbers(activeCell.period, 2)
-    const nextPeriod = nextNumbers.length === 2 ? PERIODS.find(item => item.number === nextNumbers[1]) : undefined
-    const nextKey = nextPeriod ? cellKey(activeCell.stream, activeCell.day, nextPeriod.number) : ''
-    if (nextPeriod && Number(allocation.periods_per_week || 0) >= 2 && !slotsByCell.has(nextKey)) {
-      setSlots(current => current.some(slot => cellKey(slot.stream, slot.day_of_week, slot.period_no) === nextKey)
-        ? current
-        : [...current, { allocation_id: allocation.id, slot_type: 'lesson', activity_name: null, activity_group_id: null,
-            stream: activeCell.stream, day_of_week: activeCell.day, period_no: nextPeriod.number,
-            start_time: nextPeriod.start, end_time: nextPeriod.end, subject_id: allocation.subject_id,
-            subject_name: allocation.subject_name, teacher_profile_id: allocation.teacher_profile_id, teacher_name: allocation.teacher_name }])
-      setNotice(allocation.subject_name + ' imewekwa kwenye vipindi viwili vinavyofuatana bila kuvuka Break au Lunch. Inahifadhiwa kiotomatiki.')
-    }
   }
 
   function chooseActivity(activityName: string) {
@@ -1249,7 +936,7 @@ export default function TimetableManagement() {
       }
       const latestSlots = latestDraftRef.current.slots
       const latestOtherSlots = await loadOtherPublishedSlots(formId, academicYear)
-      const latestValidation = validateManualTimetable(allocations, selectedStreamsSorted, latestSlots, latestOtherSlots)
+      const latestValidation = validateManualTimetable(selectedStreamsSorted, latestSlots, latestOtherSlots)
       setOtherPublishedSlots(latestOtherSlots)
       if (latestValidation.errors.length) {
         setError('Ratiba imepata mgongano mpya au taarifa zisizo sahihi. Rekebisha kabla ya Publish.')
@@ -1541,15 +1228,10 @@ export default function TimetableManagement() {
     ? slotsByCell.get(cellKey(activeCell.stream, activeCell.day, activeCell.period))
     : undefined
 
-  const visibleAllocations = useMemo(() => {
+  const visibleSubjects = useMemo(() => {
     const query = subjectSearch.trim().toLowerCase()
-    return allocations.filter(item => {
-      const allowed = expandAllocationStreams(item.streams)
-      const canTeachStream = !allowed.length || !activeCell || allowed.includes(activeCell.stream)
-      const matches = !query || (item.subject_name + ' ' + item.teacher_name).toLowerCase().includes(query)
-      return canTeachStream && matches
-    })
-  }, [allocations, activeCell, subjectSearch])
+    return subjects.filter(item => !query || item.name.toLowerCase().includes(query))
+  }, [subjects, subjectSearch])
 
   const statusClass = (status: TimetableRow['status']) => ({
     draft: 'bg-amber-50 text-amber-800',
@@ -1584,7 +1266,7 @@ export default function TimetableManagement() {
         {renderGrid(true)}
         <div className="mt-2 flex items-center justify-between border border-slate-200 px-2 py-1 text-[8px]">
           <span>■ TEACHER CLASH - requires timetable review</span>
-          <span>■ SPECIAL ACTIVITY / ALLOCATION CONFIRMATION</span>
+          <span>■ SPECIAL ACTIVITY / OPTIONAL TEACHER ASSIGNMENT</span>
           <span>Day labels, streams and lesson cells grouped from the selected form timetable.</span>
         </div>
         <p className="mt-2 text-[8px] text-slate-500">
@@ -1656,7 +1338,7 @@ export default function TimetableManagement() {
               <div>
                 <h3 className="text-base font-extrabold text-[#102b4e]">Tengeneza Timetable kwa Kutumia Excel</h3>
                 <p className="mt-1 max-w-3xl text-sm leading-6 text-slate-600">
-                  Pakia Excel ya mwaka uliopita. Excel itatumika kutambua kidato, mikondo, siku na nafasi za vipindi pekee. Majina ya masomo na walimu yatachukuliwa Teacher Allocation ya Supabase, na mfumo utajaza nafasi huru kwa jozi za vipindi vinavyofuatana bila kuvuka Break/Lunch. Mwaka utabadilishwa kuwa {academicYear}.
+                  Pakia Excel ya mwaka uliopita. Mfumo utatambua kidato, mikondo, siku, vipindi na masomo moja kwa moja kutoka kwenye orodha rasmi ya shule. Walimu ni hiari na wanaweza kuongezwa baadaye. Break na Lunch vitaheshimiwa; mwaka utabadilishwa kuwa {academicYear}.
                 </p>
               </div>
               <label className="inline-flex cursor-pointer items-center justify-center rounded-xl bg-[#102b4e] px-4 py-3 text-sm font-bold text-white hover:bg-blue-900">
@@ -1704,7 +1386,7 @@ export default function TimetableManagement() {
                   </button>
                 </div>
                 <p className="mt-3 text-xs leading-5 text-slate-500">
-                  Mfumo hauhifadhi majina ya masomo kutoka Excel. Kila somo lazima lipatikane kwenye Teacher Allocation ya mwaka uliochagua; vipindi vipya vinaongezwa kwa jozi mbili zilizo wazi na zenye kufuatana. Break na Lunch hazivukiwi.
+                  Kila somo la Excel lazima litambulike kwenye orodha rasmi ya masomo. Masomo yasiyotambulika yataonyeshwa hapa ili uyakague. Teacher Allocation haihitajiki, na hakuna mwalimu atakayepangiwa moja kwa moja. Break na Lunch hazivukiwi.
                 </p>
               </div>
             )}
@@ -1743,17 +1425,11 @@ export default function TimetableManagement() {
                 <div className="flex flex-wrap items-center gap-2 text-xs">
                   <span className="rounded-lg bg-slate-100 px-3 py-2">Vipindi maalumu: Excel 2026</span>
                   <span className="rounded-lg bg-amber-50 px-3 py-2 text-amber-800">Break na Lunch: pamoja</span>
-                  <button
-                    type="button"
-                    disabled={!allocations.length}
-                    onClick={openSubjectGenerator}
-                    className="rounded-lg bg-[#102b4e] px-4 py-2.5 text-xs font-bold text-white hover:bg-blue-900 disabled:cursor-not-allowed disabled:opacity-40"
-                  >Generate by Using Teacher Allocation</button>
                 </div>
               </div>
               {renderGrid(false)}
               <div className="mt-3 flex flex-wrap gap-3 text-xs text-slate-500">
-                <span>■ Somo na mwalimu</span>
+                <span>■ Somo (mwalimu ni hiari)</span>
                 <span className="text-amber-700">■ Shughuli maalumu</span>
                 <span>— Bado hakuna kilichopangwa</span>
                 <span>Bonyeza kisanduku kuhariri au kufuta.</span>
@@ -1795,11 +1471,6 @@ export default function TimetableManagement() {
                   Hakuna mgongano wa mwalimu au warning iliyogunduliwa kwenye ratiba hii.
                 </div>
               )}
-              {unlinkedTeachers.length > 0 && (
-                <p className="mt-3 text-xs text-slate-500">
-                  Walimu ambao bado hawajaunganishwa na Teacher App: {unlinkedTeachers.join(' · ')}. Majina yao yataonekana kwenye ratiba, lakini kuonyesha ratiba binafsi kwa akaunti za walimu kutahitaji Teacher Profile ID.
-                </p>
-              )}
               {savedId && <p className="mt-3 text-xs text-slate-500">Saved Draft ID: {savedId}</p>}
             </section>
           </>
@@ -1835,97 +1506,6 @@ export default function TimetableManagement() {
         </section>
       </div>
 
-      {generatorOpen && (
-        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-950/60 p-3 sm:p-6" onMouseDown={event => { if (event.target === event.currentTarget) setGeneratorOpen(false) }}>
-          <div role="dialog" aria-modal="true" aria-labelledby="allocation-generator-title" className="flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
-            <header className="flex items-start justify-between gap-3 bg-[#102b4e] px-5 py-4 text-white">
-              <div>
-                <p className="text-[10px] font-bold uppercase tracking-widest text-amber-300">{selectedForm?.name || 'Kidato'} · {academicYear}</p>
-                <h2 id="allocation-generator-title" className="mt-1 text-lg font-extrabold">Generate by Using Teacher Allocation</h2>
-                <p className="mt-1 text-xs text-blue-100">Chagua somo na mikondo. Mfumo utajaza nafasi zilizo wazi bila kugusa vipindi maalumu.</p>
-              </div>
-              <button onClick={() => setGeneratorOpen(false)} className="rounded-lg bg-white/10 px-3 py-2 text-sm font-bold hover:bg-white/20">Funga ✕</button>
-            </header>
-
-            <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
-              <label className="block">
-                <span className="mb-1.5 block text-xs font-bold uppercase tracking-wide text-slate-600">Somo kutoka Teacher Allocation</span>
-                <select
-                  value={generatorAllocationId}
-                  onChange={event => chooseGeneratorAllocation(event.target.value)}
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-sm outline-none focus:border-blue-500"
-                >
-                  <option value="">Chagua somo...</option>
-                  {allocations.map(item => (
-                    <option key={item.id} value={item.id}>
-                      {item.subject_name} — {item.teacher_name} ({item.periods_per_week ?? '—'} vipindi)
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              {generatorAllocation && (
-                <>
-                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                    <p className="text-xs font-extrabold uppercase tracking-wide text-slate-500">Taarifa za allocation</p>
-                    <p className="mt-1 text-sm font-bold text-slate-900">{generatorAllocation.subject_name}</p>
-                    <p className="mt-1 text-xs text-slate-600">Mwalimu: {generatorAllocation.teacher_name}</p>
-                    <p className="mt-1 text-xs font-semibold text-blue-800">Teacher Allocation: {generatorAllocation.periods_per_week ?? 0} vipindi = {Math.floor(Number(generatorAllocation.periods_per_week || 0) / 2)} vipindi vya ratiba (jozi).</p>
-                    {Number(generatorAllocation.periods_per_week || 0) % 2 !== 0 && <p className="mt-1 text-xs font-bold text-red-700">Idadi lazima iwe shufwa ili kupanga kwa jozi. Rekebisha Teacher Allocation kwanza.</p>}
-                    <p className="mt-1 text-xs text-slate-600">Jumla ya allocation: {generatorAllocation.periods_per_week ?? '—'} vipindi kwa wiki</p>
-                    <p className="mt-1 text-xs text-slate-600">Wigo wa mikondo: {generatorAllowedStreams.length ? generatorAllowedStreams.join(', ') : 'Haujaainishwa — tumia mikondo utakayochagua hapa.'}</p>
-                  </div>
-
-                  <div>
-                    <p className="mb-2 text-xs font-extrabold uppercase tracking-wide text-slate-700">Chagua mikondo ya kuzalisha</p>
-                    <div className="flex flex-wrap gap-2">
-                      {selectedStreamsSorted.map(stream => {
-                        const allowed = !generatorAllowedStreams.length || generatorAllowedStreams.includes(stream)
-                        const checked = generatorStreams.includes(stream)
-                        return (
-                          <label key={stream} className={'flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-bold ' + (checked ? 'border-blue-700 bg-blue-700 text-white' : 'border-slate-300 bg-white text-slate-600') + (!allowed ? ' opacity-40' : '')}>
-                            <input type="checkbox" checked={checked} disabled={!allowed} onChange={() => toggleGeneratorStream(stream)} />
-                            Stream {stream}
-                          </label>
-                        )
-                      })}
-                    </div>
-                  </div>
-
-                  <div className="rounded-xl border border-blue-100 bg-blue-50 p-3">
-                    <p className="text-xs font-extrabold uppercase tracking-wide text-blue-900">Vipindi vitakavyopangwa</p>
-                    {generatorStreams.length ? (
-                      <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
-                        {generatorStreams.map(stream => {
-                          const required = generatorPeriodsByStream[stream] || 0
-                          const already = slots.filter(slot => (slot.slot_type || 'lesson') === 'lesson' && slot.allocation_id === generatorAllocation.id && slot.stream === stream).length
-                          return (
-                            <div key={stream} className="rounded-lg bg-white px-3 py-2">
-                              <p className="text-xs font-bold text-slate-700">Stream {stream}</p>
-                              <p className="mt-1 text-lg font-extrabold text-[#102b4e]">{Math.max(0, required - already)} <span className="text-xs font-semibold text-slate-500">vipya</span></p>
-                              <p className="text-[10px] text-slate-500">{already}/{required} vimepangwa</p>
-                            </div>
-                          )
-                        })}
-                      </div>
-                    ) : <p className="mt-2 text-sm text-slate-600">Chagua angalau mkondo mmoja.</p>}
-                    <p className="mt-3 text-xs leading-5 text-blue-900">Vipindi vya Teacher Allocation vinahesabiwa kwa jozi: vipindi 6 = vipindi 3 vya ratiba, kila kimoja kikiwa na vipindi viwili vinavyofuatana. Hakuna kipindi cha somo kitakachopangwa peke yake. Mfumo hauvuki Break/Lunch, hauingii kwenye shughuli maalumu, na humzuia mwalimu kufundisha mikondo miwili kwa muda mmoja.</p>
-                  </div>
-                </>
-              )}
-            </div>
-
-            <footer className="flex flex-wrap justify-end gap-2 border-t border-slate-200 bg-slate-50 px-4 py-3">
-              <button onClick={() => setGeneratorOpen(false)} className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-700">Ghairi</button>
-              <button
-                disabled={generatingSubject || !generatorAllocation || !generatorStreams.length}
-                onClick={generateSelectedSubject}
-                className="rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-40"
-              >{generatingSubject ? 'Inazalisha...' : 'Generate Selected Subject'}</button>
-            </footer>
-          </div>
-        </div>
-      )}
 
       {activeCell && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-3 sm:p-6" onMouseDown={event => { if (event.target === event.currentTarget) setActiveCell(null) }}>
@@ -1950,7 +1530,7 @@ export default function TimetableManagement() {
                   <div>
                     <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Kilichopo sasa</p>
                     <p className="mt-1 text-sm font-bold text-slate-900">{existingActiveSlot.slot_type === 'activity' ? (existingActiveSlot.activity_name || existingActiveSlot.subject_name) : existingActiveSlot.subject_name}</p>
-                    {existingActiveSlot.teacher_name && <p className="text-xs text-slate-500">{existingActiveSlot.teacher_name}</p>}
+                    {existingActiveSlot.teacher_name && <p className="text-xs text-slate-500">Mwalimu: {existingActiveSlot.teacher_name}</p>}
                   </div>
                   <button onClick={() => replaceCell(null)} className="rounded-lg border border-red-200 bg-white px-3 py-2 text-xs font-bold text-red-700 hover:bg-red-50">Futa kwenye kisanduku</button>
                 </div>
@@ -1959,31 +1539,31 @@ export default function TimetableManagement() {
               {modalTab === 'lesson' ? (
                 <>
                   <label className="block">
-                    <span className="mb-1.5 block text-xs font-bold uppercase tracking-wide text-slate-600">Tafuta somo au mwalimu</span>
-                    <input value={subjectSearch} onChange={event => setSubjectSearch(event.target.value)} placeholder="Mfano: Mathematics au jina la mwalimu" className="w-full rounded-xl border border-slate-300 px-3 py-3 text-sm outline-none focus:border-blue-500" />
+                    <span className="mb-1.5 block text-xs font-bold uppercase tracking-wide text-slate-600">Tafuta somo</span>
+                    <input value={subjectSearch} onChange={event => setSubjectSearch(event.target.value)} placeholder="Mfano: Mathematics, Biology au Kiswahili" className="w-full rounded-xl border border-slate-300 px-3 py-3 text-sm outline-none focus:border-blue-500" />
                   </label>
-                  {visibleAllocations.length ? (
+                  <label className="block">
+                    <span className="mb-1.5 block text-xs font-bold uppercase tracking-wide text-slate-600">Mwalimu (hiari)</span>
+                    <select value={selectedTeacherId} onChange={event => setSelectedTeacherId(event.target.value)} className="w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-sm outline-none focus:border-blue-500">
+                      <option value="">Usimpangie mwalimu kwa sasa</option>
+                      {teachers.map(teacher => <option key={teacher.id} value={teacher.id}>{teacher.full_name}{teacher.subject ? ' — ' + teacher.subject : ''}</option>)}
+                    </select>
+                  </label>
+                  {visibleSubjects.length ? (
                     <div className="grid gap-2 sm:grid-cols-2">
-                      {visibleAllocations.map(allocation => {
-                        const allocationStreams = expandAllocationStreams(allocation.streams)
-                        return (
-                          <button key={allocation.id} onClick={() => chooseLesson(allocation)} className="rounded-xl border border-slate-200 p-3 text-left transition hover:border-blue-400 hover:bg-blue-50">
-                            <span className="block text-sm font-extrabold text-[#102b4e]">{allocation.subject_name}</span>
-                            <span className="mt-1 block text-xs text-slate-600">{allocation.teacher_name}</span>
-                            <span className="mt-2 flex flex-wrap gap-1 text-[10px] text-slate-500">
-                              <span className="rounded bg-slate-100 px-1.5 py-1">{allocation.periods_per_week ?? '—'} vipindi/wiki</span>
-                              <span className="rounded bg-slate-100 px-1.5 py-1">{allocationStreams.length ? allocationStreams.join(', ') : 'Stream haijaainishwa'}</span>
-                            </span>
-                          </button>
-                        )
-                      })}
+                      {visibleSubjects.map(subject => (
+                        <button key={subject.id} onClick={() => chooseLesson(subject)} className="rounded-xl border border-slate-200 p-3 text-left transition hover:border-blue-400 hover:bg-blue-50">
+                          <span className="block text-sm font-extrabold text-[#102b4e]">{subject.name}</span>
+                          <span className="mt-1 block text-xs text-slate-500">Chagua somo hili kwa {activeCell.stream}</span>
+                        </button>
+                      ))}
                     </div>
                   ) : (
                     <p className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-sm text-slate-500">
-                      Hakuna somo linalolingana na mkondo huu. Hakiki Teacher Allocation ya kidato hiki.
+                      Hakuna somo linalolingana na utafutaji. Hakiki orodha rasmi ya masomo.
                     </p>
                   )}
-                  <p className="text-xs leading-5 text-slate-500">Masomo yanatoka kwenye Teacher Allocation ya kidato na mwaka uliochagua. Mwalimu asiye na Stream kwenye allocation ataonekana na warning ili Secretary ahakiki.</p>
+                  <p className="text-xs leading-5 text-slate-500">Masomo yanatoka kwenye orodha rasmi ya shule. Mwalimu ni hiari; ukimchagua, mfumo utakagua migongano ya muda kabla ya Publish.</p>
                 </>
               ) : (
                 <>
