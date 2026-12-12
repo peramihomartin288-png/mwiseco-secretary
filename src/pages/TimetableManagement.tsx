@@ -1228,7 +1228,6 @@ export default function TimetableManagement() {
     const content = slot ? (
       <div className="flex h-full min-h-[42px] flex-col items-center justify-center gap-0.5 px-1 py-1 text-center">
         <span className="text-[10px] font-extrabold uppercase leading-tight tracking-wide">{isActivity ? (slot.activity_name || slot.subject_name) : slot.subject_name}</span>
-        {!isActivity && slot.teacher_name && <span className="text-[9px] leading-tight text-slate-500">{slot.teacher_name}</span>}
         {isActivity && <span className="text-[8px] font-bold uppercase tracking-wide text-amber-700">Activity</span>}
       </div>
     ) : (
@@ -1434,8 +1433,7 @@ export default function TimetableManagement() {
         const writeSlot = (column: number, period: number) => {
           const slot = slotsByCell.get(cellKey(stream, day.id, period))
           row[column] = slot
-            ? (slot.slot_type === 'activity' ? (slot.activity_name || slot.subject_name) : slot.subject_name) +
-              (slot.teacher_name ? '\n' + slot.teacher_name : '')
+            ? (slot.slot_type === 'activity' ? (slot.activity_name || slot.subject_name) : slot.subject_name)
             : ''
         }
         writeSlot(2, 1)
