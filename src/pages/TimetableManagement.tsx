@@ -943,7 +943,7 @@ export default function TimetableManagement() {
       }
       const latestSlots = latestDraftRef.current.slots
       const latestOtherSlots = await loadOtherPublishedSlots(formId, academicYear)
-      const latestValidation = validateManualTimetable(allocations, selectedStreamsSorted, latestSlots, latestOtherSlots)
+      const latestValidation = validateManualTimetable(selectedStreamsSorted, latestSlots, latestOtherSlots)
       setOtherPublishedSlots(latestOtherSlots)
       if (latestValidation.errors.length) {
         setError('Ratiba imepata mgongano mpya au taarifa zisizo sahihi. Rekebisha kabla ya Publish.')
