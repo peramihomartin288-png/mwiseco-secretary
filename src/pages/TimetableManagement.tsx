@@ -174,8 +174,17 @@ function parseExcelTimetableSheet(sheetName: string, sheet: XLSX.WorkSheet): Imp
   let currentDay = 0
   for (let row = headerRow + 1; row <= range.e.r; row++) {
     const dayStart = resolveDayStart(row)
-    if (dayStart) currentDay = dayStart
     const streams = parseExcelStreamLabels(cellText(row, 1))
+    if (dayStart) {
+      currentDay = dayStart
+    } else if (streams.length && row < range.e.r) {
+      // Some workbooks place the first stream row one line above the
+      // vertically-spelled day marker (e.g. Friday's IV A row before FRI).
+      // In that case, assign that stream row to the upcoming day, not the
+      // previous day's group.
+      const nextDayStart = resolveDayStart(row + 1)
+      if (nextDayStart) currentDay = nextDayStart
+    }
     if (currentDay && streams.length) rowInfo.push({ row, day: currentDay, streams })
   }
   if (!rowInfo.length) return null
