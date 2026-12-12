@@ -1514,11 +1514,11 @@ export default function TimetableManagement() {
                     <div className="grid grid-cols-2 gap-1">
                       <label className="min-w-0">
                         <span className="text-[10px] text-slate-500">Anza</span>
-                        <input type="time" value={manualPeriodTimes.find(item => item.number === period.number)?.start || period.start} onChange={event => updateManualPeriodTime(period.number, 'start', event.target.value)} className="w-full min-w-0 rounded border border-slate-300 px-1 py-1 text-xs" />
+                        <input type="time" value={period.start || manualPeriodTimes.find(item => item.number === period.number)?.start || ''} onChange={event => updateManualPeriodTime(period.number, 'start', event.target.value)} className="w-full min-w-0 rounded border border-slate-300 px-1 py-1 text-xs" />
                       </label>
                       <label className="min-w-0">
                         <span className="text-[10px] text-slate-500">Maliza</span>
-                        <input type="time" value={manualPeriodTimes.find(item => item.number === period.number)?.end || period.end} onChange={event => updateManualPeriodTime(period.number, 'end', event.target.value)} className="w-full min-w-0 rounded border border-slate-300 px-1 py-1 text-xs" />
+                        <input type="time" value={period.end || manualPeriodTimes.find(item => item.number === period.number)?.end || ''} onChange={event => updateManualPeriodTime(period.number, 'end', event.target.value)} className="w-full min-w-0 rounded border border-slate-300 px-1 py-1 text-xs" />
                       </label>
                     </div>
                   </div>
