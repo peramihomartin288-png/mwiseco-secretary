@@ -565,6 +565,8 @@ export default function TimetableManagement() {
   const [saving, setSaving] = useState(false)
   const draftIdRef = useRef<string | null>(null)
   const saveInFlightRef = useRef(false)
+  const draftContextRef = useRef(0)
+  const lastSavedDraftRef = useRef<{ formId: string; academicYear: string; streams: string[]; slots: TimetableSlot[] } | null>(null)
   const [publishing, setPublishing] = useState(false)
   const [loading, setLoading] = useState(true)
   const [starting, setStarting] = useState(false)
@@ -681,6 +683,8 @@ export default function TimetableManagement() {
   }, [])
 
   function resetEditor() {
+    draftContextRef.current += 1
+    lastSavedDraftRef.current = null
     setEditorReady(false)
     setAllocations([])
     setSlots([])
@@ -795,6 +799,8 @@ export default function TimetableManagement() {
   }
 
   async function startNewTimetable() {
+    draftContextRef.current += 1
+    lastSavedDraftRef.current = null
     if (!formId) {
       setError('Chagua kidato kwanza.')
       return
@@ -959,6 +965,8 @@ export default function TimetableManagement() {
   }
 
   async function editDraft(row: TimetableRow) {
+    draftContextRef.current += 1
+    lastSavedDraftRef.current = null
     setLoading(true)
     setError('')
     setNotice('')
@@ -1091,10 +1099,11 @@ export default function TimetableManagement() {
     setNotice('Kipindi maalumu kimewekwa kwenye mikondo na vipindi ulivyochagua. Kinahifadhiwa kiotomatiki.')
   }
 
-  async function saveDraft() {
-    if (saveInFlightRef.current) return
+  async function saveDraft(): Promise<boolean> {
+    if (!editorReady || saveInFlightRef.current) return false
     const snapshot = latestDraftRef.current
-    if (!snapshot.formId || snapshot.streams.length < 2 || snapshot.streams.length > 10) return
+    const contextVersion = draftContextRef.current
+    if (!snapshot.formId || snapshot.streams.length < 2 || snapshot.streams.length > 10) return false
     saveInFlightRef.current = true
     setSaving(true)
     try {
@@ -1108,7 +1117,7 @@ export default function TimetableManagement() {
       const { data, error: saveError } = await supabase.functions.invoke('mwiseco-admin-api', {
         body: {
           action: 'save_timetable_draft',
-          timetable_id: draftIdRef.current,
+          timetable_id: contextVersion === draftContextRef.current ? draftIdRef.current : null,
           form_id: snapshot.formId,
           academic_year: snapshot.academicYear,
           streams: snapshot.streams,
@@ -1117,22 +1126,48 @@ export default function TimetableManagement() {
       })
       if (saveError) throw saveError
       if (!data?.ok || !data?.id) throw new Error(data?.error || 'Imeshindikana kuhifadhi ratiba.')
-      const id = data.id as string
-      draftIdRef.current = id
-      setSavedId(id)
-      await loadHistory()
-      setNotice('Imehifadhiwa Supabase kiotomatiki.')
+      if (contextVersion === draftContextRef.current) {
+        const id = data.id as string
+        draftIdRef.current = id
+        lastSavedDraftRef.current = snapshot
+        setSavedId(id)
+        await loadHistory()
+        setNotice('Imehifadhiwa Supabase kiotomatiki.')
+      }
+      return true
     } catch (err) {
-      setError(formatError(err, 'Imeshindikana kuhifadhi mabadiliko kiotomatiki.'))
+      if (contextVersion === draftContextRef.current) {
+        setError(formatError(err, 'Imeshindikana kuhifadhi mabadiliko kiotomatiki.'))
+      }
+      return false
     } finally {
       saveInFlightRef.current = false
       setSaving(false)
       const latest = latestDraftRef.current
-      if (latest.slots !== snapshot.slots || latest.streams !== snapshot.streams ||
-          latest.formId !== snapshot.formId || latest.academicYear !== snapshot.academicYear) {
+      if (contextVersion === draftContextRef.current &&
+          (latest.slots !== snapshot.slots || latest.streams !== snapshot.streams ||
+           latest.formId !== snapshot.formId || latest.academicYear !== snapshot.academicYear)) {
         window.setTimeout(() => { void saveDraft() }, 250)
       }
     }
+  }
+
+  async function flushDraftSave(): Promise<boolean> {
+    for (let attempt = 0; attempt < 20; attempt++) {
+      while (saveInFlightRef.current) {
+        await new Promise(resolve => window.setTimeout(resolve, 50))
+      }
+      const snapshot = latestDraftRef.current
+      const lastSaved = lastSavedDraftRef.current
+      if (lastSaved && lastSaved.formId === snapshot.formId &&
+          lastSaved.academicYear === snapshot.academicYear &&
+          lastSaved.streams === snapshot.streams && lastSaved.slots === snapshot.slots) {
+        return true
+      }
+      const saved = await saveDraft()
+      if (!saved) return false
+    }
+    return false
   }
   useEffect(() => {
     if (!editorReady || !formId || selectedStreamsSorted.length < 2) return
@@ -1140,7 +1175,7 @@ export default function TimetableManagement() {
     return () => window.clearTimeout(timer)
   }, [editorReady, formId, academicYear, selectedStreamsSorted.join(','), slots])
   async function publish() {
-    if (!savedId) {
+    if (!savedId && !draftIdRef.current) {
       setError('Hifadhi Draft kwanza kabla ya Publish.')
       return
     }
@@ -1157,8 +1192,13 @@ export default function TimetableManagement() {
     setError('')
     setNotice('')
     try {
+      const draftSaved = await flushDraftSave()
+      if (!draftSaved || !draftIdRef.current) {
+        throw new Error('Mabadiliko ya mwisho hayajahifadhiwa. Hakiki muunganisho kisha jaribu tena.')
+      }
+      const latestSlots = latestDraftRef.current.slots
       const latestOtherSlots = await loadOtherPublishedSlots(formId, academicYear)
-      const latestValidation = validateManualTimetable(allocations, selectedStreamsSorted, slots, latestOtherSlots)
+      const latestValidation = validateManualTimetable(allocations, selectedStreamsSorted, latestSlots, latestOtherSlots)
       setOtherPublishedSlots(latestOtherSlots)
       if (latestValidation.errors.length) {
         setError('Ratiba imepata mgongano mpya au taarifa zisizo sahihi. Rekebisha kabla ya Publish.')
@@ -1166,7 +1206,7 @@ export default function TimetableManagement() {
       }
 
       const { data, error: publishError } = await supabase.functions.invoke('mwiseco-admin-api', {
-        body: { action: 'publish_timetable', timetable_id: savedId },
+        body: { action: 'publish_timetable', timetable_id: draftIdRef.current },
       })
       if (publishError) throw publishError
       if (!data?.ok) throw new Error(data?.error || 'Imeshindikana kuchapisha ratiba.')
