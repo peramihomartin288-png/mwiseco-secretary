@@ -48,8 +48,8 @@ begin
           draft_slot.teacher_profile_id = published_slot.teacher_profile_id)
          or exists (
            select 1
-             from regexp_split_to_table(lower(trim(coalesce(draft_slot.teacher_name, ''))), '\\s*/\\s*|\\s*&\\s*|\\s+and\\s+') draft_teacher(name)
-             join regexp_split_to_table(lower(trim(coalesce(published_slot.teacher_name, ''))), '\\s*/\\s*|\\s*&\\s*|\\s+and\\s+') published_teacher(name)
+             from regexp_split_to_table(lower(trim(coalesce(draft_slot.teacher_name, ''))), '\s*/\s*|\s*&\s*|\s+and\s+') draft_teacher(name)
+             join regexp_split_to_table(lower(trim(coalesce(published_slot.teacher_name, ''))), '\s*/\s*|\s*&\s*|\s+and\s+') published_teacher(name)
                on trim(draft_teacher.name) = trim(published_teacher.name)
             where trim(draft_teacher.name) <> ''
          )
