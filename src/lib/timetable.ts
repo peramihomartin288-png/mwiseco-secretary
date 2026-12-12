@@ -10,7 +10,6 @@ const SUBJECT_ABBREVIATIONS: Record<string, string> = {
   history: 'HIST',
   'history ya tanzania na maadili': 'HIST&MA',
   'historia ya tanzania na maadili': 'HIST&MA',
-  'historia ya tanzania na maadili': 'HIST&MA',
   civics: 'CIV',
   'literature in english': 'LT',
   edk: 'EDK',
