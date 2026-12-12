@@ -336,14 +336,18 @@ const EXCEL_SUBJECT_ALIASES: Record<string, string> = {
   BIO: 'BIOLOGY',
   ENG: 'ENGLISH LANGUAGE',
   ENGLISH: 'ENGLISH LANGUAGE',
+  ENGLISHLANGUAGE: 'ENGLISH LANGUAGE',
   CHEM: 'CHEMISTRY',
   PHY: 'PHYSICS',
   HIST: 'HISTORY',
   GEO: 'GEOGRAPHY',
   EDK: 'ELIMU YA DINI YA KIISLAMU',
   BSTU: 'BUSINESS STUDY',
+  BUSINESSSTUDY: 'BUSINESS STUDY',
+  BUSINESSSTUDIES: 'BUSINESS STUDY',
   CIV: 'CIVICS',
   LT: 'LITERATURE IN ENGLISH',
+  LITERATUREINENGLISH: 'LITERATURE IN ENGLISH',
   HISTMA: 'HISTORY YA TANZANIA NA MAADILI',
   HISMATH: 'HISTORY YA TANZANIA NA MAADILI',
   HISTORYYATANZANIANAMAADILI: 'HISTORY YA TANZANIA NA MAADILI',
@@ -382,14 +386,16 @@ function prepareExcelImportedSlots(
       teacher_name: '',
     })
   }
-  if (unmatched.size) return { slots: [], unmatchedLabels: [...unmatched].sort() }
+  // Keep every timetable cell, even when a label is not yet linked to the
+  // canonical subject catalogue. Unknown labels remain visible as lessons
+  // with subject_id=null instead of causing the whole form to be discarded.
   return {
     slots: staged.sort((a, b) =>
       a.day_of_week - b.day_of_week ||
       STREAM_LABELS.indexOf(a.stream) - STREAM_LABELS.indexOf(b.stream) ||
       a.period_no - b.period_no,
     ),
-    unmatchedLabels: [],
+    unmatchedLabels: [...unmatched].sort(),
   }
 }
 
@@ -664,10 +670,8 @@ export default function TimetableManagement() {
         }
         const prepared = prepareExcelImportedSlots(imported, subjects)
         if (prepared.unmatchedLabels.length) {
-          issues.push(imported.sheetName + ': masomo haya hayapo kwenye orodha rasmi ya masomo: ' +
-            prepared.unmatchedLabels.join(', ') + '. Ongeza/rekebisha somo kwenye orodha ya masomo kisha pakia Excel tena.')
-          failed.push(imported)
-          continue
+          issues.push(imported.sheetName + ': baadhi ya majina yamehifadhiwa kama yalivyo lakini hayajaunganishwa na orodha rasmi: ' +
+            prepared.unmatchedLabels.join(', ') + '. Yataonekana kwenye Draft ili uyarekebishe baadaye.')
         }
         const payload = prepared.slots.map(slot => ({
           allocation_id: null,
@@ -706,9 +710,10 @@ export default function TimetableManagement() {
       } else {
         setExcelImportPreview(null)
         setNotice(
-          'Excel imeingizwa kikamilifu. Draft zimeundwa kwa ' + completed.join(', ') + ' kwa mwaka ' + academicYear +
-          '. Masomo yametambuliwa kutoka kwenye orodha rasmi ya shule; walimu hawakulazimishwa kuwekwa. ' +
-          'Fungua Draft kwenye Historia ili kuhariri na kuongeza walimu kwa hiari kabla ya Publish.',
+          'Excel imeingizwa. Draft zimeundwa kwa ' + completed.join(', ') + ' kwa mwaka ' + academicYear +
+          '. Masomo yanayotambulika yameunganishwa na orodha rasmi; majina mengine yamehifadhiwa bila kufutwa. ' +
+          'RELIGION imechukuliwa kama kipindi maalumu, si somo. Walimu hawakulazimishwa kuwekwa. ' +
+          'Fungua Draft kwenye Historia ili kukagua na kurekebisha majina ambayo hayajaunganishwa.',
         )
       }
     } catch (err) {
