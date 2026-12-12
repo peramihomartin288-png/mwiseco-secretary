@@ -10,6 +10,7 @@ import {
   expandAllocationStreams,
   generateSubjectFromAllocation,
   getAllocationPeriodsByStream,
+  getConsecutivePeriodNumbers,
   seedSpecialPeriodsFromPreviousYear,
   suggestedStreamsForForm,
   validateManualTimetable,
@@ -1047,7 +1048,8 @@ export default function TimetableManagement() {
       subject_name: allocation.subject_name, teacher_profile_id: allocation.teacher_profile_id,
       teacher_name: allocation.teacher_name,
     })
-    const nextPeriod = PERIODS.find(item => item.number === activeCell.period + 1)
+    const nextNumbers = getConsecutivePeriodNumbers(activeCell.period, 2)
+    const nextPeriod = nextNumbers.length === 2 ? PERIODS.find(item => item.number === nextNumbers[1]) : undefined
     const nextKey = nextPeriod ? cellKey(activeCell.stream, activeCell.day, nextPeriod.number) : ''
     if (nextPeriod && Number(allocation.periods_per_week || 0) >= 2 && !slotsByCell.has(nextKey)) {
       setSlots(current => current.some(slot => cellKey(slot.stream, slot.day_of_week, slot.period_no) === nextKey)
@@ -1056,14 +1058,19 @@ export default function TimetableManagement() {
             stream: activeCell.stream, day_of_week: activeCell.day, period_no: nextPeriod.number,
             start_time: nextPeriod.start, end_time: nextPeriod.end, subject_id: allocation.subject_id,
             subject_name: allocation.subject_name, teacher_profile_id: allocation.teacher_profile_id, teacher_name: allocation.teacher_name }])
-      setNotice(allocation.subject_name + ' imewekwa kwenye vipindi viwili mfululizo. Inahifadhiwa kiotomatiki.')
+      setNotice(allocation.subject_name + ' imewekwa kwenye vipindi viwili vinavyofuatana bila kuvuka Break au Lunch. Inahifadhiwa kiotomatiki.')
     }
   }
 
   function chooseActivity(activityName: string) {
     if (!activeCell || !activityName.trim()) return
-    const periods = activeCell.period === AFTER_CLASS_PERIOD ? [AFTER_CLASS_PERIOD] : PERIODS.filter(item => item.number >= activeCell.period && item.number < activeCell.period + specialPeriodCount).map(item => item.number)
-    if (periods.length !== specialPeriodCount) { setError('Vipindi maalumu haviwezi kuvuka mwisho wa ratiba ya siku.'); return }
+    const periods = activeCell.period === AFTER_CLASS_PERIOD
+      ? [AFTER_CLASS_PERIOD]
+      : getConsecutivePeriodNumbers(activeCell.period, specialPeriodCount)
+    if (periods.length !== specialPeriodCount) {
+      setError('Vipindi maalumu lazima vifuatane bila kuvuka Break, Lunch au mwisho wa ratiba.')
+      return
+    }
     const targets = [...new Set(specialStreams)].sort(streamSort)
     if (!targets.length) { setError('Chagua angalau mkondo mmoja kwa kipindi maalumu.'); return }
     const groupId = crypto.randomUUID()
@@ -1142,55 +1149,30 @@ export default function TimetableManagement() {
       return
     }
     if (validation.errors.length) {
-      setError('Kuna migongano ya walimu inayozuia Publish. Rekebisha makosa yaliyoorodheshwa.')
+      setError('Kuna makosa yanayozuia Publish. Rekebisha migongano na taarifa zisizo sahihi zilizoonyeshwa.')
       return
     }
 
     setPublishing(true)
     setError('')
     setNotice('')
-    const archivedIds: string[] = []
-    let didPublish = false
     try {
       const latestOtherSlots = await loadOtherPublishedSlots(formId, academicYear)
       const latestValidation = validateManualTimetable(allocations, selectedStreamsSorted, slots, latestOtherSlots)
       setOtherPublishedSlots(latestOtherSlots)
       if (latestValidation.errors.length) {
-        setError('Ratiba imepata mgongano mpya na ratiba nyingine iliyochapishwa. Rekebisha kabla ya Publish.')
+        setError('Ratiba imepata mgongano mpya au taarifa zisizo sahihi. Rekebisha kabla ya Publish.')
         return
       }
 
-      const oldPublished = history.filter(item =>
-        item.form_id === formId &&
-        item.academic_year === academicYear &&
-        item.status === 'published' &&
-        item.id !== savedId,
-      )
-      for (const old of oldPublished) {
-        const { error: archiveError } = await supabase
-          .from('timetables')
-          .update({ status: 'archived', updated_at: new Date().toISOString() })
-          .eq('id', old.id)
-          .eq('status', 'published')
-        if (archiveError) throw archiveError
-        archivedIds.push(old.id)
-      }
-
-      const { error: publishError } = await supabase
-        .from('timetables')
-        .update({ status: 'published', published_at: new Date().toISOString(), updated_at: new Date().toISOString() })
-        .eq('id', savedId)
-        .eq('status', 'draft')
+      const { data, error: publishError } = await supabase.functions.invoke('mwiseco-admin-api', {
+        body: { action: 'publish_timetable', timetable_id: savedId },
+      })
       if (publishError) throw publishError
-      didPublish = true
+      if (!data?.ok) throw new Error(data?.error || 'Imeshindikana kuchapisha ratiba.')
       await loadHistory()
-      setNotice('Ratiba imechapishwa rasmi. Matoleo ya zamani ya kidato hiki yamehamishiwa Archived.')
+      setNotice('Ratiba imechapishwa rasmi. Matoleo ya zamani ya kidato na mwaka huu yamehamishiwa Archived kwa hatua moja salama.')
     } catch (err) {
-      if (!didPublish) {
-        for (const id of archivedIds) {
-          await supabase.from('timetables').update({ status: 'published', updated_at: new Date().toISOString() }).eq('id', id)
-        }
-      }
       setError(formatError(err, 'Imeshindikana kuchapisha ratiba.'))
     } finally {
       setPublishing(false)
