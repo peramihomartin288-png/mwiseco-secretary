@@ -38,13 +38,12 @@ const streamSort = (a: string, b: string) => STREAM_LABELS.indexOf(a) - STREAM_L
 
 type TimetableLayout = { periodCount: number; breakAfter: number | null; lunchAfter: number | null; breakLabel: string; lunchLabel: string }
 
-function getTimetableLayout(formName: string, slots: TimetableSlot[] = []): TimetableLayout {
+function getTimetableLayout(formName: string): TimetableLayout {
   const formKey = normalizeFormLookup(formName)
-  const importedPeriodCount = Math.max(0, ...slots.filter(slot => slot.period_no >= 1 && slot.period_no <= 10).map(slot => slot.period_no))
-  if (formKey === 'form1') return { periodCount: importedPeriodCount || 8, breakAfter: 4, lunchAfter: 8, breakLabel: '10:40–11:10', lunchLabel: '13:50–14:30' }
-  if (formKey === 'form2' || formKey === 'form4') return { periodCount: importedPeriodCount || 7, breakAfter: 4, lunchAfter: 7, breakLabel: '10:20–10:50', lunchLabel: '12:50–14:10' }
-  if (formKey === 'form3') return { periodCount: importedPeriodCount || 9, breakAfter: 4, lunchAfter: null, breakLabel: '10:20–10:50', lunchLabel: '' }
-  return { periodCount: importedPeriodCount || 10, breakAfter: 4, lunchAfter: 8, breakLabel: '10:20–10:50', lunchLabel: '13:30–14:10' }
+  if (formKey === 'form1') return { periodCount: 8, breakAfter: 4, lunchAfter: 8, breakLabel: '10:40–11:10', lunchLabel: '13:50–14:30' }
+  if (formKey === 'form2' || formKey === 'form4') return { periodCount: 7, breakAfter: 4, lunchAfter: 7, breakLabel: '10:20–10:50', lunchLabel: '12:50–14:10' }
+  if (formKey === 'form3') return { periodCount: 9, breakAfter: 4, lunchAfter: null, breakLabel: '10:20–10:50', lunchLabel: '' }
+  return { periodCount: 10, breakAfter: 4, lunchAfter: 8, breakLabel: '10:20–10:50', lunchLabel: '13:30–14:10' }
 }
 
 function formatError(error: unknown, fallback: string) {
@@ -301,6 +300,10 @@ function parseExcelTimetableSheet(sheetName: string, sheet: XLSX.WorkSheet): Imp
       for (let column = 2; column <= range.e.c; column++) {
         if (periodColumns.has(column) || markerColumns.has(column)) continue
         const merge = mergeMap.get(item.row + ':' + column)
+        const mergeStartColumn = merge ? Number(merge.key.split(':')[2]) : column
+        // A merged special block that begins inside the lesson grid (for
+        // example Friday MASJID) must not also become an after-class activity.
+        if (periodColumns.has(mergeStartColumn) || markerColumns.has(mergeStartColumn)) continue
         const value = (merge?.value || cellText(item.row, column)).trim()
         if (!value || !isExcelActivityLabel(value) || value.toUpperCase() === 'FREE') continue
         const key = item.day + ':' + stream
@@ -496,7 +499,7 @@ export default function TimetableManagement() {
 
   const selectedForm = forms.find(form => form.id === formId)
   const selectedStreamsSorted = useMemo(() => [...selectedStreams].sort(streamSort), [selectedStreams])
-  const timetableLayout = getTimetableLayout(selectedForm?.name || '', slots)
+  const timetableLayout = getTimetableLayout(selectedForm?.name || '')
   const displayPeriods = PERIODS.slice(0, timetableLayout.periodCount).map(period => {
     const timeSlot = slots.find(slot => slot.period_no === period.number && slot.start_time && slot.end_time)
     const start = timeSlot?.start_time || period.start
