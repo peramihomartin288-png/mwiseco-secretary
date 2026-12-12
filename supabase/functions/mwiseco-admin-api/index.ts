@@ -501,6 +501,30 @@ async function handleAuth(req: Request): Promise<Response> {
     try { payload = result ? JSON.parse(result) : {} } catch {}
     return json({ ok: true, data: payload })
   }
+  if (action === "publish_timetable") {
+    const session = await getSession(token, true)
+    if (!session) return json({ error: "Kikao cha Katibu kimeisha. Ingia tena." }, 401)
+    if (!await hasActiveSecretarySubscription()) {
+      return json({ code: "SUBSCRIPTION_REQUIRED", error: "Akaunti ya Secretary inahitaji kifurushi hai." }, 402)
+    }
+    const timetableId = String(body.timetable_id ?? "")
+    if (!/^[0-9a-f-]{36}$/i.test(timetableId)) {
+      return json({ error: "Kitambulisho cha Draft si sahihi." }, 400)
+    }
+    const response = await db("rpc/publish_timetable_atomic", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ p_timetable_id: timetableId }),
+    })
+    const result = await response.text()
+    if (!response.ok) {
+      let message = "Imeshindikana kuchapisha ratiba."
+      try { message = JSON.parse(result)?.message || JSON.parse(result)?.hint || message } catch {}
+      console.error("timetable publication failed", response.status, result.slice(0, 500))
+      return json({ error: message }, response.status)
+    }
+    return json({ ok: true, data: result ? JSON.parse(result) : null })
+  }
   if (action === "delete_timetable_draft") {
     const session = await getSession(token, true)
     if (!session) return json({ error: "Kikao cha Katibu kimeisha. Ingia tena." }, 401)
