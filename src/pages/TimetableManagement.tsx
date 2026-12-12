@@ -90,8 +90,21 @@ function isExcelActivityLabel(value: string): boolean {
 }
 
 function parseExcelTimetableSheet(sheetName: string, sheet: XLSX.WorkSheet): ImportedExcelForm | null {
-  const reference = sheet['!ref'] || 'A1:A1'
-  const range = XLSX.utils.decode_range(reference)
+  const reference = sheet['!ref']
+  if (!reference) return null
+  let range: XLSX.Range
+  try {
+    range = XLSX.utils.decode_range(reference)
+  } catch {
+    throw new Error('Eneo la worksheet halisomeki kama Excel halali.')
+  }
+  if (
+    !Number.isInteger(range.s.r) || !Number.isInteger(range.s.c) ||
+    !Number.isInteger(range.e.r) || !Number.isInteger(range.e.c) ||
+    range.s.r < 0 || range.s.c < 0 || range.e.r < range.s.r || range.e.c < range.s.c
+  ) {
+    throw new Error('Mpangilio wa seli za worksheet si sahihi.')
+  }
   const cellText = (row: number, column: number): string => {
     const cell = sheet[XLSX.utils.encode_cell({ r: row, c: column })]
     if (!cell) return ''
@@ -278,16 +291,37 @@ function parseExcelTimetableSheet(sheetName: string, sheet: XLSX.WorkSheet): Imp
 }
 
 function parseExcelTimetableWorkbook(fileName: string, workbook: XLSX.WorkBook): ExcelImportPreview {
+  if (!Array.isArray(workbook.SheetNames) || workbook.SheetNames.length === 0) {
+    throw new Error('Faili hili halina worksheet inayosomeka.')
+  }
+
   const parsed: ImportedExcelForm[] = []
   const seen = new Set<string>()
   for (const sheetName of workbook.SheetNames) {
     const sheet = workbook.Sheets[sheetName]
     if (!sheet) continue
-    const result = parseExcelTimetableSheet(sheetName, sheet)
-    if (!result || seen.has(result.formKey)) continue
+    let result: ImportedExcelForm | null
+    try {
+      result = parseExcelTimetableSheet(sheetName, sheet)
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err)
+      throw new Error('Worksheet "' + sheetName + '" ina tatizo: ' + reason)
+    }
+    if (!result) continue
+    if (seen.has(result.formKey)) {
+      throw new Error('Faili lina worksheet zaidi ya moja kwa kidato kilekile: ' + sheetName + '. Acha worksheet moja tu kwa kila kidato.')
+    }
+    if (!result.streams.length || !result.slots.length) {
+      throw new Error('Worksheet "' + sheetName + '" imetambuliwa lakini haina mikondo au vipindi vinavyoweza kuingizwa.')
+    }
     seen.add(result.formKey)
     parsed.push(result)
   }
+
+  if (!parsed.length) {
+    throw new Error('Hakuna worksheet ya FORM 1, FORM 2, FORM 3 au FORM 4 iliyotambuliwa. Hakikisha kuna mstari wa CLASS, namba za vipindi na safu za mikondo.')
+  }
+
   const years = [...new Set(parsed.map(item => item.sourceYear).filter(Boolean))]
   return {
     fileName,
@@ -312,8 +346,8 @@ const EXCEL_SUBJECT_ALIASES: Record<string, string> = {
   BSTU: 'BUSINESS STUDY',
   CIV: 'CIVICS',
   LT: 'LITERATURE IN ENGLISH',
-  HISTMA: 'HISTORIA YA TANZANIA NA MAADILI',
-  HISMATH: 'HISTORIA YA TANZANIA NA MAADILI',
+  HISTMA: 'HISTORY YA TANZANIA NA MAADILI',
+  HISMATH: 'HISTORY YA TANZANIA NA MAADILI',
 }
 
 function normalizeExcelSubjectKey(value: string): string {
@@ -854,19 +888,32 @@ export default function TimetableManagement() {
     setReadingExcel(true)
     setError('')
     setNotice('')
+    setExcelImportPreview(null)
     try {
+      const extension = file.name.split('.').pop()?.toLowerCase()
+      if (extension !== 'xlsx' && extension !== 'xls') {
+        throw new Error('Chagua faili la Excel lenye mwisho wa .xlsx au .xls.')
+      }
+      if (!file.size) {
+        throw new Error('Faili ulilochagua halina data (ni tupu).')
+      }
+      if (file.size > 20 * 1024 * 1024) {
+        throw new Error('Faili limezidi ukubwa wa MB 20. Hifadhi nakala ndogo ya Excel kisha ujaribu tena.')
+      }
+      if (typeof file.arrayBuffer !== 'function') {
+        throw new Error('Kivinjari hiki hakiwezi kusoma faili. Tumia toleo jipya la Chrome au Edge.')
+      }
+
       const bytes = await file.arrayBuffer()
+      if (!bytes.byteLength) throw new Error('Excel haikutoa data inayoweza kusomwa.')
       const workbook = XLSX.read(bytes, { type: 'array', cellDates: false })
       const preview = parseExcelTimetableWorkbook(file.name, workbook)
-      if (!preview.forms.length) {
-        throw new Error('Hakuna worksheet ya FORM 1, FORM 2, FORM 3 au FORM 4 iliyotambuliwa. Hakikisha Excel ina mstari wa CLASS na safu za mikondo.')
-      }
       setExcelImportPreview(preview)
       const formNames = preview.forms.map(item => item.sheetName).join(', ')
       setNotice('Excel imesomwa. Vidato vilivyopatikana: ' + formNames + '. Mwaka wa awali: ' + (preview.sourceYear || 'haujatambuliwa') + '.')
     } catch (err) {
       setExcelImportPreview(null)
-      setError(formatError(err, 'Imeshindikana kusoma Excel. Hakikisha faili ni .xlsx au .xls.'))
+      setError(formatError(err, 'Imeshindikana kusoma Excel. Hakikisha faili halijaharibika na ni .xlsx au .xls.'))
     } finally {
       setReadingExcel(false)
     }
