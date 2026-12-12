@@ -1278,29 +1278,23 @@ export default function TimetableManagement() {
         </footer>
       </div>
 
-      <div className="no-print mx-auto max-w-[1600px] space-y-5 pb-10">
-        <header className="overflow-hidden rounded-3xl bg-[#102b4e] px-5 py-6 text-white shadow-xl sm:px-7">
-          <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-            <div>
-              <p className="text-xs font-bold uppercase tracking-[0.18em] text-amber-300">Academic Management · {academicYear}</p>
-              <h1 className="mt-2 text-3xl font-extrabold tracking-tight">Manual Timetable Builder</h1>
-              <p className="mt-2 max-w-3xl text-sm leading-6 text-blue-100">
-                Tengeneza ratiba kwa kubofya kila kisanduku na kuchagua somo au shughuli. Mfumo utakagua migongano wakati unaendelea kupanga.
-              </p>
-            </div>
-            <button onClick={resetEditor} className="rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white hover:bg-white/15">
-              Anza ratiba mpya
-            </button>
+      <div className="no-print mx-auto max-w-[1600px] space-y-3 pb-6">
+        <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#102b4e] px-4 py-3 text-white shadow-sm sm:px-5">
+          <div>
+            <h1 className="text-xl font-extrabold tracking-tight">Timetable</h1>
+            <p className="text-xs text-blue-100">{academicYear} · {selectedForm?.name || 'Chagua kidato'}</p>
           </div>
+          <button onClick={resetEditor} className="rounded-lg border border-white/25 px-3 py-2 text-xs font-semibold text-white hover:bg-white/10">
+            + Ratiba mpya
+          </button>
         </header>
 
         {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</div>}
         {notice && <div role="status" className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900">{notice}</div>}
 
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-          <div className="mb-4">
-            <h2 className="text-lg font-bold text-slate-900">1. Chagua kidato na mikondo</h2>
-            <p className="mt-1 text-sm text-slate-500">Mikondo ya kawaida imechaguliwa awali kulingana na kiolezo cha 2027. Unaweza kubadilisha uchaguzi.</p>
+        <section className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <h2 className="text-sm font-bold text-slate-900">Mipangilio ya ratiba</h2>
           </div>
           <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_160px]">
             <label className="block">
@@ -1316,7 +1310,7 @@ export default function TimetableManagement() {
             </label>
           </div>
           <div className="mt-4">
-            <p className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-600">Mikondo itakayoonekana (2–10)</p>
+            <p className="mb-2 text-xs font-semibold text-slate-600">Mikondo</p>
             <div className="flex flex-wrap gap-2">
               {STREAM_LABELS.map(stream => (
                 <label key={stream} className={'flex cursor-pointer items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-bold transition ' + (selectedStreams.includes(stream) ? 'border-blue-700 bg-blue-700 text-white' : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50')}>
@@ -1326,20 +1320,17 @@ export default function TimetableManagement() {
               ))}
             </div>
           </div>
-          <div className="mt-5 flex flex-wrap items-center gap-3">
+          <div className="mt-3 flex flex-wrap items-center gap-2">
             <button disabled={starting || loading || !formId || selectedStreams.length < 2 || selectedStreams.length > 10} onClick={() => void startNewTimetable()} className="rounded-xl bg-[#102b4e] px-5 py-3 text-sm font-bold text-white hover:bg-blue-900 disabled:cursor-not-allowed disabled:opacity-50">
               {starting ? 'Inafungua...' : 'Fungua timetable tupu'}
             </button>
-            <span className="text-xs text-slate-500">{loading ? 'Inapakia taarifa...' : 'Chagua mikondo 2 hadi 10. Unaweza kuibadilisha wakati wowote; mabadiliko yatahifadhiwa kiotomatiki.'}</span>
+            <span className="text-xs text-slate-500">{loading ? 'Inapakia...' : 'Hifadhi ya kiotomatiki imewashwa.'}</span>
           </div>
 
-          <div className="mt-6 rounded-2xl border border-blue-200 bg-blue-50/60 p-4 sm:p-5">
+          <div className="mt-3 rounded-xl border border-blue-100 bg-blue-50/50 p-3">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
               <div>
-                <h3 className="text-base font-extrabold text-[#102b4e]">Tengeneza Timetable kwa Kutumia Excel</h3>
-                <p className="mt-1 max-w-3xl text-sm leading-6 text-slate-600">
-                  Pakia Excel ya mwaka uliopita. Mfumo utatambua kidato, mikondo, siku, vipindi na masomo moja kwa moja kutoka kwenye orodha rasmi ya shule. Walimu ni hiari na wanaweza kuongezwa baadaye. Break na Lunch vitaheshimiwa; mwaka utabadilishwa kuwa {academicYear}.
-                </p>
+                <h3 className="text-sm font-bold text-[#102b4e]">Import Excel</h3>
               </div>
               <label className="inline-flex cursor-pointer items-center justify-center rounded-xl bg-[#102b4e] px-4 py-3 text-sm font-bold text-white hover:bg-blue-900">
                 {readingExcel ? 'Inasoma Excel...' : 'Chagua Excel'}
@@ -1396,7 +1387,7 @@ export default function TimetableManagement() {
         {editorReady && (
           <>
             <section className="grid gap-3 sm:grid-cols-4">
-              <div className="rounded-2xl border border-slate-200 bg-white p-4">
+              <div className="rounded-xl border border-slate-200 bg-white px-3 py-2">
                 <p className="text-xs text-slate-500">Masomo yaliyopangwa</p>
                 <p className="mt-1 text-2xl font-extrabold text-[#102b4e]">{lessonCount}</p>
               </div>
@@ -1414,10 +1405,10 @@ export default function TimetableManagement() {
               </div>
             </section>
 
-            <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
-              <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+            <section className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4">
+              <div className="mb-3 flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
                 <div>
-                  <h2 className="text-lg font-bold text-slate-900">2. Panga ratiba kwa kubofya kila kisanduku</h2>
+                  <h2 className="text-base font-bold text-slate-900">Ratiba ya vipindi</h2>
                   <p className="mt-1 text-sm text-slate-500">
                     {selectedForm?.name} · Mikondo {selectedStreamsSorted.join(', ')} · {academicYear}
                   </p>
@@ -1428,19 +1419,15 @@ export default function TimetableManagement() {
                 </div>
               </div>
               {renderGrid(false)}
-              <div className="mt-3 flex flex-wrap gap-3 text-xs text-slate-500">
-                <span>■ Somo (mwalimu ni hiari)</span>
-                <span className="text-amber-700">■ Shughuli maalumu</span>
-                <span>— Bado hakuna kilichopangwa</span>
-                <span>Bonyeza kisanduku kuhariri au kufuta.</span>
+              <div className="mt-2 flex flex-wrap gap-3 text-[11px] text-slate-500">
+                <span>■ Somo</span><span className="text-amber-700">■ Shughuli</span><span>— Wazi</span>
               </div>
             </section>
 
             <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                  <h2 className="text-lg font-bold text-slate-900">3. Ukaguzi, kuhifadhi na kupakua</h2>
-                  <p className="mt-1 text-sm text-slate-500">Warnings zinahitaji kukaguliwa. Migongano ya mwalimu inazuia Publish. Kwa PDF, chagua “Save as PDF” kwenye dirisha la kuchapisha.</p>
+                  <h2 className="text-base font-bold text-slate-900">Hifadhi na uchapishe</h2>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <button onClick={exportExcel} className="rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-sm font-bold text-emerald-800 hover:bg-emerald-100">Pakua Excel</button>
