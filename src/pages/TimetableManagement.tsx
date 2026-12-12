@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import * as XLSX from 'xlsx'
 import AppLayout from '../components/layout/AppLayout'
 import { supabase } from '../lib/supabase'
@@ -35,6 +35,17 @@ const AFTER_CLASS_PERIOD = 11
 const AFTER_CLASS_TIME = { start: null, end: null }
 const cellKey = (stream: string, day: number, period: number) => stream + '::' + day + '::' + period
 const streamSort = (a: string, b: string) => STREAM_LABELS.indexOf(a) - STREAM_LABELS.indexOf(b)
+
+type TimetableLayout = { periodCount: number; breakAfter: number | null; lunchAfter: number | null; breakLabel: string; lunchLabel: string }
+
+function getTimetableLayout(formName: string, slots: TimetableSlot[] = []): TimetableLayout {
+  const formKey = normalizeFormLookup(formName)
+  const importedPeriodCount = Math.max(0, ...slots.filter(slot => slot.period_no >= 1 && slot.period_no <= 10).map(slot => slot.period_no))
+  if (formKey === 'form1') return { periodCount: importedPeriodCount || 8, breakAfter: 4, lunchAfter: 8, breakLabel: '10:40–11:10', lunchLabel: '13:50–14:30' }
+  if (formKey === 'form2' || formKey === 'form4') return { periodCount: importedPeriodCount || 7, breakAfter: 4, lunchAfter: 7, breakLabel: '10:20–10:50', lunchLabel: '12:50–14:10' }
+  if (formKey === 'form3') return { periodCount: importedPeriodCount || 9, breakAfter: 4, lunchAfter: null, breakLabel: '10:20–10:50', lunchLabel: '' }
+  return { periodCount: importedPeriodCount || 10, breakAfter: 4, lunchAfter: 8, breakLabel: '10:20–10:50', lunchLabel: '13:30–14:10' }
+}
 
 function formatError(error: unknown, fallback: string) {
   if (error && typeof error === 'object' && 'message' in error) return String((error as { message: unknown }).message)
@@ -160,7 +171,7 @@ function parseExcelTimetableSheet(sheetName: string, sheet: XLSX.WorkSheet): Imp
     return 2
   }
 
-  const rowInfo: Array<{ row: number; day: number; streams: string[] }> = []
+  let rowInfo: Array<{ row: number; day: number; streams: string[] }> = []
   let currentDay = 0
   for (let row = headerRow + 1; row <= range.e.r; row++) {
     const dayStart = resolveDayStart(row)
@@ -183,9 +194,57 @@ function parseExcelTimetableSheet(sheetName: string, sheet: XLSX.WorkSheet): Imp
     const headerValue = cellText(headerRow, column).trim()
     const match = headerValue.match(/^(?:P(?:ERIOD)?\s*)?(\d{1,2})$/i)
     const period = match ? Number(match[1]) : Number(headerValue)
-    if (Number.isInteger(period) && period >= 1 && period <= 10) periodColumns.set(column, period)
+    if (!markerColumns.has(column) && Number.isInteger(period) && period >= 1 && period <= 10) periodColumns.set(column, period)
   }
   if (!periodColumns.size) return null
+
+  // Repeated stream rows are common in edited school workbooks. Collapse only
+  // exact duplicates; conflicting rows must be corrected instead of silently
+  // replacing one another in the timetable.
+  const seenStreamRows = new Map<string, string>()
+  const uniqueRows: typeof rowInfo = []
+  for (const item of rowInfo) {
+    for (const stream of item.streams) {
+      const signature = Array.from({ length: range.e.c - 1 }, (_, index) => index + 2)
+        .filter(column => !markerColumns.has(column))
+        .map(column => (mergeMap.get(item.row + ':' + column)?.value || cellText(item.row, column)).trim().toUpperCase())
+        .join('|')
+      const key = item.day + ':' + stream
+      const previous = seenStreamRows.get(key)
+      if (previous != null) {
+        if (previous !== signature) {
+          throw new Error(sheetName + ': Stream ' + stream + ' ina mistari inayokinzana siku ya ' +
+            (SCHOOL_DAYS[item.day - 1]?.label || item.day) + '. Rekebisha mistari hiyo kwenye Excel kisha pakia tena.')
+        }
+        continue
+      }
+      seenStreamRows.set(key, signature)
+      uniqueRows.push({ ...item, streams: [stream] })
+    }
+  }
+  rowInfo = uniqueRows
+
+  // Preserve the exact start/end times from the Excel header rows.
+  const clockText = (row: number, column: number): string | null => {
+    const cell = sheet[XLSX.utils.encode_cell({ r: row, c: column })]
+    if (!cell || cell.v == null) return null
+    const value = cell.v
+    if (typeof value === 'number' && Number.isFinite(value)) {
+      const totalMinutes = Math.round((value % 1) * 24 * 60)
+      return String(Math.floor(totalMinutes / 60)).padStart(2, '0') + ':' + String(totalMinutes % 60).padStart(2, '0')
+    }
+    if (value instanceof Date && !Number.isNaN(value.getTime())) {
+      return String(value.getHours()).padStart(2, '0') + ':' + String(value.getMinutes()).padStart(2, '0')
+    }
+    const text = String(cell.w ?? value).trim()
+    const match = text.match(/^(\d{1,2}):(\d{2})(?:\s*(AM|PM))?$/i)
+    if (!match) return null
+    let hour = Number(match[1])
+    const minute = Number(match[2])
+    if (match[3]?.toUpperCase() === 'PM' && hour < 12) hour += 12
+    if (match[3]?.toUpperCase() === 'AM' && hour === 12) hour = 0
+    return String(hour).padStart(2, '0') + ':' + String(minute).padStart(2, '0')
+  }
 
   // A double period can only use adjacent timetable columns. This naturally
   // prevents a pair from crossing a BREAK or LUNCH column.
@@ -224,8 +283,8 @@ function parseExcelTimetableSheet(sheetName: string, sheet: XLSX.WorkSheet): Imp
           stream,
           day_of_week: item.day,
           period_no: period,
-          start_time: PERIODS.find(periodItem => periodItem.number === period)?.start || null,
-          end_time: PERIODS.find(periodItem => periodItem.number === period)?.end || null,
+          start_time: clockText(headerRow - 2, column) || PERIODS.find(periodItem => periodItem.number === period)?.start || null,
+          end_time: clockText(headerRow - 1, column) || PERIODS.find(periodItem => periodItem.number === period)?.end || null,
           subject_id: null,
           subject_name: value,
           teacher_profile_id: null,
@@ -236,39 +295,42 @@ function parseExcelTimetableSheet(sheetName: string, sheet: XLSX.WorkSheet): Imp
     }
   }
 
-  const afterClassLabels = new Map<number, Set<string>>()
+  const afterClassLabels = new Map<string, Set<string>>()
   for (const item of rowInfo) {
-    for (let column = 2; column <= range.e.c; column++) {
-      if (periodColumns.has(column) || markerColumns.has(column)) continue
-      const merge = mergeMap.get(item.row + ':' + column)
-      const value = (merge?.value || cellText(item.row, column)).trim()
-      if (!value || !isExcelActivityLabel(value) || value.toUpperCase() === 'FREE') continue
-      const labels = afterClassLabels.get(item.day) || new Set<string>()
-      labels.add(value)
-      afterClassLabels.set(item.day, labels)
+    for (const stream of item.streams) {
+      for (let column = 2; column <= range.e.c; column++) {
+        if (periodColumns.has(column) || markerColumns.has(column)) continue
+        const merge = mergeMap.get(item.row + ':' + column)
+        const value = (merge?.value || cellText(item.row, column)).trim()
+        if (!value || !isExcelActivityLabel(value) || value.toUpperCase() === 'FREE') continue
+        const key = item.day + ':' + stream
+        const labels = afterClassLabels.get(key) || new Set<string>()
+        labels.add(value)
+        afterClassLabels.set(key, labels)
+      }
     }
   }
-  for (const [day, labels] of afterClassLabels) {
+  for (const [key, labels] of afterClassLabels) {
+    const [dayText, stream] = key.split(':')
+    const day = Number(dayText)
     const activityName = [...labels].join(' / ')
-    const activityGroup = groupId('after-class:' + day + ':' + activityName.toUpperCase())
-    for (const stream of allStreams) {
-      const slot: TimetableSlot = {
-        allocation_id: null,
-        slot_type: 'activity',
-        activity_name: activityName,
-        activity_group_id: activityGroup,
-        stream,
-        day_of_week: day,
-        period_no: 11,
-        start_time: null,
-        end_time: null,
-        subject_id: null,
-        subject_name: activityName,
-        teacher_profile_id: null,
-        teacher_name: '',
-      }
-      slotMap.set(stream + ':' + day + ':11', slot)
+    const activityGroup = groupId('after-class:' + day + ':' + stream + ':' + activityName.toUpperCase())
+    const slot: TimetableSlot = {
+      allocation_id: null,
+      slot_type: 'activity',
+      activity_name: activityName,
+      activity_group_id: activityGroup,
+      stream,
+      day_of_week: day,
+      period_no: 11,
+      start_time: null,
+      end_time: null,
+      subject_id: null,
+      subject_name: activityName,
+      teacher_profile_id: null,
+      teacher_name: '',
     }
+    slotMap.set(stream + ':' + day + ':11', slot)
   }
 
   const sourceYear = (rows.flat().map(value => String(value)).join(' ').match(/20\d{2}/) || [])[0] || ''
@@ -434,6 +496,13 @@ export default function TimetableManagement() {
 
   const selectedForm = forms.find(form => form.id === formId)
   const selectedStreamsSorted = useMemo(() => [...selectedStreams].sort(streamSort), [selectedStreams])
+  const timetableLayout = getTimetableLayout(selectedForm?.name || '', slots)
+  const displayPeriods = PERIODS.slice(0, timetableLayout.periodCount).map(period => {
+    const timeSlot = slots.find(slot => slot.period_no === period.number && slot.start_time && slot.end_time)
+    const start = timeSlot?.start_time || period.start
+    const end = timeSlot?.end_time || period.end
+    return { ...period, start, end, label: start + '–' + end }
+  })
   const latestDraftRef = useRef({ formId, academicYear, streams: selectedStreamsSorted, slots })
   latestDraftRef.current = { formId, academicYear, streams: selectedStreamsSorted, slots }
   const editorReadyRef = useRef(editorReady)
@@ -451,7 +520,7 @@ export default function TimetableManagement() {
 
   const lessonCount = slots.filter(slot => (slot.slot_type || 'lesson') === 'lesson').length
   const activityCount = slots.filter(slot => slot.slot_type === 'activity').length
-  const blankCount = Math.max(0, selectedStreamsSorted.length * SCHOOL_DAYS.length * (PERIODS.length + 1) - slots.length)
+  const blankCount = Math.max(0, selectedStreamsSorted.length * SCHOOL_DAYS.length * (timetableLayout.periodCount + 1) - slots.length)
 
   async function loadHistory() {
     const { data, error: loadError } = await supabase
@@ -1066,29 +1135,38 @@ export default function TimetableManagement() {
   }
 
   function renderGrid(printMode = false) {
+    const periodBlocks: Array<typeof displayPeriods> = []
+    let currentBlock: typeof displayPeriods = []
+    for (const period of displayPeriods) {
+      currentBlock.push(period)
+      if (period.number === timetableLayout.breakAfter || period.number === timetableLayout.lunchAfter) {
+        periodBlocks.push(currentBlock)
+        currentBlock = []
+      }
+    }
+    if (currentBlock.length) periodBlocks.push(currentBlock)
+
     return (
       <div className={printMode ? 'timetable-print-grid' : 'overflow-x-auto rounded-xl border border-slate-300 bg-white'}>
-        <table className={printMode ? 'w-full border-collapse text-center' : 'min-w-[1500px] w-full border-collapse text-center'}>
+        <table className={printMode ? 'w-full border-collapse text-center' : 'min-w-[1100px] w-full border-collapse text-center'}>
           <thead>
             <tr className="bg-[#102b4e] text-white">
               <th className="border border-slate-500 px-2 py-3 text-[10px] font-extrabold">DAY</th>
               <th className="border border-slate-500 px-2 py-3 text-[10px] font-extrabold">STREAM</th>
-              {PERIODS.slice(0, 4).map(period => (
-                <th key={period.number} className="border border-slate-500 px-1 py-2 text-[9px] font-bold">
-                  <div>PERIOD {period.number}</div><div className="mt-1 font-medium">{period.label}</div>
-                </th>
-              ))}
-              <th className="border border-slate-500 bg-[#f5efd9] px-1 py-2 text-[9px] font-extrabold text-slate-800">BREAK<br/>10:20–10:50</th>
-              {PERIODS.slice(4, 8).map(period => (
-                <th key={period.number} className="border border-slate-500 px-1 py-2 text-[9px] font-bold">
-                  <div>PERIOD {period.number}</div><div className="mt-1 font-medium">{period.label}</div>
-                </th>
-              ))}
-              <th className="border border-slate-500 bg-[#f5efd9] px-1 py-2 text-[9px] font-extrabold text-slate-800">LUNCH<br/>13:30–14:10</th>
-              {PERIODS.slice(8, 10).map(period => (
-                <th key={period.number} className="border border-slate-500 px-1 py-2 text-[9px] font-bold">
-                  <div>PERIOD {period.number}</div><div className="mt-1 font-medium">{period.label}</div>
-                </th>
+              {periodBlocks.map((block, blockIndex) => (
+                <Fragment key={'head-block-' + blockIndex}>
+                  {block.map(period => (
+                    <th key={period.number} className="border border-slate-500 px-1 py-2 text-[9px] font-bold">
+                      <div>PERIOD {period.number}</div><div className="mt-1 font-medium">{period.label}</div>
+                    </th>
+                  ))}
+                  {block[block.length - 1]?.number === timetableLayout.breakAfter && (
+                    <th className="border border-slate-500 bg-[#f5efd9] px-1 py-2 text-[9px] font-extrabold text-slate-800">BREAK<br/>{timetableLayout.breakLabel}</th>
+                  )}
+                  {block[block.length - 1]?.number === timetableLayout.lunchAfter && (
+                    <th className="border border-slate-500 bg-[#f5efd9] px-1 py-2 text-[9px] font-extrabold text-slate-800">LUNCH<br/>{timetableLayout.lunchLabel}</th>
+                  )}
+                </Fragment>
               ))}
               <th className="border border-slate-500 px-2 py-2 text-[9px] font-extrabold">AFTER-CLASS<br/>ACTIVITY</th>
             </tr>
@@ -1102,19 +1180,17 @@ export default function TimetableManagement() {
                   </th>
                 )}
                 <th className="border border-slate-300 bg-[#e8eef6] px-2 py-1.5 text-[10px] font-extrabold text-[#102b4e]">{stream}</th>
-                {PERIODS.slice(0, 4).map(period => renderPeriodCell(stream, day.id, period.number, PERIODS.slice(0, 4), printMode))}
-                {streamIndex === 0 && (
-                  <td rowSpan={selectedStreamsSorted.length} className="border border-slate-400 bg-[#f7f0dc] px-1 py-2 text-[9px] font-extrabold leading-tight tracking-wide text-slate-700 [writing-mode:vertical-rl] rotate-180">
-                    SHARED BREAK
-                  </td>
-                )}
-                {PERIODS.slice(4, 8).map(period => renderPeriodCell(stream, day.id, period.number, PERIODS.slice(4, 8), printMode))}
-                {streamIndex === 0 && (
-                  <td rowSpan={selectedStreamsSorted.length} className="border border-slate-400 bg-[#f7f0dc] px-1 py-2 text-[9px] font-extrabold leading-tight tracking-wide text-slate-700 [writing-mode:vertical-rl] rotate-180">
-                    SHARED LUNCH
-                  </td>
-                )}
-                {PERIODS.slice(8, 10).map(period => renderPeriodCell(stream, day.id, period.number, PERIODS.slice(8, 10), printMode))}
+                {periodBlocks.map((block, blockIndex) => (
+                  <Fragment key={day.id + '-' + stream + '-block-' + blockIndex}>
+                    {block.map(period => renderPeriodCell(stream, day.id, period.number, block, printMode))}
+                    {block[block.length - 1]?.number === timetableLayout.breakAfter && streamIndex === 0 && (
+                      <td rowSpan={selectedStreamsSorted.length} className="border border-slate-400 bg-[#f7f0dc] px-1 py-2 text-[9px] font-extrabold leading-tight tracking-wide text-slate-700 [writing-mode:vertical-rl] rotate-180">BREAK<br/>{timetableLayout.breakLabel}</td>
+                    )}
+                    {block[block.length - 1]?.number === timetableLayout.lunchAfter && streamIndex === 0 && (
+                      <td rowSpan={selectedStreamsSorted.length} className="border border-slate-400 bg-[#f7f0dc] px-1 py-2 text-[9px] font-extrabold leading-tight tracking-wide text-slate-700 [writing-mode:vertical-rl] rotate-180">LUNCH<br/>{timetableLayout.lunchLabel}</td>
+                    )}
+                  </Fragment>
+                ))}
                 <td className="min-w-[125px] border border-slate-300 p-0 align-middle">
                   {renderCell(stream, day.id, AFTER_CLASS_PERIOD, printMode)}
                 </td>
@@ -1149,18 +1225,30 @@ export default function TimetableManagement() {
 
   function exportExcel() {
     if (!editorReady || !selectedForm) return
+    const columns: Array<{ kind: 'period'; period: typeof displayPeriods[number] } | { kind: 'break' | 'lunch' | 'after' }> = []
+    for (const period of displayPeriods) {
+      columns.push({ kind: 'period', period })
+      if (period.number === timetableLayout.breakAfter) columns.push({ kind: 'break' })
+      if (period.number === timetableLayout.lunchAfter) columns.push({ kind: 'lunch' })
+    }
+    columns.push({ kind: 'after' })
+
     const rows: Array<Array<string | number>> = []
     const streamCount = selectedStreamsSorted.length
-    const totalColumns = 15
+    const totalColumns = columns.length + 2
     rows.push(['MWISHO WA SHAMBA SECONDARY SCHOOL'])
     rows.push(['ACADEMIC MASTER TIMETABLE', selectedForm.name.toUpperCase(), academicYear, 'WORKING DRAFT'])
     rows.push(['WEEK: MONDAY - FRIDAY', 'STREAMS: ' + selectedStreamsSorted.join(', '), 'FORMAT: One page per form'])
-    rows.push(['DAY', 'STREAM', 'PERIOD 1', 'PERIOD 2', 'PERIOD 3', 'PERIOD 4', 'BREAK 10:20-10:50', 'PERIOD 5', 'PERIOD 6', 'PERIOD 7', 'PERIOD 8', 'LUNCH 13:30-14:10', 'PERIOD 9', 'PERIOD 10', 'AFTER-CLASS ACTIVITY'])
+    rows.push(['DAY', 'STREAM', ...columns.map(column => {
+      if (column.kind === 'period') return 'PERIOD ' + column.period.number + ' ' + column.period.label
+      if (column.kind === 'break') return 'BREAK ' + timetableLayout.breakLabel
+      if (column.kind === 'lunch') return 'LUNCH ' + timetableLayout.lunchLabel
+      return 'AFTER-CLASS ACTIVITY'
+    })])
 
     const merges: XLSX.Range[] = [
       { s: { r: 0, c: 0 }, e: { r: 0, c: totalColumns - 1 } },
       { s: { r: 1, c: 0 }, e: { r: 1, c: 1 } },
-      { s: { r: 1, c: 2 }, e: { r: 1, c: 3 } },
       { s: { r: 2, c: 0 }, e: { r: 2, c: 1 } },
     ]
     let currentRow = 4
@@ -1170,30 +1258,26 @@ export default function TimetableManagement() {
         const row: Array<string | number> = Array(totalColumns).fill('')
         row[0] = index === 0 ? day.label : ''
         row[1] = stream
-        const writeSlot = (column: number, period: number) => {
-          const slot = slotsByCell.get(cellKey(stream, day.id, period))
-          row[column] = slot
-            ? (slot.slot_type === 'activity' ? (slot.activity_name || slot.subject_name) : getSubjectAbbreviation(slot.subject_name))
-            : ''
-        }
-        writeSlot(2, 1)
-        writeSlot(3, 2)
-        writeSlot(4, 3)
-        writeSlot(5, 4)
-        row[6] = index === 0 ? 'SHARED BREAK' : ''
-        writeSlot(7, 5)
-        writeSlot(8, 6)
-        writeSlot(9, 7)
-        writeSlot(10, 8)
-        row[11] = index === 0 ? 'SHARED LUNCH' : ''
-        writeSlot(12, 9)
-        writeSlot(13, 10)
-        writeSlot(14, AFTER_CLASS_PERIOD)
+        columns.forEach((column, columnIndex) => {
+          const targetColumn = columnIndex + 2
+          if (column.kind === 'period') {
+            const slot = slotsByCell.get(cellKey(stream, day.id, column.period.number))
+            row[targetColumn] = slot
+              ? (slot.slot_type === 'activity' ? (slot.activity_name || slot.subject_name) : getSubjectAbbreviation(slot.subject_name))
+              : ''
+          } else if (column.kind === 'after') {
+            const slot = slotsByCell.get(cellKey(stream, day.id, AFTER_CLASS_PERIOD))
+            row[targetColumn] = slot ? (slot.activity_name || slot.subject_name) : ''
+          } else {
+            row[targetColumn] = index === 0 ? column.kind.toUpperCase() : ''
+            if (index === 0 && streamCount > 1) {
+              merges.push({ s: { r: currentRow, c: targetColumn }, e: { r: currentRow + streamCount - 1, c: targetColumn } })
+            }
+          }
+        })
         rows.push(row)
         if (index === 0 && streamCount > 1) {
           merges.push({ s: { r: currentRow, c: 0 }, e: { r: currentRow + streamCount - 1, c: 0 } })
-          merges.push({ s: { r: currentRow, c: 6 }, e: { r: currentRow + streamCount - 1, c: 6 } })
-          merges.push({ s: { r: currentRow, c: 11 }, e: { r: currentRow + streamCount - 1, c: 11 } })
         }
         currentRow++
       }
@@ -1201,14 +1285,9 @@ export default function TimetableManagement() {
 
     const sheet = XLSX.utils.aoa_to_sheet(rows)
     sheet['!merges'] = merges
-    sheet['!cols'] = [
-      { wch: 15 }, { wch: 8 },
-      { wch: 21 }, { wch: 21 }, { wch: 21 }, { wch: 21 },
-      { wch: 12 },
-      { wch: 21 }, { wch: 21 }, { wch: 21 }, { wch: 21 },
-      { wch: 12 },
-      { wch: 21 }, { wch: 21 }, { wch: 28 },
-    ]
+    sheet['!cols'] = [{ wch: 15 }, { wch: 8 }, ...columns.map(column =>
+      column.kind === 'period' ? { wch: 19 } : column.kind === 'after' ? { wch: 28 } : { wch: 13 },
+    )]
     sheet['!rows'] = [{ hpt: 26 }, { hpt: 22 }, { hpt: 20 }, { hpt: 28 }]
       .concat(Array(rows.length - 4).fill({ hpt: 38 }))
     sheet['!freeze'] = { xSplit: 2, ySplit: 4, topLeftCell: 'C5', activePane: 'bottomRight', state: 'frozen' }
@@ -1220,15 +1299,12 @@ export default function TimetableManagement() {
       CreatedDate: new Date(),
     }
     XLSX.utils.book_append_sheet(workbook, sheet, selectedForm.name.replace(/[^a-z0-9]/gi, '').slice(0, 20) || 'Timetable')
-    XLSX.writeFile(
-      workbook,
-      'MWISECO_TIMETABLE_' + academicYear + '_' + selectedForm.name.replace(/\s+/g, '_').toUpperCase() + '.xlsx',
-    )
+    XLSX.writeFile(workbook, 'MWISECO_TIMETABLE_' + academicYear + '_' + selectedForm.name.replace(/\\s+/g, '_').toUpperCase() + '.xlsx')
   }
 
   const activePeriod = activeCell?.period === AFTER_CLASS_PERIOD
-    ? { label: 'After-Class Activity', time: 'Baada ya Period 10' }
-    : PERIODS.find(period => period.number === activeCell?.period)
+    ? { label: 'After-Class Activity', time: 'Baada ya vipindi vya kawaida' }
+    : displayPeriods.find(period => period.number === activeCell?.period)
   const existingActiveSlot = activeCell
     ? slotsByCell.get(cellKey(activeCell.stream, activeCell.day, activeCell.period))
     : undefined
