@@ -423,6 +423,19 @@ export function normalizeTeacherName(value: string): string[] {
     .filter(Boolean)
 }
 
+export function getConsecutivePeriodNumbers(startPeriod: number, count: number): number[] {
+  if (!Number.isInteger(startPeriod) || !Number.isInteger(count) || count < 1) return []
+  const selected: number[] = []
+  let previous: PeriodTemplate | undefined
+  for (let offset = 0; offset < count; offset++) {
+    const current = PERIODS.find(period => period.number === startPeriod + offset)
+    if (!current || (previous && previous.end !== current.start)) return []
+    selected.push(current.number)
+    previous = current
+  }
+  return selected
+}
+
 export type TimetableValidation = { errors: string[]; warnings: string[] }
 
 export function validateManualTimetable(
@@ -434,20 +447,57 @@ export function validateManualTimetable(
   const errors: string[] = []
   const warnings: string[] = []
   const teacherAtTime = new Map<string, TimetableSlot>()
+  const allocationById = new Map(allocations.map(allocation => [allocation.id, allocation]))
+  const seenCells = new Set<string>()
+  const teacherIdentities = (slot: TimetableSlot) => {
+    if (slot.teacher_profile_id) return ['profile:' + slot.teacher_profile_id]
+    return normalizeTeacherName(slot.teacher_name).map(name => 'name:' + name)
+  }
+  const dayLabel = (day: number) => SCHOOL_DAYS[day - 1]?.label || 'siku'
 
   for (const slot of slots) {
-    if ((slot.slot_type || 'lesson') !== 'lesson') continue
-    const teachers = normalizeTeacherName(slot.teacher_name)
-    for (const teacher of teachers) {
-      const key = teacher + '::' + slot.day_of_week + '::' + slot.period_no
+    const kind = slot.slot_type || 'lesson'
+    const cell = [slot.stream, slot.day_of_week, slot.period_no].join('::')
+    if (!streams.includes(slot.stream)) errors.push('Kipindi cha ' + slot.subject_name + ' kimewekwa kwenye Stream ' + slot.stream + ' ambayo haijachaguliwa.')
+    if (!Number.isInteger(slot.day_of_week) || slot.day_of_week < 1 || slot.day_of_week > 5) {
+      errors.push('Kuna kipindi chenye siku isiyo sahihi.')
+    }
+    if (!Number.isInteger(slot.period_no) || slot.period_no < 1 || slot.period_no > 11) {
+      errors.push('Kuna kipindi chenye namba isiyo sahihi.')
+    }
+    if (seenCells.has(cell)) errors.push('Kuna vipindi zaidi ya kimoja kwenye ' + slot.stream + ', ' + dayLabel(slot.day_of_week) + ', Period ' + slot.period_no + '.')
+    seenCells.add(cell)
+
+    if (kind === 'activity') {
+      if (!String(slot.activity_name || slot.subject_name || '').trim()) errors.push('Kuna shughuli isiyo na jina.')
+      if (slot.period_no === 11) continue
+      if (!PERIODS.some(period => period.number === slot.period_no)) errors.push('Shughuli ina kipindi kisichotambulika.')
+      continue
+    }
+
+    if (slot.period_no === 11) {
+      errors.push('Somo la kawaida haliwezi kuwekwa kwenye After-class Activity.')
+      continue
+    }
+    if (!slot.allocation_id || !allocationById.has(slot.allocation_id)) {
+      errors.push(slot.subject_name + ': somo halijaunganishwa na Teacher Allocation ya mwaka huu.')
+    } else {
+      const allocation = allocationById.get(slot.allocation_id)!
+      const allowed = expandAllocationStreams(allocation.streams)
+      if (allowed.length && !allowed.includes(slot.stream)) {
+        errors.push(allocation.subject_name + ' haijaidhinishwa kwa Stream ' + slot.stream + ' kwenye Teacher Allocation.')
+      }
+    }
+
+    const identities = teacherIdentities(slot)
+    if (!identities.length) warnings.push(slot.subject_name + ': jina/kitambulisho cha mwalimu hakipo; hakiki Teacher Allocation.')
+    for (const identity of identities) {
+      const key = identity + '::' + slot.day_of_week + '::' + slot.period_no
       const previous = teacherAtTime.get(key)
       if (previous && previous.stream !== slot.stream) {
-        errors.push(
-          'Mgongano: ' + slot.teacher_name + ' amepangiwa Stream ' + previous.stream +
-          ' na Stream ' + slot.stream + ' kwa wakati mmoja, ' +
-          (SCHOOL_DAYS[slot.day_of_week - 1]?.label || 'siku') + ', Period ' + slot.period_no + '.',
-        )
-      } else {
+        errors.push('Mgongano: ' + slot.teacher_name + ' amepangiwa Stream ' + previous.stream +
+          ' na Stream ' + slot.stream + ' kwa wakati mmoja, ' + dayLabel(slot.day_of_week) + ', Period ' + slot.period_no + '.')
+      } else if (!previous) {
         teacherAtTime.set(key, slot)
       }
 
@@ -455,26 +505,17 @@ export function validateManualTimetable(
         (item.slot_type || 'lesson') === 'lesson' &&
         item.day_of_week === slot.day_of_week &&
         item.period_no === slot.period_no &&
-        normalizeTeacherName(item.teacher_name).includes(teacher),
+        (slot.teacher_profile_id && item.teacher_profile_id
+          ? slot.teacher_profile_id === item.teacher_profile_id
+          : normalizeTeacherName(item.teacher_name).includes(identity.replace(/^name:/, ''))),
       )
       if (external) {
-        errors.push(
-          'Mgongano wa ratiba zilizochapishwa: ' + slot.teacher_name +
-          ' tayari ana kipindi katika kidato kingine, ' +
-          (SCHOOL_DAYS[slot.day_of_week - 1]?.label || 'siku') + ', Period ' + slot.period_no + '.',
-        )
+        errors.push('Mgongano wa ratiba zilizochapishwa: ' + slot.teacher_name +
+          ' tayari ana kipindi katika kidato kingine, ' + dayLabel(slot.day_of_week) + ', Period ' + slot.period_no + '.')
       }
-    }
-
-    const allocation = allocations.find(item => item.id === slot.allocation_id)
-    if (allocation && !(allocation.streams || []).length) {
-      warnings.push(allocation.subject_name + ': Teacher Allocation haina mkondo ulioainishwa; hakikisha somo limewekwa kwenye mkondo sahihi.')
     }
   }
 
-  // A subject appearing in every selected stream at exactly the same time is
-  // surfaced as a review warning. It is not an error because parallel groups
-  // may sometimes be intentional when different teachers are assigned.
   const lessonGroups = new Map<string, Set<string>>()
   for (const slot of slots) {
     if ((slot.slot_type || 'lesson') !== 'lesson') continue
@@ -486,51 +527,36 @@ export function validateManualTimetable(
   for (const [key, group] of lessonGroups) {
     if (streams.length > 1 && streams.every(stream => group.has(stream))) {
       const [day, period, subject] = key.split('::')
-      const dayLabel = SCHOOL_DAYS[Number(day) - 1]?.label || 'siku'
-      const displaySubject = slots.find(slot =>
-        slot.day_of_week === Number(day) &&
-        slot.period_no === Number(period) &&
-        slot.subject_name.trim().toLowerCase() === subject,
-      )?.subject_name || subject
-      warnings.push(
-        'Ukaguzi: ' + displaySubject + ' imepangwa kwenye mikondo yote kwa wakati mmoja (' +
-        dayLabel + ', Period ' + period + '). Hakiki kama mpangilio huo umekusudiwa.',
-      )
+      const displaySubject = slots.find(slot => slot.day_of_week === Number(day) &&
+        slot.period_no === Number(period) && slot.subject_name.trim().toLowerCase() === subject)?.subject_name || subject
+      warnings.push('Ukaguzi: ' + displaySubject + ' imepangwa kwenye mikondo yote kwa wakati mmoja (' +
+        dayLabel(Number(day)) + ', Period ' + period + '). Hakiki kama mpangilio huo umekusudiwa.')
     }
   }
 
-  // Compare scheduled totals to Teacher Allocation. Differences are warnings,
-  // not blockers, so the Secretary can deliberately leave supervised periods open.
-  const usedAllocationIds = new Set(slots.filter(slot => (slot.slot_type || 'lesson') === 'lesson').map(slot => slot.allocation_id).filter(Boolean))
-  for (const allocationId of usedAllocationIds) {
-    const allocation = allocations.find(item => item.id === allocationId)
-    if (!allocation) continue
-    const allowed = expandAllocationStreams(allocation.streams)
-    if (!allowed.length) continue
-    const targetStreams = allowed
-    const relevantStreams = targetStreams.filter(stream => streams.includes(stream))
-    const actual = slots.filter(slot =>
-      (slot.slot_type || 'lesson') === 'lesson' && slot.allocation_id === allocationId,
-    ).length
+  // Check every allocation, including subjects that have not been scheduled at all.
+  for (const allocation of allocations) {
+    const allowedStreams = expandAllocationStreams(allocation.streams)
+    const relevantStreams = (allowedStreams.length ? allowedStreams : streams).filter(stream => streams.includes(stream))
+    const requiredByStream = getAllocationPeriodsByStream(allocation, streams)
     const total = Number(allocation.periods_per_week)
-    if (Number.isFinite(total) && total > 0 && relevantStreams.length > 0 && targetStreams.length > 0) {
-      const base = Math.floor(total / targetStreams.length)
-      const remainder = total % targetStreams.length
-      const expected = relevantStreams.reduce((sum, stream) => {
-        const index = targetStreams.indexOf(stream)
-        return sum + base + (index >= 0 && index < remainder ? 1 : 0)
-      }, 0)
+    if (Number.isFinite(total) && total > 0 && total % 2 !== 0) {
+      warnings.push(allocation.subject_name + ': Teacher Allocation ina vipindi ' + total +
+        ' (idadi witiri), lakini generator hupanga double periods. Hakiki mgawanyo wake.')
+    }
+    for (const stream of relevantStreams) {
+      const expected = requiredByStream[stream] || 0
+      const actual = slots.filter(slot => (slot.slot_type || 'lesson') === 'lesson' &&
+        slot.allocation_id === allocation.id && slot.stream === stream).length
       if (actual !== expected) {
-        warnings.push(
-          allocation.subject_name + ' (' + allocation.teacher_name + '): kwenye mikondo iliyochaguliwa vinahitajika vipindi ' +
-          expected + ', lakini vimepangwa ' + actual + '. Hakiki idadi.',
-        )
+        warnings.push(allocation.subject_name + ' (' + allocation.teacher_name + '), Stream ' + stream +
+          ': vinahitajika vipindi ' + expected + ', lakini vimepangwa ' + actual + '.')
       }
     }
+    if (!(allocation.streams || []).length) {
+      warnings.push(allocation.subject_name + ': Teacher Allocation haina mikondo iliyoainishwa; hakiki mikondo inayohusika.')
+    }
   }
 
-  return {
-    errors: [...new Set(errors)],
-    warnings: [...new Set(warnings)],
-  }
+  return { errors: [...new Set(errors)], warnings: [...new Set(warnings)] }
 }
