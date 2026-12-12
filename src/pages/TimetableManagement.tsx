@@ -353,13 +353,6 @@ function normalizeExcelSubjectKey(value: string): string {
   return value.toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Z0-9]/g, '')
 }
 
-function normalizeExcelTeacherNames(value: string): string[] {
-  return value
-    .split(/[\/&,]/)
-    .map(part => part.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim())
-    .filter(Boolean)
-}
-
 function prepareExcelImportedSlots(
   imported: ImportedExcelForm,
   subjects: SubjectRow[],
@@ -1273,7 +1266,7 @@ export default function TimetableManagement() {
         {renderGrid(true)}
         <div className="mt-2 flex items-center justify-between border border-slate-200 px-2 py-1 text-[8px]">
           <span>■ TEACHER CLASH - requires timetable review</span>
-          <span>■ SPECIAL ACTIVITY / ALLOCATION CONFIRMATION</span>
+          <span>■ SPECIAL ACTIVITY / OPTIONAL TEACHER ASSIGNMENT</span>
           <span>Day labels, streams and lesson cells grouped from the selected form timetable.</span>
         </div>
         <p className="mt-2 text-[8px] text-slate-500">
