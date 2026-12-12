@@ -36,14 +36,14 @@ const AFTER_CLASS_TIME = { start: null, end: null }
 const cellKey = (stream: string, day: number, period: number) => stream + '::' + day + '::' + period
 const streamSort = (a: string, b: string) => STREAM_LABELS.indexOf(a) - STREAM_LABELS.indexOf(b)
 
-type TimetableLayout = { periodCount: number; breakAfter: number | null; lunchAfter: number | null; breakLabel: string; lunchLabel: string }
+type TimetableLayout = { periodCount: number; breakAfter: number | null; lunchAfter: number | null; breakLabel: string; lunchLabel: string; showAfterClass: boolean }
 
 function getTimetableLayout(formName: string): TimetableLayout {
   const formKey = normalizeFormLookup(formName)
-  if (formKey === 'form1') return { periodCount: 8, breakAfter: 4, lunchAfter: 8, breakLabel: '10:40–11:10', lunchLabel: '13:50–14:30' }
-  if (formKey === 'form2' || formKey === 'form4') return { periodCount: 7, breakAfter: 4, lunchAfter: 7, breakLabel: '10:20–10:50', lunchLabel: '12:50–14:10' }
-  if (formKey === 'form3') return { periodCount: 9, breakAfter: 4, lunchAfter: null, breakLabel: '10:20–10:50', lunchLabel: '' }
-  return { periodCount: 10, breakAfter: 4, lunchAfter: 8, breakLabel: '10:20–10:50', lunchLabel: '13:30–14:10' }
+  if (formKey === 'form1') return { periodCount: 8, breakAfter: 4, lunchAfter: 8, breakLabel: '10:40–11:10', lunchLabel: '13:50–14:30', showAfterClass: true }
+  if (formKey === 'form2' || formKey === 'form4') return { periodCount: 7, breakAfter: 4, lunchAfter: 7, breakLabel: '10:20–10:50', lunchLabel: '12:50–14:10', showAfterClass: true }
+  if (formKey === 'form3') return { periodCount: 9, breakAfter: 4, lunchAfter: null, breakLabel: '10:20–10:50', lunchLabel: '', showAfterClass: false }
+  return { periodCount: 10, breakAfter: 4, lunchAfter: 8, breakLabel: '10:20–10:50', lunchLabel: '13:30–14:10', showAfterClass: true }
 }
 
 function formatError(error: unknown, fallback: string) {
@@ -1171,7 +1171,7 @@ export default function TimetableManagement() {
                   )}
                 </Fragment>
               ))}
-              <th className="border border-slate-500 px-2 py-2 text-[9px] font-extrabold">AFTER-CLASS<br/>ACTIVITY</th>
+              {timetableLayout.showAfterClass && <th className="border border-slate-500 px-2 py-2 text-[9px] font-extrabold">AFTER-CLASS<br/>ACTIVITY</th>}
             </tr>
           </thead>
           <tbody>
@@ -1194,9 +1194,11 @@ export default function TimetableManagement() {
                     )}
                   </Fragment>
                 ))}
-                <td className="min-w-[125px] border border-slate-300 p-0 align-middle">
-                  {renderCell(stream, day.id, AFTER_CLASS_PERIOD, printMode)}
-                </td>
+                {timetableLayout.showAfterClass && (
+                  <td className="min-w-[125px] border border-slate-300 p-0 align-middle">
+                    {renderCell(stream, day.id, AFTER_CLASS_PERIOD, printMode)}
+                  </td>
+                )}
               </tr>
             )))}
           </tbody>
@@ -1234,7 +1236,7 @@ export default function TimetableManagement() {
       if (period.number === timetableLayout.breakAfter) columns.push({ kind: 'break' })
       if (period.number === timetableLayout.lunchAfter) columns.push({ kind: 'lunch' })
     }
-    columns.push({ kind: 'after' })
+    if (timetableLayout.showAfterClass) columns.push({ kind: 'after' })
 
     const rows: Array<Array<string | number>> = []
     const streamCount = selectedStreamsSorted.length
