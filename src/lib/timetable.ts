@@ -449,10 +449,10 @@ export function validateManualTimetable(
   const teacherAtTime = new Map<string, TimetableSlot>()
   const allocationById = new Map(allocations.map(allocation => [allocation.id, allocation]))
   const seenCells = new Set<string>()
-  const teacherIdentities = (slot: TimetableSlot) => {
-    if (slot.teacher_profile_id) return ['profile:' + slot.teacher_profile_id]
-    return normalizeTeacherName(slot.teacher_name).map(name => 'name:' + name)
-  }
+  const teacherIdentities = (slot: TimetableSlot) => [
+    ...(slot.teacher_profile_id ? ['profile:' + slot.teacher_profile_id] : []),
+    ...normalizeTeacherName(slot.teacher_name).map(name => 'name:' + name),
+  ]
   const dayLabel = (day: number) => SCHOOL_DAYS[day - 1]?.label || 'siku'
 
   for (const slot of slots) {
@@ -501,14 +501,15 @@ export function validateManualTimetable(
         teacherAtTime.set(key, slot)
       }
 
-      const external = otherPublishedSlots.find(item =>
-        (item.slot_type || 'lesson') === 'lesson' &&
-        item.day_of_week === slot.day_of_week &&
-        item.period_no === slot.period_no &&
-        (slot.teacher_profile_id && item.teacher_profile_id
-          ? slot.teacher_profile_id === item.teacher_profile_id
-          : normalizeTeacherName(item.teacher_name).includes(identity.replace(/^name:/, ''))),
-      )
+      const external = otherPublishedSlots.find(item => {
+        if ((item.slot_type || 'lesson') !== 'lesson' ||
+            item.day_of_week !== slot.day_of_week || item.period_no !== slot.period_no) return false
+        if (slot.teacher_profile_id && item.teacher_profile_id &&
+            slot.teacher_profile_id === item.teacher_profile_id) return true
+        const currentNames = normalizeTeacherName(slot.teacher_name)
+        const otherNames = normalizeTeacherName(item.teacher_name)
+        return currentNames.some(name => otherNames.includes(name))
+      })
       if (external) {
         errors.push('Mgongano wa ratiba zilizochapishwa: ' + slot.teacher_name +
           ' tayari ana kipindi katika kidato kingine, ' + dayLabel(slot.day_of_week) + ', Period ' + slot.period_no + '.')
