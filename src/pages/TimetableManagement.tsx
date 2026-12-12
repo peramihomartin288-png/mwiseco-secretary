@@ -1299,7 +1299,7 @@ export default function TimetableManagement() {
       CreatedDate: new Date(),
     }
     XLSX.utils.book_append_sheet(workbook, sheet, selectedForm.name.replace(/[^a-z0-9]/gi, '').slice(0, 20) || 'Timetable')
-    XLSX.writeFile(workbook, 'MWISECO_TIMETABLE_' + academicYear + '_' + selectedForm.name.replace(/\\s+/g, '_').toUpperCase() + '.xlsx')
+    XLSX.writeFile(workbook, 'MWISECO_TIMETABLE_' + academicYear + '_' + selectedForm.name.replace(/\s+/g, '_').toUpperCase() + '.xlsx')
   }
 
   const activePeriod = activeCell?.period === AFTER_CLASS_PERIOD
