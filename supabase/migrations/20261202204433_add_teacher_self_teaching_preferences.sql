@@ -1,0 +1,1 @@
+alter table public.profiles add column if not exists self_selected_subject_ids uuid[] not null default '{}'::uuid[], add column if not exists self_selected_form_ids uuid[] not null default '{}'::uuid[];

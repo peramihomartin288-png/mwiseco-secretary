@@ -1,0 +1,2 @@
+alter table public.teacher_result_entries add column if not exists student_id uuid references public.students(id) on delete set null;
+create index if not exists teacher_result_entries_student_idx on public.teacher_result_entries(student_id);

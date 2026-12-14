@@ -1,0 +1,1 @@
+alter table public.announcements add column if not exists attachment_url text;

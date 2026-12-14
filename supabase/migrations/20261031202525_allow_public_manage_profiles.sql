@@ -1,0 +1,1 @@
+create policy "Public can manage profiles" on public.profiles for all to public using (true) with check (true);

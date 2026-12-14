@@ -1,0 +1,1 @@
+alter table public.payment_orders add column if not exists payment_mode text not null default 'live'; alter table public.payment_orders drop constraint if exists payment_orders_payment_mode_check; alter table public.payment_orders add constraint payment_orders_payment_mode_check check (payment_mode in ('live','test'));
