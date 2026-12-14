@@ -97,12 +97,12 @@ Deno.serve(async (req: Request) => {
         let next: string | null = "https://api.uploadcare.com/files/?limit=1000"
         let bytes = 0, files = 0, pages = 0
         while (next && pages < 100) {
-          const response = await fetch(next, { headers: {
+          const response: Response = await fetch(next, { headers: {
             "Accept": "application/vnd.uploadcare-v0.7+json",
             "Authorization": `Uploadcare.Simple ${project.pub}:${project.secret}`,
           }})
           if (!response.ok) throw new Error("Uploadcare API " + response.status + ": " + (await response.text()).slice(0, 200))
-          const data = await response.json()
+          const data: { results?: Array<{ size?: number | string | null }>; next?: string | null } = await response.json()
           for (const file of (data.results || [])) { bytes += Number(file.size || 0); files++ }
           next = data.next || null
           pages++
