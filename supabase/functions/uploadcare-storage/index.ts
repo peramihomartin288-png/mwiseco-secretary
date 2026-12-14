@@ -68,6 +68,27 @@ async function getUserAndRole(req: Request) {
   return { user, role: profiles?.[0]?.role ?? null }
 }
 
+async function hasActiveSecretarySubscription(): Promise<boolean> {
+  const url = Deno.env.get("SUPABASE_URL")
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")
+  if (!url || !serviceKey) throw new Error("Could not verify Secretary subscription")
+  const now = new Date().toISOString()
+  const query = new URLSearchParams({
+    select: "id",
+    subscriber_type: "eq.secretary",
+    subscriber_id: "is.null",
+    starts_at: "lte." + now,
+    ends_at: "gt." + now,
+    limit: "1",
+  })
+  const response = await fetch(url + "/rest/v1/payment_subscriptions?" + query, {
+    headers: { apikey: serviceKey, Authorization: "Bearer " + serviceKey },
+  })
+  if (!response.ok) throw new Error("Could not verify Secretary subscription")
+  const rows = await response.json()
+  return Array.isArray(rows) && rows.length > 0
+}
+
 const allowedProjects: Record<string, { suffix: string; maxBytes: number; mime: RegExp }> = {
   events: { suffix: "", maxBytes: 5 * 1024 * 1024, mime: /^image\/(jpeg|png|webp)$/i },
   announcements: { suffix: "", maxBytes: 20 * 1024 * 1024, mime: /^(image\/(jpeg|png|webp)|application\/pdf)$/i },
@@ -81,6 +102,9 @@ Deno.serve(async (req: Request) => {
 
   try {
     const { role } = await getUserAndRole(req)
+    if (role === "Secretary" && !await hasActiveSecretarySubscription()) {
+      return json({ error: "SUBSCRIPTION_REQUIRED" }, 402)
+    }
     const contentType = req.headers.get("content-type") || ""
     const multipart = contentType.includes("multipart/form-data")
     let action = "", project = "", file: File | null = null, uuid = ""
