@@ -27,3 +27,9 @@ jobs:
         run: deno check --no-lock supabase/functions/mwiseco-payment/index.ts
       - name: Type-check Dvary payment webhook
         run: deno check --no-lock supabase/functions/payment-callback/index.ts
+      - name: Type-check Peramiho Assistance function
+        run: deno check --no-lock supabase/functions/peramiho-assistance/index.ts
+      - name: Type-check result request admin function
+        run: deno check --no-lock supabase/functions/result-request-admin/index.ts
+      - name: Type-check public content translation function
+        run: deno check --no-lock supabase/functions/translate-public-content/index.ts
