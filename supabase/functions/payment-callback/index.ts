@@ -111,6 +111,22 @@ async function recordEvent(eventId: string, eventType: string): Promise<void> {
   }
 }
 
+async function recordEvent(eventId: string, eventType: string): Promise<void> {
+  const response = await db("payment_webhook_events?on_conflict=provider,event_id", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Prefer: "resolution=ignore-duplicates,return=minimal",
+    },
+    body: JSON.stringify({ provider: "dvary", event_id: eventId, event_type: eventType }),
+  })
+  if (!response.ok) {
+    const text = await response.text()
+    console.error("Dvary webhook event record failed", response.status, text.slice(0, 300))
+    throw new Error("Payment event could not be recorded")
+  }
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405)
   try {
@@ -160,14 +176,27 @@ Deno.serve(async (req: Request) => {
     }
     if (!order) return json({ error: "Payment order not found" }, 404)
 
-    if (object?.amount !== undefined && Number(order.amount_tzs) !== Number(object.amount)) {
+    const isPaid = eventType === "payment.paid" || String(object?.status ?? "").toLowerCase() === "paid"
+    const suppliedAmount = object?.amount
+    const suppliedCurrency = String(object?.currency ?? "").trim().toUpperCase()
+
+    if (isPaid && (
+      suppliedAmount === undefined ||
+      suppliedAmount === null ||
+      String(suppliedAmount).trim() === "" ||
+      !Number.isFinite(Number(suppliedAmount)) ||
+      !suppliedCurrency
+    )) {
+      return json({ error: "Paid event must include a valid amount and currency" }, 400)
+    }
+    if (suppliedAmount !== undefined && Number(order.amount_tzs) !== Number(suppliedAmount)) {
       return json({ error: "Payment amount does not match order" }, 409)
     }
-    if (object?.currency && String(object.currency).toUpperCase() !== String(order.currency).toUpperCase()) {
+    if (suppliedCurrency && suppliedCurrency !== String(order.currency).trim().toUpperCase()) {
       return json({ error: "Payment currency does not match order" }, 409)
     }
 
-    if (eventType === "payment.paid" || String(object?.status ?? "").toLowerCase() === "paid") {
+    if (isPaid) {
       const transactionId = String(object?.id ?? object?.payment_id ?? "")
       if (!transactionId) return json({ error: "Dvary payment id missing" }, 400)
 
