@@ -63,6 +63,43 @@ async function write(path: string, method: string, body: unknown, prefer = "retu
   return text ? JSON.parse(text) : []
 }
 
+type TeacherFreeTrial = { starts_at: string; ends_at: string }
+
+async function getActiveTeacherFreeTrial(profileId: string): Promise<TeacherFreeTrial | null> {
+  const now = encodeURIComponent(new Date().toISOString())
+  const trials = await rows(
+    "teacher_free_trials?select=starts_at,ends_at&profile_id=eq." +
+    encodeURIComponent(profileId) + "&starts_at=lte." + now +
+    "&ends_at=gt." + now + "&limit=1",
+  )
+  return trials[0] ?? null
+}
+
+function dateInTanzania(value: string): string {
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Africa/Dar_es_Salaam",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  }).format(new Date(value))
+}
+
+async function includeActiveTeacherTrial(actor: Actor, subscription: any): Promise<any> {
+  if (actor.type !== "teacher" || !actor.profileId) return subscription
+  const trial = await getActiveTeacherFreeTrial(actor.profileId)
+  if (!trial || (subscription && new Date(trial.ends_at).getTime() <= new Date(subscription.ends_at).getTime())) {
+    return subscription
+  }
+  return {
+    id: null,
+    plan_code: "free_trial",
+    amount_tzs: 0,
+    duration_months: 0,
+    starts_at: trial.starts_at,
+    ends_at: trial.ends_at,
+  }
+}
+
 type Actor = { type: "teacher" | "secretary"; profileId: string | null; name: string }
 
 async function authenticate(req: Request): Promise<Actor | null> {
@@ -204,7 +241,7 @@ async function handleStatus(actor: Actor): Promise<Response> {
     "payment_subscriptions?select=id,plan_code,amount_tzs,duration_months,starts_at,ends_at&" +
     filter + "&order=ends_at.desc&limit=1",
   )
-  const latest = subscriptions[0] ?? null
+  const latest = await includeActiveTeacherTrial(actor, subscriptions[0] ?? null)
   const active = Boolean(latest && new Date(latest.ends_at).getTime() > Date.now())
   const pendingFilter = actor.type === "teacher"
     ? "subscriber_type=eq.teacher&subscriber_id=eq." + encodeURIComponent(actor.profileId!)
@@ -223,7 +260,7 @@ async function handleStatus(actor: Actor): Promise<Response> {
       "payment_subscriptions?select=id,plan_code,amount_tzs,duration_months,starts_at,ends_at&" +
       filter + "&order=ends_at.desc&limit=1",
     );
-    const refreshedLatest = refreshedSubscriptions[0] ?? null;
+    const refreshedLatest = await includeActiveTeacherTrial(actor, refreshedSubscriptions[0] ?? null);
     const refreshedPending = await rows(
       "payment_orders?select=id,order_reference,plan_code,amount_tzs,status,created_at,expires_at,checkout_url&" +
       pendingFilter + "&status=in.(created,pending)&expires_at=gt." +
@@ -253,6 +290,18 @@ async function handleHistory(actor: Actor): Promise<Response> {
 }
 
 async function handleCreateOrder(actor: Actor, body: Record<string, unknown>): Promise<Response> {
+  if (actor.type === "teacher" && actor.profileId) {
+    const trial = await getActiveTeacherFreeTrial(actor.profileId)
+    if (trial) {
+      const paymentStartsAt = new Date(new Date(trial.ends_at).getTime() + 1)
+      return json({
+        error: "Akaunti yako iko kwenye Free Trial hadi " + dateInTanzania(trial.ends_at) +
+          ". Malipo yataanza tarehe " + dateInTanzania(paymentStartsAt.toISOString()) + ".",
+        free_trial_ends_at: trial.ends_at,
+      }, 403)
+    }
+  }
+
   // Live mode: only use the activated Dvary live secret key.
   const paymentMode = "live"
   const paymentSecret = DVARY_LIVE_SECRET_KEY
