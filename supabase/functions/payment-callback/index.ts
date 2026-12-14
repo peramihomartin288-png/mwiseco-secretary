@@ -111,21 +111,7 @@ async function recordEvent(eventId: string, eventType: string): Promise<void> {
   }
 }
 
-async function recordEvent(eventId: string, eventType: string): Promise<void> {
-  const response = await db("payment_webhook_events?on_conflict=provider,event_id", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Prefer: "resolution=ignore-duplicates,return=minimal",
-    },
-    body: JSON.stringify({ provider: "dvary", event_id: eventId, event_type: eventType }),
-  })
-  if (!response.ok) {
-    const text = await response.text()
-    console.error("Dvary webhook event record failed", response.status, text.slice(0, 300))
-    throw new Error("Payment event could not be recorded")
-  }
-}
+
 
 Deno.serve(async (req: Request) => {
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405)
