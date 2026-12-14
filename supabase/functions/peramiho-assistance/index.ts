@@ -19,6 +19,14 @@ async function verify(token:string){
  const a=await r.json();return Array.isArray(a)&&a.length===1&&a[0].email===EMAIL
 }
 async function db(path:string,init:RequestInit={}){return fetch(base()+"/rest/v1/"+path,{...init,headers:{...headers(),...(init.headers??{})}})}
+
+async function hasActiveSecretarySubscription(): Promise<boolean> {
+ const now=encodeURIComponent(new Date().toISOString())
+ const r=await db("payment_subscriptions?select=id&subscriber_type=eq.secretary&subscriber_id=is.null&starts_at=lte."+now+"&ends_at=gt."+now+"&order=ends_at.desc&limit=1")
+ if(!r.ok)throw new Error("Subscription verification failed")
+ const rows=await r.json()
+ return Array.isArray(rows)&&rows.length>0
+}
 async function save(hash:string,role:string,content:string){const r=await db("peramiho_chat_messages",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify({session_hash:hash,role,content:content.slice(0,6000)})});if(!r.ok)throw new Error("Historia ya mazungumzo haijahifadhiwa.")}
 async function history(hash:string){const q=new URLSearchParams({select:"id,role,content,created_at",session_hash:"eq."+hash,order:"created_at.asc",limit:"60"});const r=await db("peramiho_chat_messages?"+q);if(!r.ok)throw new Error("Historia ya mazungumzo haijasomeka.");return await r.json()}
 async function events(){const q=new URLSearchParams({select:"id,table_name,operation,created_at",order:"id.desc",limit:"8"});const r=await db("peramiho_data_events?"+q);return r.ok?await r.json():[]}
@@ -293,6 +301,7 @@ async function handleRequest(req:Request){
  try{
   const body=await req.json(),token=String(body?.token??req.headers.get("x-mwiseco-admin-session")??"")
   if(!(await verify(token)))return json({error:"Kikao cha Secretary kimeisha au hakijaruhusiwa. Ingia tena."},401)
+  if(!(await hasActiveSecretarySubscription()))return json({code:"SUBSCRIPTION_REQUIRED",error:"Akaunti ya Secretary inahitaji kifurushi hai. Tafadhali lipia ili kuendelea."},402)
   const sessionHash=await digest(token),memoryHash=await digest("peramiho-memory:"+EMAIL)
   if(body?.action==="history")return json({messages:await history(memoryHash),events:await events()})
   if(body?.action==="approve"){
