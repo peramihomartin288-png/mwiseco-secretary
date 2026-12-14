@@ -56,13 +56,27 @@ async function db(path: string, init: RequestInit = {}): Promise<Response> {
   return await fetch(SUPABASE_URL + "/rest/v1/" + path, { ...init, headers })
 }
 
-async function rows(path: string): Promise<any[]> {
-  const response = await db(path)
-  if (!response.ok) throw new Error("Payment lookup failed")
-  return await response.json()
+type JsonObject = Record<string, unknown>
+
+function isJsonObject(value: unknown): value is JsonObject {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
 }
 
-async function write(path: string, method: string, body: unknown): Promise<any[]> {
+function asJsonObject(value: unknown): JsonObject {
+  return isJsonObject(value) ? value : {}
+}
+
+async function rows(path: string): Promise<JsonObject[]> {
+  const response = await db(path)
+  if (!response.ok) throw new Error("Payment lookup failed")
+  const value: unknown = await response.json()
+  if (!Array.isArray(value) || value.some((row: unknown) => !isJsonObject(row))) {
+    throw new Error("Payment lookup returned an invalid response")
+  }
+  return value as JsonObject[]
+}
+
+async function write(path: string, method: string, body: unknown): Promise<JsonObject[]> {
   const response = await db(path, {
     method,
     headers: { "Content-Type": "application/json", Prefer: "return=representation" },
@@ -73,7 +87,28 @@ async function write(path: string, method: string, body: unknown): Promise<any[]
     console.error("Dvary webhook database write failed", response.status, text.slice(0, 300))
     throw new Error("Payment confirmation could not be saved")
   }
-  return text ? JSON.parse(text) : []
+  const value: unknown = text ? JSON.parse(text) : []
+  if (!Array.isArray(value) || value.some((row: unknown) => !isJsonObject(row))) {
+    throw new Error("Payment write returned an invalid response")
+  }
+  return value as JsonObject[]
+}
+
+
+async function recordEvent(eventId: string, eventType: string): Promise<void> {
+  const response = await db("payment_webhook_events?on_conflict=provider,event_id", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Prefer: "resolution=ignore-duplicates,return=minimal",
+    },
+    body: JSON.stringify({ provider: "dvary", event_id: eventId, event_type: eventType }),
+  })
+  if (!response.ok) {
+    const text = await response.text()
+    console.error("Dvary webhook event record failed", response.status, text.slice(0, 300))
+    throw new Error("Payment event could not be recorded")
+  }
 }
 
 Deno.serve(async (req: Request) => {
@@ -85,11 +120,12 @@ Deno.serve(async (req: Request) => {
     const signature = req.headers.get("X-Dvary-Signature") ?? ""
     if (!await verifySignature(rawBody, signature)) return json({ error: "Invalid webhook signature" }, 401)
 
-    let payload: any
-    try { payload = JSON.parse(rawBody) } catch { return json({ error: "Invalid JSON payload" }, 400) }
-    if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    let parsedPayload: unknown
+    try { parsedPayload = JSON.parse(rawBody) as unknown } catch { return json({ error: "Invalid JSON payload" }, 400) }
+    if (!isJsonObject(parsedPayload)) {
       return json({ error: "Invalid webhook payload" }, 400)
     }
+    const payload = parsedPayload
 
     const eventId = String(payload.id ?? req.headers.get("X-Dvary-Delivery") ?? "")
     const eventType = String(payload.type ?? req.headers.get("X-Dvary-Event") ?? "")
@@ -101,10 +137,12 @@ Deno.serve(async (req: Request) => {
     )
     if (existing.length) return json({ ok: true, duplicate: true }, 200)
 
-    const object = payload?.data?.object ?? payload?.data ?? payload?.payment ?? {}
-    const externalId = String(object?.order_id ?? object?.metadata?.order_reference ?? "")
+    const data = asJsonObject(payload.data)
+    const object = asJsonObject(data.object ?? payload.data ?? payload.payment ?? {})
+    const metadata = asJsonObject(object.metadata)
+    const externalId = String(object.order_id ?? metadata.order_reference ?? "")
     if (!externalId) {
-      await write("payment_webhook_events", "POST", { provider: "dvary", event_id: eventId, event_type: eventType })
+      await recordEvent(eventId, eventType)
       return json({ ok: true, ignored: true }, 200)
     }
 
@@ -114,10 +152,10 @@ Deno.serve(async (req: Request) => {
     ))[0]
 
     // Some provider event versions carry the Mwiseco order reference in metadata.
-    if (!order && object?.metadata?.order_reference) {
+    if (!order && metadata.order_reference) {
       order = (await rows(
         "payment_orders?select=id,amount_tzs,currency,status,provider_external_id,order_reference&provider=eq.dvary&order_reference=eq." +
-        encodeURIComponent(String(object.metadata.order_reference)) + "&limit=1",
+        encodeURIComponent(String(metadata.order_reference)) + "&limit=1",
       ))[0]
     }
     if (!order) return json({ error: "Payment order not found" }, 404)
@@ -137,7 +175,7 @@ Deno.serve(async (req: Request) => {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          p_order_id: order.id,
+          p_order_id: String(order.id ?? ""),
           p_provider_transaction_id: transactionId,
           p_provider_reference: eventId,
         }),
@@ -147,7 +185,7 @@ Deno.serve(async (req: Request) => {
         console.error("Dvary payment activation RPC failed", rpcResponse.status, rpcText.slice(0, 300))
         return json({ error: "Payment confirmation needs retry" }, 503)
       }
-      await write("payment_webhook_events", "POST", { provider: "dvary", event_id: eventId, event_type: eventType })
+      await recordEvent(eventId, eventType)
       return json({ ok: true, payment_status: "paid" }, 200)
     }
 
@@ -157,15 +195,15 @@ Deno.serve(async (req: Request) => {
         ? "expired"
         : eventType === "payment.cancelled" ? "cancelled" : "failed"
       await write(
-        "payment_orders?id=eq." + encodeURIComponent(order.id) + "&status=in.(created,pending)",
+        "payment_orders?id=eq." + encodeURIComponent(String(order.id ?? "")) + "&status=in.(created,pending)",
         "PATCH",
         { status, failure_reason: failure },
       )
-      await write("payment_webhook_events", "POST", { provider: "dvary", event_id: eventId, event_type: eventType })
+      await recordEvent(eventId, eventType)
       return json({ ok: true, payment_status: status }, 200)
     }
 
-    await write("payment_webhook_events", "POST", { provider: "dvary", event_id: eventId, event_type: eventType })
+    await recordEvent(eventId, eventType)
     return json({ ok: true, ignored: true }, 200)
   } catch (error) {
     console.error("Dvary webhook processing error:", error instanceof Error ? error.message : "unknown")
