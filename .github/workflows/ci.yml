@@ -17,6 +17,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -26,6 +28,17 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Lint changed TypeScript files
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          mapfile -t files < <(git diff --name-only "origin/${{ github.base_ref }}...HEAD" -- '*.ts' '*.tsx')
+          if (("${#files[@]}" > 0)); then
+            npx eslint "${files[@]}"
+          else
+            echo "No TypeScript changes to lint."
+          fi
 
       - name: Build
         run: npm run build
