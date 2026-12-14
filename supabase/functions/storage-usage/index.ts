@@ -13,6 +13,24 @@ async function sha256(value: string) {
   const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)))
   return Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("")
 }
+async function hasActiveSecretarySubscription(url: string, serviceKey: string): Promise<boolean> {
+  const now = new Date().toISOString()
+  const query = new URLSearchParams({
+    select: "id",
+    subscriber_type: "eq.secretary",
+    subscriber_id: "is.null",
+    starts_at: "lte." + now,
+    ends_at: "gt." + now,
+    limit: "1",
+  })
+  const response = await fetch(url + "/rest/v1/payment_subscriptions?" + query, {
+    headers: { apikey: serviceKey, Authorization: "Bearer " + serviceKey },
+  })
+  if (!response.ok) throw new Error("Could not verify Secretary subscription")
+  const rows = await response.json()
+  return Array.isArray(rows) && rows.length > 0
+}
+
 async function requireAdmin(req: Request) {
   const url = Deno.env.get("SUPABASE_URL")
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")
@@ -25,6 +43,7 @@ async function requireAdmin(req: Request) {
     if (!response.ok) throw new Error("Imeshindikana kuthibitisha kikao cha Katibu (" + response.status + ")")
     const rows = await response.json()
     if (rows?.[0]?.email === SECRETARY_EMAIL) {
+      if (!await hasActiveSecretarySubscription(url, serviceKey)) throw new Error("SUBSCRIPTION_REQUIRED")
       await fetch(url + "/rest/v1/mwiseco_admin_sessions?token_hash=eq." + hash, {
         method: "PATCH", headers: { ...headers, "Content-Type": "application/json", Prefer: "return=minimal" },
         body: JSON.stringify({ last_seen_at: new Date().toISOString(), expires_at: new Date(Date.now() + 5 * 60 * 1000).toISOString() }),
@@ -42,6 +61,9 @@ async function requireAdmin(req: Request) {
   if (!profile.ok) throw new Error("Imeshindikana kuthibitisha ruhusa za akaunti.")
   const rows = await profile.json()
   if (!["Secretary", "Admin"].includes(rows?.[0]?.role)) throw new Error("Huruhusiwi kuona matumizi ya backend.")
+  if (rows?.[0]?.role === "Secretary" && !await hasActiveSecretarySubscription(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "")) {
+    throw new Error("SUBSCRIPTION_REQUIRED")
+  }
   return url
 }
 
@@ -114,7 +136,7 @@ Deno.serve(async (req: Request) => {
     })
   } catch (error) {
     const message = error instanceof Error ? error.message : "Storage metrics failed"
-    const status = /ruhusiwi|permission|Admin|Huruhusiwi/i.test(message) ? 403 : /kikao|ingia tena|authentication/i.test(message) ? 401 : 502
+    const status = message === "SUBSCRIPTION_REQUIRED" ? 402 : /ruhusiwi|permission|Admin|Huruhusiwi/i.test(message) ? 403 : /kikao|ingia tena|authentication/i.test(message) ? 401 : 502
     return json({ error: message }, status)
   }
 })
