@@ -33,3 +33,7 @@ jobs:
         run: deno check --no-lock supabase/functions/result-request-admin/index.ts
       - name: Type-check public content translation function
         run: deno check --no-lock supabase/functions/translate-public-content/index.ts
+      - name: Type-check Uploadcare storage function
+        run: deno check --no-lock supabase/functions/uploadcare-storage/index.ts
+      - name: Type-check storage usage function
+        run: deno check --no-lock supabase/functions/storage-usage/index.ts
