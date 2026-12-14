@@ -14,6 +14,14 @@ async function validSession(token:string){
  const renew=await db("mwiseco_admin_sessions?token_hash=eq."+hash+"&email=eq."+encodeURIComponent(EMAIL),{method:"PATCH",headers:{"Content-Type":"application/json",Prefer:"return=minimal"},body:JSON.stringify({last_seen_at:new Date().toISOString(),expires_at:new Date(Date.now()+15*60*1000).toISOString()})})
  return renew.ok
 }
+
+async function hasActiveSecretarySubscription(): Promise<boolean> {
+ const now=encodeURIComponent(new Date().toISOString())
+ const response=await db("payment_subscriptions?select=id&subscriber_type=eq.secretary&subscriber_id=is.null&starts_at=lte."+now+"&ends_at=gt."+now+"&order=ends_at.desc&limit=1")
+ if(!response.ok)throw new Error("Subscription verification failed")
+ const subscriptions=await response.json()
+ return Array.isArray(subscriptions)&&subscriptions.length>0
+}
 Deno.serve(async(req:Request)=>{
  if(req.method==="OPTIONS")return new Response("ok",{headers:cors})
  if(req.method!=="POST")return json({error:"Method not allowed"},405)
@@ -21,6 +29,7 @@ Deno.serve(async(req:Request)=>{
  try{
   const body=await req.json()
   if(!await validSession(String(body.token??"")))return json({error:"Kikao cha Secretary kimeisha. Ingia tena."},401)
+  if(!await hasActiveSecretarySubscription())return json({code:"SUBSCRIPTION_REQUIRED",error:"Akaunti ya Secretary inahitaji kifurushi hai. Tafadhali lipia ili kuendelea."},402)
   const payload={formId:body.formId,year:body.year,title:body.title,examType:body.examType,examDate:body.examDate,dueAt:body.dueAt,maxMarks:body.maxMarks,gradingScale:body.gradingScale,instructions:body.instructions,assignments:body.assignments}
   const result=await db("rpc/create_result_request_atomic",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({p_payload:payload})})
   if(!result.ok){const detail=(await result.text()).slice(0,1000);console.error("Atomic result request failed",result.status,detail);let message="Ombi halijahifadhiwa. Kagua kidato, walimu na usajili wa masomo.";try{const parsed=JSON.parse(detail);if(typeof parsed.message==="string"&&parsed.message.trim())message=parsed.message}catch{}return json({error:message})}
