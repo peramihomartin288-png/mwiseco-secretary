@@ -1,7 +1,3 @@
--- Extend timetable slots for the Secretary's manual timetable builder.
--- Lesson entries continue to reference teaching_allocations_2027.
--- Non-lesson entries are stored as activities with their own display label.
-
 alter table public.timetable_slots
   add column if not exists slot_type text not null default 'lesson',
   add column if not exists activity_name text;
@@ -32,9 +28,3 @@ alter table public.timetable_slots
 
 create index if not exists timetable_slots_kind_idx
   on public.timetable_slots (timetable_id, slot_type, day_of_week, period_no);
-
--- The table remains RLS-protected and is accessed via the authenticated
--- Secretary admin API using the service-role proxy only.
-alter table public.timetable_slots enable row level security;
-revoke all on public.timetable_slots from anon, authenticated;
-grant select, insert, update, delete on public.timetable_slots to service_role;

@@ -1,0 +1,12 @@
+alter table public.payment_subscriptions alter column payment_order_id drop not null;
+alter table public.payment_subscriptions drop constraint payment_subscriptions_amount_tzs_check;
+alter table public.payment_subscriptions add constraint payment_subscriptions_amount_tzs_check check (amount_tzs >= 0);
+alter table public.payment_subscriptions drop constraint payment_subscriptions_duration_months_check;
+alter table public.payment_subscriptions add constraint payment_subscriptions_duration_months_check check (duration_months in (0, 6, 12));
+alter table public.payment_plans drop constraint payment_plans_amount_tzs_check;
+alter table public.payment_plans add constraint payment_plans_amount_tzs_check check (amount_tzs >= 0);
+alter table public.payment_plans drop constraint payment_plans_code_check;
+alter table public.payment_plans add constraint payment_plans_code_check check (code in ('teacher_terminal','teacher_annual','secretary_terminal','secretary_annual','secretary_free_trial'));
+alter table public.payment_plans drop constraint payment_plans_duration_months_check;
+alter table public.payment_plans add constraint payment_plans_duration_months_check check (duration_months in (0, 6, 12));
+insert into public.payment_plans (code, subscriber_type, display_name, amount_tzs, duration_months, currency, is_active) values ('secretary_free_trial','secretary','Free Trial - Secretary (hadi 05/07/2027)',0,0,'TZS',true) on conflict (code) do update set display_name=excluded.display_name, amount_tzs=0, duration_months=0, is_active=true;

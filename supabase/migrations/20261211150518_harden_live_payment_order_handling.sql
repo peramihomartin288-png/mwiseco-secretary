@@ -1,4 +1,3 @@
--- Harden Dvary LIVE payment order creation and late webhook settlement.
 create unique index if not exists payment_orders_one_open_order_per_subscriber
 on public.payment_orders (
   subscriber_type,

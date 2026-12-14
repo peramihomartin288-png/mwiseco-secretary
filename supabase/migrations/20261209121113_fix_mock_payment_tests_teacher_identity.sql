@@ -1,7 +1,3 @@
--- Safe Mock Sandbox coverage for Mwiseco subscription payments.
--- The function creates temporary payment orders, validates subscription activation,
--- duplicate-callback idempotency and expiry, then removes all test records.
--- It never calls AzamPay and is executable only by the server-side service_role.
 
 CREATE OR REPLACE FUNCTION public.run_mwiseco_mock_payment_tests()
 RETURNS jsonb
