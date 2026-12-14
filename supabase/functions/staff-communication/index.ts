@@ -33,6 +33,17 @@ async function rows(path: string) {
   if (!response.ok) throw new Error("Database read failed")
   return response.json()
 }
+
+async function hasActiveSecretarySubscription(): Promise<boolean> {
+  const now = encodeURIComponent(new Date().toISOString())
+  const response = await db(
+    "payment_subscriptions?select=id&subscriber_type=eq.secretary&subscriber_id=is.null&starts_at=lte." +
+    now + "&ends_at=gt." + now + "&order=ends_at.desc&limit=1",
+  )
+  if (!response.ok) throw new Error("Subscription verification failed")
+  const subscriptions = await response.json()
+  return Array.isArray(subscriptions) && subscriptions.length > 0
+}
 type PushDeliveryResult = { configured: boolean; subscriptions: number; sent: number; failed: number; expired: number }
 
 function vapidConfigurationIsValid(): boolean {
@@ -154,6 +165,9 @@ Deno.serve(async (req: Request) => {
       body: JSON.stringify({ last_seen_at: now.toISOString(), expires_at: renewedUntil }),
     })
     if (!renewed.ok) return json({ error: "Session imeisha. Ingia tena." }, 401)
+    if (!await hasActiveSecretarySubscription()) {
+      return json({ code: "SUBSCRIPTION_REQUIRED", error: "Akaunti ya Secretary inahitaji kifurushi hai. Tafadhali lipia ili kuendelea." }, 402)
+    }
 
     if (action === "staff_push_config") {
       const configured = vapidConfigurationIsValid()
