@@ -47,7 +47,10 @@ Deno.serve(async(req:Request)=>{
           encodeURIComponent(link.id) + "&assigned_profile_id=not.is.null")
         if (!rosterResponse.ok) return
         const roster = await rosterResponse.json()
-        const teacherIds = [...new Set(roster.map((row: any) => String(row.assigned_profile_id)).filter(Boolean))]
+        const rosterRows: Array<{ assigned_profile_id: string | null }> = roster
+        const teacherIds = [...new Set<string>(rosterRows
+          .map((row) => row.assigned_profile_id)
+          .filter((id): id is string => typeof id === "string" && id.length > 0))]
         await Promise.allSettled(teacherIds.map(async (teacherProfileId: string) => {
           const pushResponse = await fetch(URL + "/functions/v1/staff-communication", {
             method: "POST",
