@@ -33,7 +33,7 @@ begin
      case when tg_op = 'UPDATE' then 'update' else 'insert' end);
   return new;
 end;
-$function$
+$function$;
 
 drop trigger if exists teacher_mark_audit_trigger on public.teacher_result_entries;
 create trigger teacher_mark_audit_trigger after insert or update of marks on public.teacher_result_entries
@@ -96,7 +96,7 @@ begin
   get diagnostics v_inserted = row_count;
   return jsonb_build_object('inserted', v_inserted, 'exam_type', v_exam_type, 'form', v_form, 'year', v_year);
 end;
-$function$
+$function$;
 
 revoke all on function public.secretary_import_school_results(text,text,text,text,jsonb,boolean) from public, anon, authenticated;
 grant execute on function public.secretary_import_school_results(text,text,text,text,jsonb,boolean) to service_role;
@@ -191,7 +191,7 @@ begin
     'school_number', v_school_number
   );
 end;
-$function$
+$function$;
 
 revoke all on function public.secretary_import_school_results_v2(text,text,text,text,text,jsonb,boolean) from public, anon, authenticated;
 grant execute on function public.secretary_import_school_results_v2(text,text,text,text,text,jsonb,boolean) to service_role;
