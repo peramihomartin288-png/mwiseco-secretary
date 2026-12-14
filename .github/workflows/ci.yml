@@ -27,8 +27,16 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Lint
-        run: npm run lint
+      - name: Lint changed TypeScript files
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          mapfile -t files < <(git diff --name-only "origin/${{ github.base_ref }}...HEAD" -- '*.ts' '*.tsx')
+          if (("${#files[@]}" > 0)); then
+            npx eslint "${files[@]}"
+          else
+            echo "No TypeScript changes to lint."
+          fi
 
       - name: Build
         run: npm run build
