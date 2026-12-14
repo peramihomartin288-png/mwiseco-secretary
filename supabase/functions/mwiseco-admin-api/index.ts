@@ -361,8 +361,9 @@ async function handleAuth(req: Request): Promise<Response> {
     const year = String(payload.year ?? "").trim()
     const form = String(payload.form ?? "").trim()
     const schoolNumber = String(payload.school_number ?? "").trim()
-    if (!examType || year.length !== 4 || !Number.isInteger(Number(year)) || !form || !schoolNumber) {
-      return json({ error: "Aina ya mtihani, mwaka, kidato na namba ya shule vinahitajika" }, 400)
+    if (!examType || year.length !== 4 || !/^\d{4}$/.test(year) || !form ||
+        !/^[A-Za-z0-9-]+$/.test(schoolNumber)) {
+      return json({ error: "Aina ya mtihani, mwaka, kidato na namba halali ya shule vinahitajika" }, 400)
     }
     const response = await db("rpc/delete_school_result_group", {
       method: "POST",
