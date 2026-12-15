@@ -75,29 +75,40 @@ export default function PeramihoAssistance() {
     if (!response.body) throw new Error('Live progress haipatikani kwenye kivinjari hiki.')
     const reader = response.body.getReader(), decoder = new TextDecoder()
     let buffer = '', finalPayload: Record<string, unknown> | null = null
+    const processFrame = (frame: string) => {
+      const data = frame.split('\\n')
+        .filter(part => part.startsWith('data:'))
+        .map(part => part.slice(5).trimStart())
+        .join('\\n')
+      if (!data) return
+      let event: Record<string, unknown>
+      try {
+        const parsed: unknown = JSON.parse(data)
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return
+        event = parsed as Record<string, unknown>
+      } catch { return }
+      if (event.type === 'progress' && typeof event.id === 'string') onProgress({
+        id: event.id,
+        label: typeof event.label === 'string' ? event.label : 'Inatekeleza ombi',
+        status: event.status === 'completed' || event.status === 'failed' ? event.status : 'running',
+        detail: typeof event.detail === 'string' ? event.detail : undefined,
+      })
+      if (event.type === 'final' && event.payload && typeof event.payload === 'object' && !Array.isArray(event.payload)) {
+        finalPayload = event.payload as Record<string, unknown>
+      }
+      if (event.type === 'error' && typeof event.error === 'string') throw new Error(event.error)
+    }
     while (true) {
       const { value, done } = await reader.read()
       if (done) break
       buffer += decoder.decode(value, { stream: true })
-      const frames = buffer.split('\n\n'); buffer = frames.pop() ?? ''
-      for (const frame of frames) {
-        const line = frame.split('\n').find(part => part.startsWith('data: '))
-        if (!line) continue
-        let event: Record<string, unknown>
-        try {
-          const parsed: unknown = JSON.parse(line.slice(6))
-          if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) continue
-          event = parsed as Record<string, unknown>
-        } catch { continue }
-        if (event.type === 'progress' && typeof event.id === 'string') onProgress({
-          id: event.id,
-          label: typeof event.label === 'string' ? event.label : 'Inatekeleza ombi',
-          status: event.status === 'completed' || event.status === 'failed' ? event.status : 'running',
-          detail: typeof event.detail === 'string' ? event.detail : undefined,
-        })
-        if (event.type === 'final' && event.payload && typeof event.payload === 'object' && !Array.isArray(event.payload)) finalPayload = event.payload as Record<string, unknown>
-      }
+      const frames = buffer.split('\\n\\n')
+      buffer = frames.pop() ?? ''
+      for (const frame of frames) processFrame(frame)
     }
+    // The final SSE frame can arrive without a trailing blank line when the stream closes.
+    buffer += decoder.decode()
+    if (buffer.trim()) processFrame(buffer)
     if (!finalPayload) throw new Error('Muunganisho umeisha kabla jibu la AI halijafika.')
     if (typeof finalPayload.error === 'string') throw new Error(finalPayload.error)
     return finalPayload
