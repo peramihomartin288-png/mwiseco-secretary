@@ -61,7 +61,7 @@ export default function SchoolReportsPanel({ results, resultTitle }: { results: 
           supabase.from('forms').select('id,name'),
         ])
         if (formsResponse.error) throw new Error(formsResponse.error.message)
-        const formNames = new Map((formsResponse.data || []).map(form => [form.id, form.name]))
+        const formNames = new Map<string, string>((formsResponse.data || []).map(form => [form.id, form.name] as [string, string]))
         const rows: ExportRow[] = students.map(student => ({
           'Namba ya mwanafunzi': student.student_number,
           'Jina kamili': student.full_name,
