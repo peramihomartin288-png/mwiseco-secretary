@@ -4,7 +4,9 @@ import AppLayout from '../components/layout/AppLayout'
 import { supabase } from '../lib/supabase'
 
 const BACKUP_TABLES = [
-  'forms', 'subjects', 'profiles', 'student_import_batches', 'students',
+  'forms', 'subjects', 'profiles', 'academic_subject_groups', 'academic_group_members',
+  'academic_lesson_plans', 'academic_resources', 'academic_assessments', 'academic_assessment_questions', 'academic_notices',
+  'student_import_batches', 'students',
   'student_registration_map', 'student_subjects', 'student_form_history',
   'teacher_form_subjects', 'teaching_allocations_2027',
   'result_requests', 'result_request_subjects', 'result_request_students',
@@ -17,7 +19,9 @@ const BACKUP_TABLES = [
 ] as const
 
 const RESTORE_ORDER = [
-  'forms', 'subjects', 'profiles', 'student_import_batches', 'students',
+  'forms', 'subjects', 'profiles', 'academic_subject_groups', 'academic_group_members',
+  'academic_lesson_plans', 'academic_resources', 'academic_assessments', 'academic_assessment_questions', 'academic_notices',
+  'student_import_batches', 'students',
   'student_registration_map', 'student_subjects', 'student_form_history',
   'teacher_form_subjects', 'teaching_allocations_2027',
   'result_requests', 'result_request_subjects', 'result_request_students',
@@ -109,15 +113,18 @@ function validateBackup(value: unknown): BackupDocument {
   }
   const tableNames = Object.keys(value.tables)
   if (tableNames.some(table => !BACKUP_TABLES.includes(table as typeof BACKUP_TABLES[number])) ||
-      tableNames.some(table => !included.includes(table))) {
-    throw new Error('Backup ina majedwali yasiyotambulika.')
+      tableNames.some(table => !included.includes(table)) ||
+      included.some(table => !tableNames.includes(String(table)))) {
+    throw new Error('Orodha ya majedwali kwenye backup haifanani na yaliyomo.')
   }
 
   let totalRows = 0
   for (const table of tableNames) {
     const rows = value.tables[table]
-    if (!Array.isArray(rows) || rows.length > MAX_ROWS_PER_TABLE || rows.some(row => !isRecord(row))) {
-      throw new Error('Muundo wa data kwenye jedwali ' + table + ' si sahihi.')
+    const declaredCount = value.table_counts[table]
+    if (!Array.isArray(rows) || rows.length > MAX_ROWS_PER_TABLE || rows.some(row => !isRecord(row)) ||
+        !Number.isSafeInteger(declaredCount) || declaredCount !== rows.length) {
+      throw new Error('Idadi au muundo wa data kwenye jedwali ' + table + ' si sahihi.')
     }
     totalRows += rows.length
   }
