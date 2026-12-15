@@ -122,7 +122,9 @@ function parseExcelTimetableSheet(sheetName: string, sheet: XLSX.WorkSheet): Imp
   const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: false, defval: '' }) as unknown[][]
   let headerRow = -1
   for (let row = range.s.r; row <= range.e.r; row++) {
-    if (cellText(row, 1).toUpperCase() === 'CLASS') {
+    const label = cellText(row, 1).toUpperCase()
+    // Accept both source workbooks (CLASS) and this app's own exported files (STREAM).
+    if (label === 'CLASS' || label === 'STREAM') {
       headerRow = row
       break
     }
@@ -197,12 +199,25 @@ function parseExcelTimetableSheet(sheetName: string, sheet: XLSX.WorkSheet): Imp
 
   // Use the actual numbered period headers. Do not guess period numbers from
   // whichever columns happen to contain text: a FREE cell is still a period.
+  const afterClassColumns = new Set<number>()
+  for (let column = 2; column <= range.e.c; column++) {
+    if (/^AFTER[- ]CLASS\s+ACTIVITY$/i.test(cellText(headerRow, column).trim())) {
+      afterClassColumns.add(column)
+    }
+  }
+
   const periodColumns = new Map<number, number>()
+  const periodHeaderTimes = new Map<number, [string, string]>()
   for (let column = 2; column <= range.e.c; column++) {
     const headerValue = cellText(headerRow, column).trim()
-    const match = headerValue.match(/^(?:P(?:ERIOD)?\s*)?(\d{1,2})$/i)
+    // Exported headers include both the period number and its time range.
+    const match = headerValue.match(/^(?:P(?:ERIOD)?\s*)?(\d{1,2})(?:\s|$)/i)
     const period = match ? Number(match[1]) : Number(headerValue)
-    if (!markerColumns.has(column) && Number.isInteger(period) && period >= 1 && period <= 10) periodColumns.set(column, period)
+    if (!markerColumns.has(column) && Number.isInteger(period) && period >= 1 && period <= 10) {
+      periodColumns.set(column, period)
+      const timeMatch = headerValue.match(/(\d{1,2}:\d{2})\s*[–-]\s*(\d{1,2}:\d{2})/)
+      if (timeMatch) periodHeaderTimes.set(period, [timeMatch[1], timeMatch[2]])
+    }
   }
   if (!periodColumns.size) return null
 
@@ -291,8 +306,8 @@ function parseExcelTimetableSheet(sheetName: string, sheet: XLSX.WorkSheet): Imp
           stream,
           day_of_week: item.day,
           period_no: period,
-          start_time: clockText(headerRow - 2, column) || PERIODS.find(periodItem => periodItem.number === period)?.start || null,
-          end_time: clockText(headerRow - 1, column) || PERIODS.find(periodItem => periodItem.number === period)?.end || null,
+          start_time: periodHeaderTimes.get(period)?.[0] || clockText(headerRow - 2, column) || PERIODS.find(periodItem => periodItem.number === period)?.start || null,
+          end_time: periodHeaderTimes.get(period)?.[1] || clockText(headerRow - 1, column) || PERIODS.find(periodItem => periodItem.number === period)?.end || null,
           subject_id: null,
           subject_name: value,
           teacher_profile_id: null,
@@ -314,7 +329,8 @@ function parseExcelTimetableSheet(sheetName: string, sheet: XLSX.WorkSheet): Imp
         // example Friday MASJID) must not also become an after-class activity.
         if (periodColumns.has(mergeStartColumn) || markerColumns.has(mergeStartColumn)) continue
         const value = (merge?.value || cellText(item.row, column)).trim()
-        if (!value || !isExcelActivityLabel(value) || value.toUpperCase() === 'FREE') continue
+        if (!value || value.toUpperCase() === 'FREE' ||
+            (!afterClassColumns.has(column) && !isExcelActivityLabel(value))) continue
         const key = item.day + ':' + stream
         const labels = afterClassLabels.get(key) || new Set<string>()
         labels.add(value)
@@ -377,7 +393,7 @@ function parseExcelTimetableWorkbook(fileName: string, workbook: XLSX.WorkBook):
       result = parseExcelTimetableSheet(sheetName, sheet)
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err)
-      throw new Error('Worksheet "' + sheetName + '" ina tatizo: ' + reason)
+      throw new Error('Worksheet "' + sheetName + '" ina tatizo: ' + reason, { cause: err })
     }
     if (!result) continue
     if (seen.has(result.formKey)) {
@@ -449,6 +465,16 @@ function prepareExcelImportedSlots(
     const subject = subjects.find(item => normalizeExcelSubjectKey(item.name) === canonicalKey)
     if (!subject) {
       unmatched.add(sourceLabel + ' (Stream ' + sourceSlot.stream + ')')
+      // Do not drop a valid lesson just because its label is not yet in the
+      // canonical subject catalogue. Preserve it for manual review in Draft.
+      staged.push({
+        ...sourceSlot,
+        allocation_id: null,
+        subject_id: null,
+        subject_name: sourceLabel,
+        teacher_profile_id: null,
+        teacher_name: '',
+      })
       continue
     }
     staged.push({
@@ -522,9 +548,11 @@ export default function TimetableManagement() {
     return { number, start, end, label: start && end ? start + '–' + end : 'Muda haijawekwa' }
   })
   const latestDraftRef = useRef({ formId, academicYear, streams: selectedStreamsSorted, slots })
-  latestDraftRef.current = { formId, academicYear, streams: selectedStreamsSorted, slots }
   const editorReadyRef = useRef(editorReady)
-  editorReadyRef.current = editorReady
+  useEffect(() => {
+    latestDraftRef.current = { formId, academicYear, streams: selectedStreamsSorted, slots }
+    editorReadyRef.current = editorReady
+  }, [formId, academicYear, selectedStreamsSorted, slots, editorReady])
   const slotsByCell = useMemo(() => {
     const map = new Map<string, TimetableSlot>()
     for (const slot of slots) map.set(cellKey(slot.stream, slot.day_of_week, slot.period_no), slot)
