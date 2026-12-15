@@ -65,15 +65,16 @@ export default function PeramihoAssistance() {
     }
     const contentType = response.headers.get('content-type') ?? ''
     if (!contentType.includes('text/event-stream')) {
-      const payload = await response.json().catch(() => null)
-      if (!payload || typeof payload !== 'object') throw new Error('Jibu la Peramiho halijatambulika.')
-      if (payload.error) throw new Error(String(payload.error))
+      const payload: unknown = await response.json().catch(() => null)
+      if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new Error('Jibu la Peramiho halijatambulika.')
+      const responsePayload = payload as Record<string, unknown>
+      if (typeof responsePayload.error === 'string') throw new Error(responsePayload.error)
       onProgress({ id: 'response-json', label: 'Jibu limepokelewa kutoka Peramiho Assistance', status: 'completed' })
       return payload
     }
     if (!response.body) throw new Error('Live progress haipatikani kwenye kivinjari hiki.')
     const reader = response.body.getReader(), decoder = new TextDecoder()
-    let buffer = '', finalPayload: any = null
+    let buffer = '', finalPayload: Record<string, unknown> | null = null
     while (true) {
       const { value, done } = await reader.read()
       if (done) break
@@ -82,14 +83,23 @@ export default function PeramihoAssistance() {
       for (const frame of frames) {
         const line = frame.split('\n').find(part => part.startsWith('data: '))
         if (!line) continue
-        let event: any
-        try { event = JSON.parse(line.slice(6)) } catch { continue }
-        if (event.type === 'progress' && typeof event.id === 'string') onProgress({ id: event.id, label: String(event.label || 'Inatekeleza ombi'), status: event.status === 'completed' || event.status === 'failed' ? event.status : 'running', detail: typeof event.detail === 'string' ? event.detail : undefined })
-        if (event.type === 'final') finalPayload = event.payload
+        let event: Record<string, unknown>
+        try {
+          const parsed: unknown = JSON.parse(line.slice(6))
+          if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) continue
+          event = parsed as Record<string, unknown>
+        } catch { continue }
+        if (event.type === 'progress' && typeof event.id === 'string') onProgress({
+          id: event.id,
+          label: typeof event.label === 'string' ? event.label : 'Inatekeleza ombi',
+          status: event.status === 'completed' || event.status === 'failed' ? event.status : 'running',
+          detail: typeof event.detail === 'string' ? event.detail : undefined,
+        })
+        if (event.type === 'final' && event.payload && typeof event.payload === 'object' && !Array.isArray(event.payload)) finalPayload = event.payload as Record<string, unknown>
       }
     }
     if (!finalPayload) throw new Error('Muunganisho umeisha kabla jibu la AI halijafika.')
-    if (finalPayload.error) throw new Error(finalPayload.error)
+    if (typeof finalPayload.error === 'string') throw new Error(finalPayload.error)
     return finalPayload
   }, [])
 
@@ -121,7 +131,10 @@ export default function PeramihoAssistance() {
     }
   }, [lastEventId, request])
 
-  useEffect(() => { void loadHistory() }, [loadHistory])
+  useEffect(() => {
+    const timer = window.setTimeout(() => { void loadHistory() }, 0)
+    return () => window.clearTimeout(timer)
+  }, [loadHistory])
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }) }, [messages, sending])
   useEffect(() => {
     const timer = window.setInterval(() => { void checkNewEvents() }, 45000)
