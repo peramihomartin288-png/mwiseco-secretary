@@ -58,11 +58,10 @@ const readable:Record<string,string[]> = {
  teacher_result_progress:["id","request_subject_id","profile_id","students_total","students_entered","status","completed_at","updated_at"],
  teacher_notifications:["id","profile_id","request_id","request_subject_id","title","message","read_at","created_at"],
  teacher_result_entries:["id","request_subject_id","profile_id","student_number","student_name","marks","created_at","updated_at"],
- student_registration_backup_20261106:["source_table","source_row_id","old_student_number","form","student_name","sex","backed_up_at"],
  student_registration_map:["form","normalized_name","display_name","sex_group","old_student_numbers","new_student_number","created_at"],
  peramiho_knowledge:["id","title","content","tags","created_by","created_at","updated_at"]
 }
-const protectedTables = new Set(["admin_settings","mwiseco_admin_credentials","mwiseco_admin_sessions","mwiseco_admin_login_attempts","teacher_credentials","teacher_sessions","teacher_login_attempts","peramiho_action_approvals","peramiho_chat_messages","student_registration_backup_20261106"])
+const protectedTables = new Set(["admin_settings","mwiseco_admin_credentials","mwiseco_admin_sessions","mwiseco_admin_login_attempts","teacher_credentials","teacher_sessions","teacher_login_attempts","peramiho_action_approvals","peramiho_chat_messages","student_registration_backup_20261106","student_registration_map"])
 function isDatabaseReadRequest(p:string){
  const action=/(nionyeshe|onyesha|nipe|tafuta|pata|angalia|orodhesha|soma|display|get|retrieve|fetch|show|list|search|find|count|wangapi|ngapi|how many|rekodi|taarifa|database|jedwali|table|wote|yote|all)/i.test(p)
  const domain=/(wanafunzi|mwanafunzi|students?|walimu|mwalimu|teachers?|staff|matokeo|results|form|kidato|subjects|masomo|events|matukio|announcements|matangazo|library|maktaba|messages|ujumbe|ripoti|report|profiles|registration|usajili|request|maombi|settings|mipangilio|NECTA|database|jedwali|table|schema|school|shule|users|akaunti|data)/i.test(p)
