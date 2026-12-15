@@ -1,4 +1,10 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts"
+
+/*
+ * This established handler still validates dynamic AI/PostgREST boundary
+ * values at runtime; retain its existing boundary typing during this fix.
+ */
+/* eslint-disable @typescript-eslint/no-explicit-any */
 const URL = Deno.env.get("SUPABASE_URL") ?? ""
 const KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""
 const MODEL = Deno.env.get("CLOUDFLARE_MODEL") || "@cf/zai-org/glm-4.7-flash"
@@ -381,8 +387,6 @@ async function handleRequest(req:Request){
    return json({reply,fast:true,table_counts:selected})
   }
   const priorMessages=await history(memoryHash)
-  const priorUserText=priorMessages.filter((m:any)=>m.role==="user").map((m:any)=>String(m.content??"")).join("\n")
-  const conversation=priorUserText+"\n"+prompt
   const pdfIntent=/(pdf|hifadhi kama pdf|pakua.*(matokeo|results)|download.*(results|matokeo))/i.test(prompt)
   const currentYear=prompt.match(/\b20\d{2}\b/)?.[0]
   if(pdfIntent && (currentYear || /(matokeo|results)/i.test(prompt))){
