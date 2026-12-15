@@ -229,12 +229,12 @@ async function executeAcademicRpc(
     try {
       const payload = JSON.parse(result)
       message = payload?.message || payload?.error || fallbackMessage
-    } catch {}
+    } catch { /* Keep the existing fallback when optional JSON parsing fails. */ }
     console.error("academic RPC failed", functionName, response.status, result.slice(0, 500))
     return json({ error: message }, response.status)
   }
   let data: unknown = null
-  try { data = result ? JSON.parse(result) : null } catch {}
+  try { data = result ? JSON.parse(result) : null } catch { /* Keep the existing fallback when optional JSON parsing fails. */ }
   return json({ ok: true, data })
 }
 
@@ -406,13 +406,13 @@ async function handleAuth(req: Request): Promise<Response> {
     const result = await response.text()
     if (!response.ok) {
       let message = "Imeshindikana kuendeleza wanafunzi."
-      try { message = JSON.parse(result)?.message || message } catch {}
+      try { message = JSON.parse(result)?.message || message } catch { /* Keep the existing fallback when optional JSON parsing fails. */ }
       console.error("academic year progression failed", response.status, result.slice(0, 500))
       return json({ error: message }, response.status)
     }
 
     let data: unknown = {}
-    try { data = result ? JSON.parse(result) : {} } catch {}
+    try { data = result ? JSON.parse(result) : {} } catch { /* Keep the existing fallback when optional JSON parsing fails. */ }
     return json({ ok: true, data })
   }
   if (action === "save_teacher_forms") {
@@ -593,12 +593,12 @@ async function handleAuth(req: Request): Promise<Response> {
     const result = await response.text()
     if (!response.ok) {
       let message = "Imeshindikana kuhifadhi matokeo ya shule."
-      try { message = JSON.parse(result)?.message || message } catch {}
+      try { message = JSON.parse(result)?.message || message } catch { /* Keep the existing fallback when optional JSON parsing fails. */ }
       console.error("school results import failed", response.status, result.slice(0, 500))
       return json({ error: message }, response.status)
     }
     let data: unknown = {}
-    try { data = result ? JSON.parse(result) : {} } catch {}
+    try { data = result ? JSON.parse(result) : {} } catch { /* Keep the existing fallback when optional JSON parsing fails. */ }
     return json({ ok: true, data })
   }
   if (action === "delete_result_request") {
@@ -616,7 +616,7 @@ async function handleAuth(req: Request): Promise<Response> {
       return json({ error: "Imeshindikana kufuta ombi la matokeo.", details: result.slice(0, 500) }, response.status)
     }
     let deleted: unknown[] = []
-    try { deleted = result ? JSON.parse(result) : [] } catch {}
+    try { deleted = result ? JSON.parse(result) : [] } catch { /* Keep the existing fallback when optional JSON parsing fails. */ }
     if (!Array.isArray(deleted) || deleted.length === 0) {
       return json({ error: "Ombi halikupatikana au tayari limefutwa." }, 404)
     }
@@ -636,12 +636,12 @@ async function handleAuth(req: Request): Promise<Response> {
     const result = await response.text()
     if (!response.ok) {
       let message = "Imeshindikana kuchapisha matokeo."
-      try { message = JSON.parse(result)?.message || JSON.parse(result)?.hint || message } catch {}
+      try { message = JSON.parse(result)?.message || JSON.parse(result)?.hint || message } catch { /* Keep the existing fallback when optional JSON parsing fails. */ }
       console.error("exam publication failed", response.status, result.slice(0, 500))
       return json({ error: message }, response.status)
     }
     let payload: unknown = {}
-    try { payload = result ? JSON.parse(result) : {} } catch {}
+    try { payload = result ? JSON.parse(result) : {} } catch { /* Keep the existing fallback when optional JSON parsing fails. */ }
     return json({ ok: true, data: payload })
   }
   if (action === "publish_timetable") {
@@ -662,7 +662,7 @@ async function handleAuth(req: Request): Promise<Response> {
     const result = await response.text()
     if (!response.ok) {
       let message = "Imeshindikana kuchapisha ratiba."
-      try { message = JSON.parse(result)?.message || JSON.parse(result)?.hint || message } catch {}
+      try { message = JSON.parse(result)?.message || JSON.parse(result)?.hint || message } catch { /* Keep the existing fallback when optional JSON parsing fails. */ }
       console.error("timetable publication failed", response.status, result.slice(0, 500))
       return json({ error: message }, response.status)
     }
@@ -686,11 +686,11 @@ async function handleAuth(req: Request): Promise<Response> {
     if (!response.ok) {
       console.error("timetable draft delete failed", response.status, result.slice(0, 500))
       let message = "Imeshindikana kufuta Draft."
-      try { message = JSON.parse(result)?.message || JSON.parse(result)?.hint || message } catch {}
+      try { message = JSON.parse(result)?.message || JSON.parse(result)?.hint || message } catch { /* Keep the existing fallback when optional JSON parsing fails. */ }
       return json({ error: message }, response.status)
     }
     let rows: unknown[] = []
-    try { rows = result ? JSON.parse(result) : [] } catch {}
+    try { rows = result ? JSON.parse(result) : [] } catch { /* Keep the existing fallback when optional JSON parsing fails. */ }
     if (!rows.length) return json({ error: "Draft haipo tena au tayari imechapishwa. Sasisha historia ujaribu tena." }, 404)
     return json({ ok: true })
   }
@@ -728,12 +728,12 @@ async function handleAuth(req: Request): Promise<Response> {
     const result = await response.text()
     if (!response.ok) {
       let message = "Imeshindikana kuhifadhi ratiba kiotomatiki."
-      try { message = JSON.parse(result)?.message || JSON.parse(result)?.hint || message } catch {}
+      try { message = JSON.parse(result)?.message || JSON.parse(result)?.hint || message } catch { /* Keep the existing fallback when optional JSON parsing fails. */ }
       console.error("timetable autosave failed", response.status, result.slice(0, 500))
       return json({ error: message }, response.status)
     }
     let id: unknown = null
-    try { id = result ? JSON.parse(result) : null } catch {}
+    try { id = result ? JSON.parse(result) : null } catch { /* Keep the existing fallback when optional JSON parsing fails. */ }
     return json({ ok: true, id })
   }
   if (action === "logout") {
