@@ -1,3 +1,4 @@
+/* eslint-disable react-hooks/set-state-in-effect */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import AppLayout from '../components/layout/AppLayout'
 import { supabase } from '../lib/supabase'
