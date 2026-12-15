@@ -14,16 +14,19 @@ type Student = {
 const DIVISION_ORDER: Record<string, number> = { I: 1, II: 2, III: 3, IV: 4, '0': 5 }
 const GRADE_POINTS: Record<string, number> = { A: 1, B: 2, C: 3, D: 4, F: 5 }
 
-function getSubjectMark(value: any): number {
-  if (typeof value === 'number') return Number.isFinite(value) ? value : 0
+function getSubjectMark(value: any): number | null {
+  if (typeof value === 'number') return Number.isFinite(value) && value >= 0 && value <= 100 ? value : null
   if (value && typeof value === 'object') {
-    const n = Number(value.wastani ?? value.average ?? value.mark ?? value.score ?? value.marks ?? 0)
-    return Number.isFinite(n) ? n : 0
+    const candidate = value.wastani ?? value.average ?? value.mark ?? value.score ?? value.marks
+    if (candidate === null || candidate === undefined || String(candidate).trim() === '') return null
+    const n = Number(candidate)
+    return Number.isFinite(n) && n >= 0 && n <= 100 ? n : null
   }
-  const raw = String(value ?? '').trim()
-  if (!raw) return 0
-  const n = Number(raw.includes('|') ? raw.split('|').pop()?.trim() : raw)
-  return Number.isFinite(n) ? n : 0
+  const raw = String(value ?? '').trim().toUpperCase()
+  if (!raw || ['ABS','ABSENT','INC','INCOMPLETE','-','--'].includes(raw)) return null
+  const candidate = raw.includes('|') ? raw.split('|').pop()?.trim() : raw
+  const n = Number(candidate)
+  return Number.isFinite(n) && n >= 0 && n <= 100 ? n : null
 }
 
 function getSubjectGrade(mark: number, explicit?: any): string {
@@ -33,10 +36,11 @@ function getSubjectGrade(mark: number, explicit?: any): string {
 }
 
 function calculateBestSeven(subjects: Record<string, any>) {
-  const best = Object.values(subjects || {}).map((value: any) => {
+  const best = Object.values(subjects || {}).flatMap((value: any) => {
     const mark = getSubjectMark(value)
+    if (mark === null) return []
     const grade = getSubjectGrade(mark, value?.grade)
-    return { mark, points: GRADE_POINTS[grade] }
+    return [{ mark, points: GRADE_POINTS[grade] }]
   }).sort((a, b) => a.points - b.points || b.mark - a.mark).slice(0, 7)
   const totalMarks = best.reduce((sum, item) => sum + item.mark, 0)
   if (best.length === 0) return { points: 0, totalMarks: 0, division: 'ABS', gpa: 0 }
@@ -151,12 +155,13 @@ export default function ReportsPage() {
             gpa: best7.gpa,
           })
         } else {
-          const combinedSubjects: Record<string, { m1: number; m2: number; hasM1: boolean; hasM2: boolean; wastani: number; grade: string; string: string }> = {}
+          const combinedSubjects: Record<string, { m1: number; m2: number; hasM1: boolean; hasM2: boolean; wastani: number | null; grade: string; string: string }> = {}
 
           records.forEach((rec: any) => {
             Object.entries(rec.subjects || {}).forEach(([subj, val]: [string, any]) => {
               const num = getSubjectMark(val)
-              if (!combinedSubjects[subj]) combinedSubjects[subj] = { m1: 0, m2: 0, hasM1: false, hasM2: false, wastani: 0, grade: 'F', string: '' }
+              if (num === null) return
+              if (!combinedSubjects[subj]) combinedSubjects[subj] = { m1: 0, m2: 0, hasM1: false, hasM2: false, wastani: null, grade: '', string: 'ABS' }
               if (rec.exam_type === 'March' || rec.exam_type === 'October' || rec.exam_type === 'Midannual') {
                 combinedSubjects[subj].m1 = num
                 combinedSubjects[subj].hasM1 = true
@@ -169,7 +174,15 @@ export default function ReportsPage() {
           })
 
           Object.values(combinedSubjects).forEach((item) => {
-            const avg = ((item.hasM1 ? item.m1 : 0) + (item.hasM2 ? item.m2 : 0)) / 2
+            const periods = Number(item.hasM1) + Number(item.hasM2)
+            if (!periods) {
+              item.wastani = null
+              item.grade = ''
+              item.string = 'ABS'
+              return
+            }
+            const total = (item.hasM1 ? item.m1 : 0) + (item.hasM2 ? item.m2 : 0)
+            const avg = total / periods
             const grade = getSubjectGrade(avg)
             item.wastani = avg
             item.grade = grade

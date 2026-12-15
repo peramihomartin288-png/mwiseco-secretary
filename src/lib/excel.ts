@@ -90,6 +90,9 @@ const SUBJECT_ALIASES: Record<string, string> = {
   'h. tanzania': 'HISTORY OF TANZANIA',
   'historia ya tanzania': 'HISTORIA YA TANZANIA NA MAADILI',
   'history of tanzania': 'HISTORIA YA TANZANIA NA MAADILI',
+  'hist ma': 'HISTORIA YA TANZANIA NA MAADILI',
+  'histma': 'HISTORIA YA TANZANIA NA MAADILI',
+  'history of tanzania and moral education': 'HISTORIA YA TANZANIA NA MAADILI',
   'historia': 'HISTORY',
   'historia ya kawaida': 'HISTORY',
   'history': 'HISTORY',
@@ -165,7 +168,7 @@ export function parseResultsWorkbook(rows: any[][]): ParsedStudent[] {
 
   for (let i = 0; i < Math.min(rows.length, 100); i++) {
     const row = rows[i] || []
-    let tempName = -1, tempSex = -1
+    let tempName = -1, tempSex = -1, tempNumber = -1
     const tempSubjects: { index: number; subject: string }[] = []
 
     for (let j = 0; j < row.length; j++) {
@@ -173,7 +176,7 @@ export function parseResultsWorkbook(rows: any[][]): ParsedStudent[] {
 
       if (val.includes('name') || val.includes('jina') || val.includes('mwanafunzi')) tempName = j
       if (val.includes('sex') || val.includes('gender') || val.includes('jinsia')) tempSex = j
-      if (val.includes('student no') || val.includes('student number') || val.includes('exam number') || val.includes('namba')) numberColIndex = j
+      if (val.includes('student no') || val.includes('student number') || val.includes('exam number') || val.includes('namba')) tempNumber = j
 
       const subj = normalizeSubject(val)
       if (subj) tempSubjects.push({ index: j, subject: subj })
@@ -183,6 +186,7 @@ export function parseResultsWorkbook(rows: any[][]): ParsedStudent[] {
       headerIndex = i
       nameColIndex = tempName
       sexColIndex = tempSex
+      numberColIndex = tempNumber
       subjectCols.push(...tempSubjects)
       break
     }
@@ -190,12 +194,6 @@ export function parseResultsWorkbook(rows: any[][]): ParsedStudent[] {
 
   if (headerIndex === -1 || !subjectCols.length) {
     throw new Error('Haikuweza kutambua vichwa vya Excel. Hakikisha kuna column ya Jina, Jinsia na angalau masomo 2.')
-  }
-
-  const hasHTanzania = subjectCols.some(c => c.subject === 'HISTORY OF TANZANIA')
-  if (!hasHTanzania) {
-    const firstSubjectCol = subjectCols.length > 0 ? subjectCols[0].index : 5
-    subjectCols.unshift({ index: firstSubjectCol - 1, subject: 'HISTORY OF TANZANIA' })
   }
 
   const seenSubjects = new Set<string>()
@@ -206,6 +204,7 @@ export function parseResultsWorkbook(rows: any[][]): ParsedStudent[] {
   })
 
   const students = new Map<string, ParsedStudent>()
+  const seenStudentNumbers = new Set<string>()
   let counter = 0
 
   for (let i = headerIndex + 1; i < rows.length; i++) {
@@ -254,7 +253,12 @@ export function parseResultsWorkbook(rows: any[][]): ParsedStudent[] {
       ? existingNumber
       : generateStudentNumber(counter)
 
-    const key = finalNumber.toUpperCase() + '-' + counter
+    const normalizedNumber = finalNumber.trim().toUpperCase()
+    if (seenStudentNumbers.has(normalizedNumber)) {
+      throw new Error('Namba ya mwanafunzi imejirudia kwenye Excel: ' + finalNumber)
+    }
+    seenStudentNumbers.add(normalizedNumber)
+    const key = normalizedNumber + '-' + counter
 
     let points = '--'
     let division = '0'

@@ -89,14 +89,12 @@ export default function ReportResults() {
           records.forEach(rec => {
             if (rec.subjects) {
               Object.entries(rec.subjects).forEach(([subj, val]: [string, any]) => {
-                const strVal = String(val)
-                let mark = 0
-                if (strVal.includes('|')) {
-                  mark = Number(strVal.split('|')[1].trim())
-                } else {
-                  mark = Number(strVal) || 0
-                }
-                
+                const strVal = String(val ?? '').trim().toUpperCase()
+                if (!strVal || ['ABS','ABSENT','INC','INCOMPLETE','-','--'].includes(strVal)) return
+                const markText = strVal.includes('|') ? strVal.split('|').pop()?.trim() : strVal
+                const mark = Number(markText)
+                if (!Number.isFinite(mark) || mark < 0 || mark > 100) return
+
                 if (!combinedSubjects[subj]) combinedSubjects[subj] = []
                 combinedSubjects[subj].push(mark)
               })
