@@ -11,7 +11,7 @@ type Profile = {
 }
 type FormRow = { id: string; name: string }
 type SubjectRow = { id: string; name: string }
-type AssignmentRow = { profile_id: string; form_id: string; subject_id: string; academic_year: string }
+type AssignmentRow = { profile_id: string; form_id: string; subject_id: string; academic_year: string; is_active?: boolean }
 
 const DEFAULT_ACADEMIC_YEAR = '2027'
 const supportedRoles = new Set(['mwalimu', 'teacher', 'head academic teacher', 'mkuu wa shule'])
