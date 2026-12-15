@@ -5,6 +5,7 @@ import AppLayout from '../../components/layout/AppLayout'
 import ReportInfoForm from './ReportInfoForm'
 import ReportPreview from './ReportPreview'
 import { studentIdentityKey } from '../../lib/studentSort'
+import SchoolReportsPanel from './SchoolReportsPanel'
 
 type Student = {
   student_number: string; student_name: string; form: string; year: string; sex: string;
@@ -89,15 +90,28 @@ export default function ReportsPage() {
   useEffect(() => {
     const fetchExams = async () => {
       setLoadingGroups(true)
-      const { data, error: examsError } = await supabase.from('results_school').select('exam_type, form, student_number').eq('year', year)
-      
+      let examRows: ExamSourceRow[] = []
+      let examsError: { message: string } | null = null
+      for (let offset = 0; ; offset += 1000) {
+        const { data, error } = await supabase.from('results_school')
+          .select('exam_type, form, student_number')
+          .eq('year', year).order('id', { ascending: true }).range(offset, offset + 999)
+        if (error) {
+          examsError = error
+          break
+        }
+        const page = (data || []) as ExamSourceRow[]
+        examRows.push(...page)
+        if (page.length < 1000) break
+      }
+
       if (examsError) {
         setError(`Imeshindikana kupata orodha ya mitihani: ${examsError.message}`)
         setExamGroups([])
-      } else if (data) {
+      } else {
         setError('')
         const groups = new Map<string, { exam_type: string, form: string, studentNumbers: Set<string> }>()
-        ;(data as ExamSourceRow[]).forEach((d) => {
+        examRows.forEach((d) => {
           let displayExam = d.exam_type
           if (d.exam_type === 'March' || d.exam_type === 'June') displayExam = 'Terminal'
           else if (d.exam_type === 'October' || d.exam_type === 'December' || d.exam_type === 'Midannual' || d.exam_type === 'Annual') displayExam = 'Annual'
@@ -131,14 +145,26 @@ export default function ReportsPage() {
     else if (group.exam_type === 'Annual') examTypes = ['Midannual', 'Annual']
     else examTypes = [group.exam_type]
 
-    const { data, error } = await supabase.from('results_school')
-      .select('student_number, student_name, form, year, sex, exam_type, subjects, points, division')
-      .eq('form', group.form).eq('year', year).in('exam_type', examTypes).limit(10000)
+    let allResultRows: ResultSourceRow[] = []
+    let resultError: { message: string } | null = null
+    for (let offset = 0; ; offset += 1000) {
+      const { data, error } = await supabase.from('results_school')
+        .select('student_number, student_name, form, year, sex, exam_type, subjects, points, division')
+        .eq('form', group.form).eq('year', year).in('exam_type', examTypes)
+        .order('id', { ascending: true }).range(offset, offset + 999)
+      if (error) {
+        resultError = error
+        break
+      }
+      const page = (data || []) as ResultSourceRow[]
+      allResultRows.push(...page)
+      if (page.length < 1000) break
+    }
 
-    if (error) setError(error.message)
-    else if (data) {
+    if (resultError) setError(resultError.message)
+    else {
       const grouped = new Map<string, ResultSourceRow[]>()
-      ;(data as ResultSourceRow[]).forEach((s) => {
+      allResultRows.forEach((s) => {
         const key = studentIdentityKey(s)
         if (!grouped.has(key)) grouped.set(key, [])
         grouped.get(key)!.push(s)
@@ -294,6 +320,8 @@ export default function ReportsPage() {
           <p className="text-xs font-bold uppercase tracking-widest text-blue-200">MWISECO · Secretary</p>
           <h1 className="mt-2 text-2xl font-bold sm:text-3xl">Tengeneza Ripoti</h1>
         </div>
+
+        <SchoolReportsPanel />
 
         {step === 'exams' && (
           <div className="space-y-4">
