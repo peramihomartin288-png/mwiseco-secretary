@@ -321,7 +321,7 @@ export default function ReportsPage() {
           <h1 className="mt-2 text-2xl font-bold sm:text-3xl">Tengeneza Ripoti</h1>
         </div>
 
-        <SchoolReportsPanel />
+        <SchoolReportsPanel results={step === 'students' ? rankedStudents : []} resultTitle={selectedExam ? selectedExam.exam_type + ' · ' + selectedExam.form + ' · ' + year : ''} />
 
         {step === 'exams' && (
           <div className="space-y-4">
