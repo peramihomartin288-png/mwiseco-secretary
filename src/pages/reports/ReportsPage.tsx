@@ -90,7 +90,7 @@ export default function ReportsPage() {
   useEffect(() => {
     const fetchExams = async () => {
       setLoadingGroups(true)
-      let examRows: ExamSourceRow[] = []
+      const examRows: ExamSourceRow[] = []
       let examsError: { message: string } | null = null
       for (let offset = 0; ; offset += 1000) {
         const { data, error } = await supabase.from('results_school')
@@ -145,7 +145,7 @@ export default function ReportsPage() {
     else if (group.exam_type === 'Annual') examTypes = ['Midannual', 'Annual']
     else examTypes = [group.exam_type]
 
-    let allResultRows: ResultSourceRow[] = []
+    const allResultRows: ResultSourceRow[] = []
     let resultError: { message: string } | null = null
     for (let offset = 0; ; offset += 1000) {
       const { data, error } = await supabase.from('results_school')
