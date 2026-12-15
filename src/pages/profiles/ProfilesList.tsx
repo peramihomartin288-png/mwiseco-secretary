@@ -631,7 +631,7 @@ export default function ProfilesList() {
                 </svg>
               </div>
               <h3 className="text-lg font-bold text-slate-800 mb-1">Zima Akaunti ya Mwalimu?</h3>
-              <p className="text-sm text-slate-500 mb-6">Taarifa zake zitaondolewa kwenye mfumo.</p>
+              <p className="text-sm text-slate-500 mb-6">Akaunti yake ya kuingia itazimwa. Taarifa za kitaaluma na historia yake vitabaki vimehifadhiwa.</p>
 
               <div className="flex gap-2">
                 <button
