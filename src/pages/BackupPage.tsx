@@ -34,6 +34,7 @@ const RESTORE_ORDER = [
 ] as const
 
 const ORDER_COLUMNS: Record<string, string[]> = {
+  academic_group_members: ['group_id', 'profile_id'],
   results_necta: ['exam_number', 'exam_type', 'year'],
   student_registration_map: ['form', 'normalized_name'],
 }
