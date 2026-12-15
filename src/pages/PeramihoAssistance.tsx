@@ -5,7 +5,7 @@ import AppLayout from '../components/layout/AppLayout'
 import './PeramihoAssistance.css'
 
 type AssistantAction = { label: string; url: string }
-type ApprovalInfo = { id: string; expires_at: string; operation: string; table: string; summary: string; preview?: Record<string, unknown>[] }
+type ApprovalInfo = { id: string; expires_at: string; operation: string; table: string; summary: string; preview?: Record<string, unknown>[]; proposed?: Record<string, unknown> }
 type AgentProcess = { fast?: boolean; plan?: { goal?: string; mode?: string; execution_stage?: string }; toolActivity: string[]; verification: { tool?: string; status?: string; verified?: boolean; model?: string; tools?: string[] }[] }
 type ChatMessage = { role: 'user' | 'assistant'; content: string; actions?: AssistantAction[]; fast?: boolean; approval?: ApprovalInfo; process?: AgentProcess }
 type HistoryRow = { id: number; role: 'user' | 'assistant'; content: string; created_at: string }
@@ -62,6 +62,14 @@ export default function PeramihoAssistance() {
       let message = 'Imeshindikana kupata jibu la AI.'
       try { message = JSON.parse(raw)?.error || message } catch { /* default message */ }
       throw new Error(message)
+    }
+    const contentType = response.headers.get('content-type') ?? ''
+    if (!contentType.includes('text/event-stream')) {
+      const payload = await response.json().catch(() => null)
+      if (!payload || typeof payload !== 'object') throw new Error('Jibu la Peramiho halijatambulika.')
+      if (payload.error) throw new Error(String(payload.error))
+      onProgress({ id: 'response-json', label: 'Jibu limepokelewa kutoka Peramiho Assistance', status: 'completed' })
+      return payload
     }
     if (!response.body) throw new Error('Live progress haipatikani kwenye kivinjari hiki.')
     const reader = response.body.getReader(), decoder = new TextDecoder()
@@ -184,6 +192,23 @@ export default function PeramihoAssistance() {
     }
   }
 
+  const cancelApproval = async (approval: ApprovalInfo, messageIndex: number) => {
+    if (sending) return
+    setSending(true)
+    setError('')
+    try {
+      const data = await request({ action: 'cancel', approval_id: approval.id })
+      const result = typeof data?.reply === 'string' ? data.reply : 'Ombi limesitishwa.'
+      setMessages(current => current.map((message, index) =>
+        index === messageIndex ? { ...message, content: result, approval: undefined } : message
+      ))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Ombi halikuweza kusitishwa.')
+    } finally {
+      setSending(false)
+    }
+  }
+
   const clearLocalView = () => {
     setMessages([])
     setError('')
@@ -281,30 +306,46 @@ export default function PeramihoAssistance() {
                       </div>
                     </details>
                   )}
-                  {item.approval?.operation === 'delete' && (
+                  {item.approval && (
                     <div className="mt-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-slate-900">
-                      <p className="font-semibold">Taarifa zitakazofutwa</p>
-                      <p className="mt-1 text-xs text-slate-600">Jedwali: {item.approval.table} · Rekodi 1</p>
-                      <dl className="mt-2 space-y-1 text-xs">
-                        {(item.approval.preview ?? []).flatMap((row, rowIndex) =>
-                          Object.entries(row).map(([key, value]) => (
-                            <div key={rowIndex + '-' + key} className="flex flex-wrap gap-2 border-b border-amber-200 py-1">
-                              <dt className="font-semibold">{key}:</dt>
-                              <dd className="break-all">{typeof value === 'object' ? JSON.stringify(value) : String(value ?? '—')}</dd>
-                            </div>
-                          ))
-                        )}
-                      </dl>
-                      <label className="mt-3 flex cursor-pointer items-start gap-2 text-sm font-semibold">
-                        <input
-                          type="checkbox"
-                          className="mt-1 h-4 w-4 accent-amber-700"
-                          disabled={sending}
-                          onChange={event => { if (event.target.checked) void confirmApproval(item.approval!, index) }}
-                        />
-                        <span>Nimehakiki rekodi hii na nakubali ifutwe.</span>
-                      </label>
-                      <p className="mt-2 text-[11px] text-slate-600">Ufutaji utafanyika mara tu utakapoweka tiki. Ombi linaisha: {new Date(item.approval.expires_at).toLocaleString()}.</p>
+                      <p className="font-semibold">
+                        {item.approval.operation === 'insert' ? 'Taarifa zitakazoingizwa' : item.approval.operation === 'update' ? 'Mabadiliko yanayosubiri uthibitisho' : 'Taarifa zitakazofutwa'}
+                      </p>
+                      <p className="mt-1 text-xs text-slate-600">Jedwali: {item.approval.table}</p>
+                      <p className="mt-1 text-xs">{item.approval.summary}</p>
+                      {(item.approval.preview ?? []).length > 0 && (
+                        <>
+                          <p className="mt-3 text-xs font-semibold">Taarifa zilizopo kabla ya mabadiliko</p>
+                          <dl className="mt-1 space-y-1 text-xs">
+                            {(item.approval.preview ?? []).flatMap((row, rowIndex) =>
+                              Object.entries(row).map(([key, value]) => (
+                                <div key={rowIndex + '-' + key} className="flex flex-wrap gap-2 border-b border-amber-200 py-1">
+                                  <dt className="font-semibold">{key}:</dt>
+                                  <dd className="break-all">{typeof value === 'object' ? JSON.stringify(value) : String(value ?? '—')}</dd>
+                                </div>
+                              ))
+                            )}
+                          </dl>
+                        </>
+                      )}
+                      {item.approval.proposed && Object.keys(item.approval.proposed).length > 0 && (
+                        <>
+                          <p className="mt-3 text-xs font-semibold">Taarifa zitakazoingizwa au kubadilishwa</p>
+                          <dl className="mt-1 space-y-1 text-xs">
+                            {Object.entries(item.approval.proposed).map(([key, value]) => (
+                              <div key={key} className="flex flex-wrap gap-2 border-b border-amber-200 py-1">
+                                <dt className="font-semibold">{key}:</dt>
+                                <dd className="break-all">{typeof value === 'object' ? JSON.stringify(value) : String(value ?? '—')}</dd>
+                              </div>
+                            ))}
+                          </dl>
+                        </>
+                      )}
+                      <p className="mt-3 text-[11px] text-slate-600">Ombi linaisha: {new Date(item.approval.expires_at).toLocaleString()}. Hakuna mabadiliko kabla ya uthibitisho wako.</p>
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        <button type="button" disabled={sending} onClick={() => void confirmApproval(item.approval!, index)} className="rounded-lg bg-amber-800 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">Thibitisha mabadiliko</button>
+                        <button type="button" disabled={sending} onClick={() => void cancelApproval(item.approval!, index)} className="rounded-lg border border-slate-400 px-3 py-2 text-xs font-semibold disabled:opacity-50">Sitisha ombi</button>
+                      </div>
                     </div>
                   )}
                   {item.actions?.map(action => (
