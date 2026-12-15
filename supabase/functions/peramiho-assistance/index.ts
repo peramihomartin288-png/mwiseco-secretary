@@ -1,4 +1,10 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts"
+
+/*
+ * This established handler still validates dynamic AI/PostgREST boundary
+ * values at runtime; retain its existing boundary typing during this fix.
+ */
+/* eslint-disable @typescript-eslint/no-explicit-any */
 const URL = Deno.env.get("SUPABASE_URL") ?? ""
 const KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""
 const MODEL = Deno.env.get("CLOUDFLARE_MODEL") || "@cf/zai-org/glm-4.7-flash"
@@ -6,7 +12,8 @@ const GH_TOKEN = Deno.env.get("GITHUB_TOKEN") ?? ""
 const EMAIL = "mwishowashambasec07@gmail.com"
 const REPO = "peramihomartin288-png/mwiseco-secretary"
 const enc = new TextEncoder()
-const cors = {"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type, x-mwiseco-admin-session","Access-Control-Allow-Methods":"POST, OPTIONS","Cache-Control":"no-store"}
+const cors = {"Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type, x-mwiseco-admin-session","Access-Control-Allow-Methods":"POST, OPTIONS","Access-Control-Max-Age":"86400","Cache-Control":"no-store","Vary":"Origin"}
+const allowedOrigins = new Set((Deno.env.get("PERAMIHO_ALLOWED_ORIGINS") || "https://mwiseco.us.ci,https://www.mwiseco.us.ci,https://mwisho-wa-shamba.pages.dev").split(",").map(value=>value.trim()).filter(Boolean))
 const json = (body:unknown,status=200) => new Response(JSON.stringify(body),{status,headers:{...cors,"Content-Type":"application/json"}})
 const base = () => URL.replace(/\/$/,"")
 const headers = () => ({apikey:KEY,Authorization:"Bearer "+KEY,"Content-Type":"application/json"})
@@ -28,7 +35,7 @@ async function hasActiveSecretarySubscription(): Promise<boolean> {
  return Array.isArray(rows)&&rows.length>0
 }
 async function save(hash:string,role:string,content:string){const r=await db("peramiho_chat_messages",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify({session_hash:hash,role,content:content.slice(0,6000)})});if(!r.ok)throw new Error("Historia ya mazungumzo haijahifadhiwa.")}
-async function history(hash:string){const q=new URLSearchParams({select:"id,role,content,created_at",session_hash:"eq."+hash,order:"created_at.asc",limit:"60"});const r=await db("peramiho_chat_messages?"+q);if(!r.ok)throw new Error("Historia ya mazungumzo haijasomeka.");return await r.json()}
+async function history(hash:string){const q=new URLSearchParams({select:"id,role,content,created_at",session_hash:"eq."+hash,order:"created_at.desc",limit:"60"});const r=await db("peramiho_chat_messages?"+q);if(!r.ok)throw new Error("Historia ya mazungumzo haijasomeka.");const rows=await r.json();return Array.isArray(rows)?rows.reverse():[]}
 async function events(){const q=new URLSearchParams({select:"id,table_name,operation,created_at",order:"id.desc",limit:"8"});const r=await db("peramiho_data_events?"+q);return r.ok?await r.json():[]}
 async function counts(){const names=Object.keys(readable);return await Promise.all(names.map(async table=>{const r=await fetch(base()+"/rest/v1/"+table+"?select=*&limit=0",{method:"HEAD",headers:{...headers(),Prefer:"count=exact"}});const s=r.headers.get("content-range")??"";return{table,accessible:r.ok,count:s.includes("/")?s.split("/")[1]:null}}))}
 const readable:Record<string,string[]> = {
@@ -39,6 +46,13 @@ const readable:Record<string,string[]> = {
  settings:["id","school_name","motto","hero_image_url","about_short","headmaster_message","headmaster_image_url","contact_phone","contact_email","contact_address","created_at","headmaster_name","headmaster_image"],
  subjects:["id","name"], forms:["id","name"],
  messages:["id","name","contact_info","message","is_read","created_at"],
+ students:["id","form_id","academic_year","sex","is_active","created_at","updated_at","cohort_start_year"],
+ student_subjects:["id","student_id","subject_id","academic_year","created_at","approval_status","approved_at","import_batch_id"],
+ student_form_history:["id","student_id","academic_year","form_id","cohort_start_year","recorded_at"],
+ student_import_batches:["id","file_name","academic_year","total_rows","imported_rows","skipped_rows","status","created_at"],
+ teaching_allocations_2027:["id","form_id","teacher_profile_id","teacher_name","subject_id","subject_name","periods_per_week","streams","academic_year","source_note","created_at"],
+ timetables:["id","form_id","academic_year","stream_count","streams","status","created_at","updated_at","published_at"],
+ timetable_slots:["id","timetable_id","allocation_id","stream","day_of_week","period_no","start_time","end_time","subject_id","subject_name","teacher_profile_id","teacher_name","created_at","slot_type","activity_name","activity_group_id"],
  results_school:["id","student_number","student_name","exam_type","form","year","sex","points","division","subjects","created_at","total_average"],
  exam_centres:["school_number","year","region","total_passed","centre_gpa","div_1","div_2","div_3","div_4","div_0","exam_type","id","form"],
  results_necta:["exam_number","exam_type","year","sex","points","division","subjects","school_number","id"],
@@ -50,11 +64,10 @@ const readable:Record<string,string[]> = {
  teacher_result_progress:["id","request_subject_id","profile_id","students_total","students_entered","status","completed_at","updated_at"],
  teacher_notifications:["id","profile_id","request_id","request_subject_id","title","message","read_at","created_at"],
  teacher_result_entries:["id","request_subject_id","profile_id","student_number","student_name","marks","created_at","updated_at"],
- student_registration_backup_20261106:["source_table","source_row_id","old_student_number","form","student_name","sex","backed_up_at"],
  student_registration_map:["form","normalized_name","display_name","sex_group","old_student_numbers","new_student_number","created_at"],
  peramiho_knowledge:["id","title","content","tags","created_by","created_at","updated_at"]
 }
-const protectedTables = new Set(["admin_settings","mwiseco_admin_credentials","mwiseco_admin_sessions","mwiseco_admin_login_attempts","teacher_credentials","teacher_sessions","teacher_login_attempts","peramiho_action_approvals","peramiho_chat_messages"])
+const protectedTables = new Set(["admin_settings","mwiseco_admin_credentials","mwiseco_admin_sessions","mwiseco_admin_login_attempts","teacher_credentials","teacher_sessions","teacher_login_attempts","peramiho_action_approvals","peramiho_chat_messages","student_registration_backup_20261106","student_registration_map"])
 function isDatabaseReadRequest(p:string){
  const action=/(nionyeshe|onyesha|nipe|tafuta|pata|angalia|orodhesha|soma|display|get|retrieve|fetch|show|list|search|find|count|wangapi|ngapi|how many|rekodi|taarifa|database|jedwali|table|wote|yote|all)/i.test(p)
  const domain=/(wanafunzi|mwanafunzi|students?|walimu|mwalimu|teachers?|staff|matokeo|results|form|kidato|subjects|masomo|events|matukio|announcements|matangazo|library|maktaba|messages|ujumbe|ripoti|report|profiles|registration|usajili|request|maombi|settings|mipangilio|NECTA|database|jedwali|table|schema|school|shule|users|akaunti|data)/i.test(p)
@@ -132,12 +145,25 @@ async function resultSummary(prompt:string){
  const formMap:Record<string,string>={"kwanza":"Form 1","1":"Form 1","one":"Form 1","pili":"Form 2","2":"Form 2","two":"Form 2","tatu":"Form 3","3":"Form 3","three":"Form 3","nne":"Form 4","4":"Form 4","four":"Form 4"}
  const form=formMatch?formMap[formMatch[1]??formMatch[2]]:null
  const exam=/(midterm|mid-term|midannual|nusu mwaka|nusu ya mwaka)/i.test(prompt)?"Midannual":/(mock|jaribio)/i.test(prompt)?"Mock":/(annual|mwaka mzima|mwisho wa mwaka)/i.test(prompt)?"Annual":null
- const params=new URLSearchParams({select:"student_number,division,total_average,form,exam_type",year:"eq."+year,limit:"10000"})
- if(form)params.set("form","eq."+form)
- if(exam)params.set("exam_type","eq."+exam)
- const r=await db("results_school?"+params)
- if(!r.ok)return{available:false,year,form,exam,reason:"database_query_failed"}
- const rows=await r.json()
+ const rows:any[]=[]
+ let totalRows:number|null=null
+ const pageSize=1000, maxRows=20000
+ for(let offset=0;offset<maxRows;offset+=pageSize){
+  const params=new URLSearchParams({select:"student_number,division,total_average,form,exam_type",year:"eq."+year,limit:String(pageSize),offset:String(offset)})
+  if(form)params.set("form","eq."+form)
+  if(exam)params.set("exam_type","eq."+exam)
+  const r=await db("results_school?"+params,{headers:{Prefer:"count=exact"}})
+  if(!r.ok)return{available:false,year,form,exam,reason:"database_query_failed"}
+  const page=await r.json()
+  if(Array.isArray(page))rows.push(...page)
+  const range=r.headers.get("content-range")??""
+  if(range.includes("/")){
+   const parsed=Number(range.split("/")[1])
+   if(Number.isFinite(parsed))totalRows=parsed
+  }
+  if(!Array.isArray(page)||page.length<pageSize||(totalRows!==null&&rows.length>=totalRows))break
+ }
+ const truncated=totalRows!==null?rows.length<totalRows:rows.length>=maxRows
  const forms=Array.from(new Set(rows.map((x:any)=>String(x.form??"")).filter(Boolean)))
  const exams=Array.from(new Set(rows.map((x:any)=>String(x.exam_type??"")).filter(Boolean)))
  if(!form&&forms.length>1)return{needs_form:true,year,available_forms:forms}
@@ -146,7 +172,7 @@ async function resultSummary(prompt:string){
  const divisions:Record<string,number>={}
  let total=0,n=0
  for(const row of rows){const d=String(row.division??"Haijapangwa");divisions[d]=(divisions[d]??0)+1;const value=Number(row.total_average);if(Number.isFinite(value)){total+=value;n++}}
- return{available:true,year,form:form??forms[0]??"All forms",exam:exam??exams[0]??"All exams",records:rows.length,students:students.size,average:n?Number((total/n).toFixed(2)):null,divisions}
+ return{available:true,year,form:form??forms[0]??"All forms",exam:exam??exams[0]??"All exams",records:rows.length,total_records:totalRows??rows.length,truncated,students:students.size,average:n?Number((total/n).toFixed(2)):null,divisions}
 }
 function formatResultSummary(s:any){
  if(!s.available)return "Nimejaribu kusoma matokeo kutoka Supabase, lakini ombi la database halikufanikiwa kwa sasa. Sijabuni matokeo. Tafadhali jaribu tena baadaye."
@@ -157,7 +183,7 @@ function formatResultSummary(s:any){
  const labels:Record<string,string>={I:"Div I",II:"Div II",III:"Div III",IV:"Div IV","0":"Div 0",ABS:"ABS",Haijapangwa:"Haijapangwa"}
  const divisions=order.filter(k=>s.divisions?.[k]).map(k=>labels[k]+": "+s.divisions[k]).join(", ")
  const average=s.average===null?"":" Wastani wa alama: "+s.average+"."
- return "Nimepata matokeo kwenye Supabase. "+s.form+", "+s.exam+", mwaka "+s.year+": wanafunzi "+s.students+"; rekodi "+s.records+". Mgawanyo: "+(divisions||"haujaainishwa")+"."+average+" Hizi ni takwimu za jumla tu; hakuna taarifa binafsi za mwanafunzi zilizoonyeshwa."
+ return "Nimepata matokeo kwenye Supabase. "+s.form+", "+s.exam+", mwaka "+s.year+": wanafunzi "+s.students+"; rekodi "+s.records+(s.truncated?" kati ya "+s.total_records+" (muhtasari huu haujakamilika kwa sababu ya kiwango cha juu cha ukurasa)":"")+". Mgawanyo: "+(divisions||"haujaainishwa")+"."+average+" Hizi ni takwimu za jumla tu; hakuna taarifa binafsi za mwanafunzi zilizoonyeshwa."
 }
 async function knowledge(prompt:string){const words=prompt.toLowerCase().split(/\s+/).filter(x=>x.length>3).slice(0,4);if(!words.length)return[];const or=words.map(w=>"title.ilike.*"+w+"*,content.ilike.*"+w+"*").join(",");const q=new URLSearchParams({select:"title,content,tags",or:"("+or+")",limit:"5"});const r=await db("peramiho_knowledge?"+q);return r.ok?await r.json():[]}
 async function github(prompt:string){
@@ -269,30 +295,71 @@ const routes=[
 function nav(p:string){const s=p.toLowerCase();if(!/(nenda|nataka kwenda|fungua|nipeleke|navigate|open|go to|wapi)/i.test(s))return null;if((/kidato cha kwanza|form\s*(one|1)/.test(s)&&/(excel|upload|pakia|ingiza|weka|matokeo)/.test(s))||(/nataka\s+(ku)?(weka|ingiza|pakia)\s+matokeo/.test(s)))return{label:"Fungua sehemu ya kupakia matokeo ya Excel",url:"/dashboard/results/upload"};const r=routes.find(x=>x.words.some(w=>s.includes(w)));return r?{label:r.label,url:r.url}:null}
 function liveNeeded(p:string){return /(supabase|database|rekodi|idadi|wangapi|ngapi|matokeo|results|wanafunzi|walimu|github|repository|repo|code|commit|build|workflow|deployment|edge function|table|jedwali|taarifa mpya|imeongezwa|new data)/i.test(p)}
 const writable:Record<string,string[]>={announcements:["title","content","attachment_url"],events:["title","description","event_date","image_url"],library:["title","form","subject","file_type","file_url"],subjects:["name"],forms:["name"],exam_centres:["school_number","year","region","total_passed","centre_gpa","div_1","div_2","div_3","div_4","div_0","exam_type","form"],results_school:["student_number","student_name","exam_type","form","year","sex","points","division","subjects","total_average"]}
-function valid(a:any){if(!a||!["insert","update","delete"].includes(a.operation)||!writable[a.table]||typeof a.summary!=="string"||!a.summary.trim())return false;if(a.table==="results_school"&&a.operation==="update"){const edits=a.values?.edits;if(!Array.isArray(edits)||edits.length<1||edits.length>500)return false;const seen=new Set();for(const e of edits){if(!e||typeof e.student_number!=="string"||!e.student_number.trim()||typeof e.form!=="string"||typeof e.year!=="string"||!/^20[0-9]{2}$/.test(e.year)||typeof e.exam_type!=="string"||!e.exam_type.trim()||!e.subjects||typeof e.subjects!=="object"||Array.isArray(e.subjects))return false;const k=[e.student_number,e.form,e.year,e.exam_type].join("|");if(seen.has(k))return false;seen.add(k);for(const v of Object.values(e.subjects)){if(typeof v==="number"){if(!Number.isFinite(v)||v<0||v>100)return false;}else if(typeof v==="string"){const m=v.match(/^[A-Z][+-]?\s*\|\s*(100|[0-9]{1,2})(?:\.[0-9]+)?$/);if(!m)return false;const mark=Number(v.split("|").pop()?.trim());if(!Number.isFinite(mark)||mark<0||mark>100)return false;}else return false;}}return true;}if(a.values&&Object.keys(a.values).some(k=>!writable[a.table].includes(k)))return false;const required:Record<string,string[]>={announcements:["title","content"],events:["title","event_date"],library:["title","form","subject","file_type","file_url"],subjects:["name"],forms:["name"],exam_centres:["school_number","year","exam_type"],results_school:["exam_type","form","year","sex"]};if(a.operation==="insert"&&required[a.table].some(k=>a.values?.[k]===undefined||a.values?.[k]===null||a.values?.[k]===""))return false;if(a.operation!=="delete"&&(!a.values||typeof a.values!=="object"||Array.isArray(a.values)||Object.keys(a.values).length===0))return false;if(a.operation!=="insert"&&(!a.filters||!Object.keys(a.filters).length||!["id","student_number","school_number","title"].some(k=>Object.prototype.hasOwnProperty.call(a.filters,k))))return false;if(a.filters&&Object.keys(a.filters).some(k=>!["id","student_number","school_number","title","year","form","exam_type"].includes(k)))return false;if(a.table==="results_school"&&a.operation==="delete")return false;if(a.table==="results_school"&&a.operation==="update"&&["student_number","year","form","exam_type"].some(k=>!Object.prototype.hasOwnProperty.call(a.filters??{},k)))return false;return true}
-async function createApproval(hash:string,a:any){const r=await db("peramiho_action_approvals",{method:"POST",headers:{Prefer:"return=representation"},body:JSON.stringify({session_hash:hash,operation:a.operation,table_name:a.table,filters:a.operation==="insert"?{}:(a.filters??{}),values_json:a.values??{},summary:a.summary})});if(!r.ok)throw new Error("Ombi la uthibitisho halikuweza kuhifadhiwa");return(await r.json())[0]}
+function valid(a:any){
+ if(!a||!["insert","update","delete"].includes(a.operation)||!writable[a.table]||typeof a.summary!=="string"||!a.summary.trim())return false;
+
+ // School results have a dedicated atomic, audited RPC and a different payload shape.
+ if(a.table==="results_school"){
+  if(a.operation!=="update")return false;
+  if(!a.values||typeof a.values!=="object"||Array.isArray(a.values)||Object.keys(a.values).length!==1||!Array.isArray(a.values.edits))return false;
+  if(a.values.edits.length<1||a.values.edits.length>500)return false;
+  if(a.filters&&typeof a.filters==="object"&&!Array.isArray(a.filters)&&Object.keys(a.filters).length>0)return false;
+  const seen=new Set<string>();
+  for(const e of a.values.edits){
+   if(!e||typeof e!=="object"||typeof e.student_number!=="string"||!e.student_number.trim()||typeof e.form!=="string"||!e.form.trim()||typeof e.year!=="string"||!/^20[0-9]{2}$/.test(e.year)||typeof e.exam_type!=="string"||!e.exam_type.trim()||!e.subjects||typeof e.subjects!=="object"||Array.isArray(e.subjects))return false;
+   const key=[e.student_number,e.form,e.year,e.exam_type].join("|");
+   if(seen.has(key))return false;
+   seen.add(key);
+   const subjectValues=Object.values(e.subjects);
+   if(subjectValues.length===0)return false;
+   for(const value of subjectValues){
+    if(typeof value==="number"){
+     if(!Number.isFinite(value)||value<0||value>100)return false;
+    }else if(typeof value==="string"){
+     const match=value.match(/^[A-Z][+-]?\\s*\\|\\s*(100|[0-9]{1,2})(?:\\.[0-9]+)?$/);
+     if(!match)return false;
+     const mark=Number(value.split("|").pop()?.trim());
+     if(!Number.isFinite(mark)||mark<0||mark>100)return false;
+    }else return false;
+   }
+  }
+  return true;
+ }
+
+ if(a.values&&Object.keys(a.values).some((key:string)=>!writable[a.table].includes(key)))return false;
+ const required:Record<string,string[]>={announcements:["title","content"],events:["title","event_date"],library:["title","form","subject","file_type","file_url"],subjects:["name"],forms:["name"],exam_centres:["school_number","year","exam_type"]};
+ if(a.operation==="insert"&&required[a.table].some((key:string)=>a.values?.[key]===undefined||a.values?.[key]===null||a.values?.[key]===""))return false;
+ if(a.operation!=="delete"&&(!a.values||typeof a.values!=="object"||Array.isArray(a.values)||Object.keys(a.values).length===0))return false;
+ if(a.operation!=="insert"&&(!a.filters||typeof a.filters!=="object"||Array.isArray(a.filters)||!Object.keys(a.filters).length||!["id","student_number","school_number","title"].some((key:string)=>Object.prototype.hasOwnProperty.call(a.filters,key))))return false;
+ if(a.filters&&Object.keys(a.filters).some((key:string)=>!["id","student_number","school_number","title","year","form","exam_type","event_date","subject"].includes(key)))return false;
+ if(a.operation==="delete"&&!["announcements","events","library"].includes(a.table))return false;
+ return true;
+}
+async function createApproval(hash:string,a:any,preview:any){const r=await db("peramiho_action_approvals",{method:"POST",headers:{Prefer:"return=representation"},body:JSON.stringify({session_hash:hash,operation:a.operation,table_name:a.table,filters:a.operation==="insert"?{}:(a.filters??{}),values_json:a.values??{},preview_json:preview,summary:a.summary})});if(!r.ok)throw new Error("Ombi la uthibitisho halikuweza kuhifadhiwa");return(await r.json())[0]}
 async function approve(token:string,hash:string,id:string){
  const q=new URLSearchParams({select:"*",id:"eq."+id,session_hash:"eq."+hash,status:"eq.pending",expires_at:"gt."+new Date().toISOString(),limit:"1"})
  const r=await db("peramiho_action_approvals?"+q);if(!r.ok)throw new Error("Imeshindikana kusoma ombi");const rows=await r.json();if(!rows.length)return"Ombi halipo, limeisha muda au limeshatumika."
  const a=rows[0]
- if(!["insert","update","delete"].includes(a.operation)||!writable[a.table_name])return"Ombi limekataliwa kwa sababu aina ya kitendo au jedwali si halali.";
- if(a.table_name==="results_school"&&a.operation==="update"){const applied=await db("rpc/peramiho_apply_school_result_approval",{method:"POST",body:JSON.stringify({p_token:token,p_approval_id:id})});if(!applied.ok)throw new Error("Marekebisho ya matokeo hayakutekelezwa: "+(await applied.text()).slice(0,300));const result=await applied.json();return "Marekebisho yamehifadhiwa kwa transaction moja. Wanafunzi: "+result.updated+". Approval: "+id;}
- if(a.operation!=="insert"){
-  const filtersCheck=new URLSearchParams({select:"id",limit:"2"});Object.entries(a.filters??{}).forEach(([k,v])=>filtersCheck.set(k,"eq."+String(v)))
-  const targetRows=await db(a.table_name+"?"+filtersCheck);if(!targetRows.ok)throw new Error("Imeshindikana kuthibitisha rekodi lengwa.")
-  const matches=await targetRows.json();if(matches.length!==1)return"Ombi limesitishwa kwa usalama: vigezo vimepata rekodi "+matches.length+". Hakuna data iliyobadilishwa."
+ if(!["insert","update","delete"].includes(a.operation)||!writable[a.table_name])return"Ombi limekataliwa kwa sababu aina ya kitendo au jedwali si halali."
+ if(a.table_name==="results_school"&&a.operation==="update"){
+  const applied=await db("rpc/peramiho_apply_school_result_approval",{method:"POST",body:JSON.stringify({p_token:token,p_approval_id:id})})
+  if(!applied.ok)throw new Error("Marekebisho ya matokeo hayakutekelezwa: "+(await applied.text()).slice(0,300))
+  const result=await applied.json()
+  if(!result.success)return"Marekebisho hayakutekelezwa. Hakuna mabadiliko yaliyohifadhiwa."
+  return"Marekebisho yamehifadhiwa kwa transaction moja. Wanafunzi: "+result.updated+". Approval: "+id
  }
- const claim=await db("peramiho_action_approvals?id=eq."+id+"&session_hash=eq."+hash+"&status=eq.pending&expires_at=gt."+new Date().toISOString(),{method:"PATCH",headers:{Prefer:"return=representation"},body:JSON.stringify({status:"approved"})})
- if(!claim.ok||(await claim.json()).length!==1)return"Ombi tayari limeshughulikiwa. Hakuna kitendo kingine kilichofanyika."
- const f=new URLSearchParams();Object.entries(a.filters??{}).forEach(([k,v])=>f.set(k,"eq."+String(v)))
- const result=a.operation==="insert"
-  ?await db(a.table_name,{method:"POST",headers:{Prefer:"return=representation"},body:JSON.stringify(a.values_json)})
-  :a.operation==="delete"
-   ?await db(a.table_name+"?"+f,{method:"DELETE",headers:{Prefer:"return=minimal"}})
-   :await db(a.table_name+"?"+f,{method:"PATCH",headers:{Prefer:"return=representation"},body:JSON.stringify(a.values_json)})
- if(!result.ok){await db("peramiho_action_approvals?id=eq."+id+"&session_hash=eq."+hash,{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({status:"failed"})});throw new Error("Database imekataa mabadiliko; ombi limewekwa failed.")}
- await db("peramiho_action_approvals?id=eq."+id+"&session_hash=eq."+hash+"&status=eq.approved",{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({completed_at:new Date().toISOString()})})
+ const applied=await db("rpc/peramiho_apply_action_approval",{method:"POST",body:JSON.stringify({p_token:token,p_approval_id:id})})
+ if(!applied.ok)throw new Error("Mabadiliko hayakutekelezwa: "+(await applied.text()).slice(0,300))
+ const result=await applied.json()
+ if(!result.success)return"Uthibitisho haujakamilika: "+String(result.error??"Ombi limekataliwa na database.")+". Hakuna mabadiliko yaliyohifadhiwa."
  return"Uthibitisho umekamilika: "+a.summary
+}
+async function rejectApproval(hash:string,id:string){
+ const q=new URLSearchParams({id:"eq."+id,session_hash:"eq."+hash,status:"eq.pending",expires_at:"gt."+new Date().toISOString()})
+ const r=await db("peramiho_action_approvals?"+q,{method:"PATCH",headers:{Prefer:"return=representation"},body:JSON.stringify({status:"rejected",completed_at:new Date().toISOString()})})
+ if(!r.ok)throw new Error("Ombi halikuweza kusitishwa.")
+ const rows=await r.json()
+ return Array.isArray(rows)&&rows.length===1?"Ombi limesitishwa. Hakuna data iliyobadilishwa.":"Ombi haliwezi kusitishwa; huenda limekwisha muda au limeshatumika."
 }
 async function handleRequest(req:Request){
  if(req.method==="OPTIONS")return new Response("ok",{headers:cors})
@@ -310,6 +377,13 @@ async function handleRequest(req:Request){
    const reply=await approve(token,sessionHash,id)
    await save(memoryHash,"assistant",reply)
    return json({reply,fast:true,approved:true})
+  }
+  if(body?.action==="cancel"){
+   const id=String(body?.approval_id??"")
+   if(!/^[0-9a-f-]{36}$/i.test(id))return json({error:"Kitambulisho cha ombi si sahihi."},400)
+   const reply=await rejectApproval(sessionHash,id)
+   await save(memoryHash,"assistant",reply)
+   return json({reply,fast:true,cancelled:true})
   }
   const prompt=typeof body?.message==="string"?body.message.trim():""
   if(!prompt||prompt.length>4000)return json({error:"Andika swali lenye herufi 1 hadi 4000."},400)
@@ -351,9 +425,6 @@ async function handleRequest(req:Request){
    await save(memoryHash,"assistant",reply)
    return json({reply,fast:true,table_counts:selected})
   }
-  const priorMessages=await history(memoryHash)
-  const priorUserText=priorMessages.filter((m:any)=>m.role==="user").map((m:any)=>String(m.content??"")).join("\n")
-  const conversation=priorUserText+"\n"+prompt
   const pdfIntent=/(pdf|hifadhi kama pdf|pakua.*(matokeo|results)|download.*(results|matokeo))/i.test(prompt)
   const currentYear=prompt.match(/\b20\d{2}\b/)?.[0]
   if(pdfIntent && (currentYear || /(matokeo|results)/i.test(prompt))){
@@ -407,21 +478,31 @@ async function handleRequest(req:Request){
    if(!valid(a))return json({reply:"Tafadhali taja jedwali, rekodi lengwa na taarifa kamili. Sijabadilisha chochote."})
    
    let preview:any[]=[]
-   if(a.operation==="delete"){
+   let proposed:Record<string,unknown>={}
+   let previewState:any={before:null,after:null}
+   if(a.operation==="insert"){
+    proposed=a.values
+    previewState={before:null,after:a.values}
+   }else if(a.table==="results_school"&&a.operation==="update"){
+    proposed=a.values
+    previewState={before:null,after:a.values}
+   }else{
     const columns=readable[a.table]??["id"]
     const q=new URLSearchParams({select:columns.join(","),limit:"2"})
     Object.entries(a.filters??{}).forEach(([k,v])=>q.set(k,"eq."+String(v)))
     const check=await db(a.table+"?"+q)
-    if(!check.ok)return json({reply:"Sikuweza kuhakiki rekodi kabla ya kufuta. Hakuna data iliyofutwa."})
+    if(!check.ok)return json({reply:"Sikuweza kuhakiki rekodi lengwa kabla ya kuandaa ombi. Hakuna data iliyobadilishwa."})
     preview=await check.json()
-    if(preview.length!==1)return json({reply:"Ombi la kufuta limesitishwa: nimepata rekodi "+preview.length+". Ili kuepuka kufuta rekodi zisizokusudiwa, fafanua zaidi mpaka rekodi moja tu ipatikane. Hakuna data iliyofutwa."})
+    if(preview.length!==1)return json({reply:"Ombi limesitishwa kwa usalama: vigezo vimepata rekodi "+preview.length+". Fafanua rekodi moja tu. Hakuna data iliyobadilishwa."})
+    proposed=a.operation==="update"?(a.values??{}):{}
+    previewState={before:preview[0],after:a.operation==="update"?proposed:null}
    }
-   const pending=await createApproval(sessionHash,a)
+   const pending=await createApproval(sessionHash,a,previewState)
    const reply=a.operation==="delete"
-    ?"Nimepata rekodi moja inayolingana na ombi lako kwenye jedwali "+a.table+". Kagua taarifa zilizoonyeshwa hapa chini. Hakuna kilichofutwa bado. Weka tiki kwenye kisanduku cha kukubali ili kutekeleza ufutaji."
-    :"Ombi limeandaliwa; bado sijabadilisha data. "+a.summary+". Ombi hili linasubiri uthibitisho wako."
+    ?"Nimepata rekodi moja inayolingana na ombi lako kwenye jedwali "+a.table+". Kagua muhtasari hapa chini kabla ya kuthibitisha. Hakuna kilichofutwa bado."
+    :"Ombi limeandaliwa; bado sijabadilisha data. "+a.summary+". Kagua mabadiliko yaliyopendekezwa kisha uyathibitishe."
    await save(memoryHash,"assistant",reply)
-   return json({reply,approval:{id:pending.id,expires_at:pending.expires_at,operation:a.operation,table:a.table,summary:a.summary,preview}})
+   return json({reply,approval:{id:pending.id,expires_at:pending.expires_at,operation:a.operation,table:a.table,summary:a.summary,preview,proposed}})
   }
   const live=liveNeeded(prompt),parts:string[]=[]
   if(live){if(/(idadi|wangapi|ngapi|matokeo|results|division|gpa|wastani)/i.test(prompt))parts.push("SUPABASE RESULTS SUMMARY: "+JSON.stringify(await resultSummary(prompt)));parts.push("SUPABASE TABLE COUNTS: "+JSON.stringify(await counts()));if(/(github|repository|repo|code|commit|build|workflow|deployment|edge function)/i.test(prompt))parts.push("GITHUB REPOSITORY CONTEXT: "+JSON.stringify(await github(prompt)));if(/(taarifa mpya|imeongezwa|imeingizwa|new data)/i.test(prompt))parts.push("LATEST DATABASE EVENTS: "+JSON.stringify(await events()))}
@@ -440,4 +521,12 @@ async function handleRequest(req:Request){
 }
 
 
-Deno.serve(handleRequest)
+Deno.serve(async(req:Request)=>{
+ const response=await handleRequest(req)
+ const responseHeaders=new Headers(response.headers)
+ const origin=req.headers.get("origin")
+ if(origin&&allowedOrigins.has(origin))responseHeaders.set("Access-Control-Allow-Origin",origin)
+ else responseHeaders.delete("Access-Control-Allow-Origin")
+ responseHeaders.set("Vary","Origin")
+ return new Response(response.body,{status:response.status,statusText:response.statusText,headers:responseHeaders})
+})

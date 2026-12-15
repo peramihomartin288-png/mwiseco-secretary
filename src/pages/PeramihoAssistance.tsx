@@ -5,7 +5,7 @@ import AppLayout from '../components/layout/AppLayout'
 import './PeramihoAssistance.css'
 
 type AssistantAction = { label: string; url: string }
-type ApprovalInfo = { id: string; expires_at: string; operation: string; table: string; summary: string; preview?: Record<string, unknown>[] }
+type ApprovalInfo = { id: string; expires_at: string; operation: string; table: string; summary: string; preview?: Record<string, unknown>[]; proposed?: Record<string, unknown> }
 type AgentProcess = { fast?: boolean; plan?: { goal?: string; mode?: string; execution_stage?: string }; toolActivity: string[]; verification: { tool?: string; status?: string; verified?: boolean; model?: string; tools?: string[] }[] }
 type ChatMessage = { role: 'user' | 'assistant'; content: string; actions?: AssistantAction[]; fast?: boolean; approval?: ApprovalInfo; process?: AgentProcess }
 type HistoryRow = { id: number; role: 'user' | 'assistant'; content: string; created_at: string }
@@ -63,25 +63,54 @@ export default function PeramihoAssistance() {
       try { message = JSON.parse(raw)?.error || message } catch { /* default message */ }
       throw new Error(message)
     }
+    const contentType = response.headers.get('content-type') ?? ''
+    if (!contentType.includes('text/event-stream')) {
+      const payload: unknown = await response.json().catch(() => null)
+      if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new Error('Jibu la Peramiho halijatambulika.')
+      const responsePayload = payload as Record<string, unknown>
+      if (typeof responsePayload.error === 'string') throw new Error(responsePayload.error)
+      onProgress({ id: 'response-json', label: 'Jibu limepokelewa kutoka Peramiho Assistance', status: 'completed' })
+      return responsePayload
+    }
     if (!response.body) throw new Error('Live progress haipatikani kwenye kivinjari hiki.')
     const reader = response.body.getReader(), decoder = new TextDecoder()
-    let buffer = '', finalPayload: any = null
+    let buffer = '', finalPayload: Record<string, unknown> | null = null
+    const processFrame = (frame: string) => {
+      const data = frame.split('\\n')
+        .filter(part => part.startsWith('data:'))
+        .map(part => part.slice(5).trimStart())
+        .join('\\n')
+      if (!data) return
+      let event: Record<string, unknown>
+      try {
+        const parsed: unknown = JSON.parse(data)
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return
+        event = parsed as Record<string, unknown>
+      } catch { return }
+      if (event.type === 'progress' && typeof event.id === 'string') onProgress({
+        id: event.id,
+        label: typeof event.label === 'string' ? event.label : 'Inatekeleza ombi',
+        status: event.status === 'completed' || event.status === 'failed' ? event.status : 'running',
+        detail: typeof event.detail === 'string' ? event.detail : undefined,
+      })
+      if (event.type === 'final' && event.payload && typeof event.payload === 'object' && !Array.isArray(event.payload)) {
+        finalPayload = event.payload as Record<string, unknown>
+      }
+      if (event.type === 'error' && typeof event.error === 'string') throw new Error(event.error)
+    }
     while (true) {
       const { value, done } = await reader.read()
       if (done) break
       buffer += decoder.decode(value, { stream: true })
-      const frames = buffer.split('\n\n'); buffer = frames.pop() ?? ''
-      for (const frame of frames) {
-        const line = frame.split('\n').find(part => part.startsWith('data: '))
-        if (!line) continue
-        let event: any
-        try { event = JSON.parse(line.slice(6)) } catch { continue }
-        if (event.type === 'progress' && typeof event.id === 'string') onProgress({ id: event.id, label: String(event.label || 'Inatekeleza ombi'), status: event.status === 'completed' || event.status === 'failed' ? event.status : 'running', detail: typeof event.detail === 'string' ? event.detail : undefined })
-        if (event.type === 'final') finalPayload = event.payload
-      }
+      const frames = buffer.split('\\n\\n')
+      buffer = frames.pop() ?? ''
+      for (const frame of frames) processFrame(frame)
     }
+    // The final SSE frame can arrive without a trailing blank line when the stream closes.
+    buffer += decoder.decode()
+    if (buffer.trim()) processFrame(buffer)
     if (!finalPayload) throw new Error('Muunganisho umeisha kabla jibu la AI halijafika.')
-    if (finalPayload.error) throw new Error(finalPayload.error)
+    if (typeof finalPayload.error === 'string') throw new Error(finalPayload.error)
     return finalPayload
   }, [])
 
@@ -113,7 +142,10 @@ export default function PeramihoAssistance() {
     }
   }, [lastEventId, request])
 
-  useEffect(() => { void loadHistory() }, [loadHistory])
+  useEffect(() => {
+    const timer = window.setTimeout(() => { void loadHistory() }, 0)
+    return () => window.clearTimeout(timer)
+  }, [loadHistory])
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }) }, [messages, sending])
   useEffect(() => {
     const timer = window.setInterval(() => { void checkNewEvents() }, 45000)
@@ -136,10 +168,14 @@ export default function PeramihoAssistance() {
         const index = current.findIndex(item => item.id === step.id)
         return index < 0 ? [...current, step] : current.map((item, itemIndex) => itemIndex === index ? step : item)
       }), controller.signal)
-      if (typeof data?.reply !== 'string') throw new Error('Jibu la AI halijatambulika.')
+      const assistantReply = typeof data?.reply === 'string' ? data.reply : null
+      if (assistantReply === null) throw new Error('Jibu la AI halijatambulika.')
+      const approvalPayload = data.approval && typeof data.approval === 'object' && !Array.isArray(data.approval)
+        ? data.approval as Record<string, unknown>
+        : null
       setMessages(current => [...current, {
         role: 'assistant',
-        content: data.reply,
+        content: assistantReply,
         actions: Array.isArray(data.actions) ? data.actions as AssistantAction[] : [],
         fast: data.fast === true,
         process: {
@@ -148,7 +184,7 @@ export default function PeramihoAssistance() {
           toolActivity: Array.isArray(data.tool_activity) ? data.tool_activity.filter((value: unknown): value is string => typeof value === 'string') : [],
           verification: Array.isArray(data.tool_verification) ? data.tool_verification : [],
         },
-        approval: data.approval && typeof data.approval.id === 'string' ? data.approval as ApprovalInfo : undefined,
+        approval: approvalPayload && typeof approvalPayload.id === 'string' ? approvalPayload as unknown as ApprovalInfo : undefined,
       }])
     } catch (err) {
       if (controller.signal.aborted) {
@@ -179,6 +215,23 @@ export default function PeramihoAssistance() {
       ))
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Uthibitisho haukukamilika. Jaribu tena.')
+    } finally {
+      setSending(false)
+    }
+  }
+
+  const cancelApproval = async (approval: ApprovalInfo, messageIndex: number) => {
+    if (sending) return
+    setSending(true)
+    setError('')
+    try {
+      const data = await request({ action: 'cancel', approval_id: approval.id })
+      const result = typeof data?.reply === 'string' ? data.reply : 'Ombi limesitishwa.'
+      setMessages(current => current.map((message, index) =>
+        index === messageIndex ? { ...message, content: result, approval: undefined } : message
+      ))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Ombi halikuweza kusitishwa.')
     } finally {
       setSending(false)
     }
@@ -281,30 +334,46 @@ export default function PeramihoAssistance() {
                       </div>
                     </details>
                   )}
-                  {item.approval?.operation === 'delete' && (
+                  {item.approval && (
                     <div className="mt-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-slate-900">
-                      <p className="font-semibold">Taarifa zitakazofutwa</p>
-                      <p className="mt-1 text-xs text-slate-600">Jedwali: {item.approval.table} · Rekodi 1</p>
-                      <dl className="mt-2 space-y-1 text-xs">
-                        {(item.approval.preview ?? []).flatMap((row, rowIndex) =>
-                          Object.entries(row).map(([key, value]) => (
-                            <div key={rowIndex + '-' + key} className="flex flex-wrap gap-2 border-b border-amber-200 py-1">
-                              <dt className="font-semibold">{key}:</dt>
-                              <dd className="break-all">{typeof value === 'object' ? JSON.stringify(value) : String(value ?? '—')}</dd>
-                            </div>
-                          ))
-                        )}
-                      </dl>
-                      <label className="mt-3 flex cursor-pointer items-start gap-2 text-sm font-semibold">
-                        <input
-                          type="checkbox"
-                          className="mt-1 h-4 w-4 accent-amber-700"
-                          disabled={sending}
-                          onChange={event => { if (event.target.checked) void confirmApproval(item.approval!, index) }}
-                        />
-                        <span>Nimehakiki rekodi hii na nakubali ifutwe.</span>
-                      </label>
-                      <p className="mt-2 text-[11px] text-slate-600">Ufutaji utafanyika mara tu utakapoweka tiki. Ombi linaisha: {new Date(item.approval.expires_at).toLocaleString()}.</p>
+                      <p className="font-semibold">
+                        {item.approval.operation === 'insert' ? 'Taarifa zitakazoingizwa' : item.approval.operation === 'update' ? 'Mabadiliko yanayosubiri uthibitisho' : 'Taarifa zitakazofutwa'}
+                      </p>
+                      <p className="mt-1 text-xs text-slate-600">Jedwali: {item.approval.table}</p>
+                      <p className="mt-1 text-xs">{item.approval.summary}</p>
+                      {(item.approval.preview ?? []).length > 0 && (
+                        <>
+                          <p className="mt-3 text-xs font-semibold">Taarifa zilizopo kabla ya mabadiliko</p>
+                          <dl className="mt-1 space-y-1 text-xs">
+                            {(item.approval.preview ?? []).flatMap((row, rowIndex) =>
+                              Object.entries(row).map(([key, value]) => (
+                                <div key={rowIndex + '-' + key} className="flex flex-wrap gap-2 border-b border-amber-200 py-1">
+                                  <dt className="font-semibold">{key}:</dt>
+                                  <dd className="break-all">{typeof value === 'object' ? JSON.stringify(value) : String(value ?? '—')}</dd>
+                                </div>
+                              ))
+                            )}
+                          </dl>
+                        </>
+                      )}
+                      {item.approval.proposed && Object.keys(item.approval.proposed).length > 0 && (
+                        <>
+                          <p className="mt-3 text-xs font-semibold">Taarifa zitakazoingizwa au kubadilishwa</p>
+                          <dl className="mt-1 space-y-1 text-xs">
+                            {Object.entries(item.approval.proposed).map(([key, value]) => (
+                              <div key={key} className="flex flex-wrap gap-2 border-b border-amber-200 py-1">
+                                <dt className="font-semibold">{key}:</dt>
+                                <dd className="break-all">{typeof value === 'object' ? JSON.stringify(value) : String(value ?? '—')}</dd>
+                              </div>
+                            ))}
+                          </dl>
+                        </>
+                      )}
+                      <p className="mt-3 text-[11px] text-slate-600">Ombi linaisha: {new Date(item.approval.expires_at).toLocaleString()}. Hakuna mabadiliko kabla ya uthibitisho wako.</p>
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        <button type="button" disabled={sending} onClick={() => void confirmApproval(item.approval!, index)} className="rounded-lg bg-amber-800 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">Thibitisha mabadiliko</button>
+                        <button type="button" disabled={sending} onClick={() => void cancelApproval(item.approval!, index)} className="rounded-lg border border-slate-400 px-3 py-2 text-xs font-semibold disabled:opacity-50">Sitisha ombi</button>
+                      </div>
                     </div>
                   )}
                   {item.actions?.map(action => (
