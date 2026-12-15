@@ -425,7 +425,6 @@ async function handleRequest(req:Request){
    await save(memoryHash,"assistant",reply)
    return json({reply,fast:true,table_counts:selected})
   }
-  const priorMessages=await history(memoryHash)
   const pdfIntent=/(pdf|hifadhi kama pdf|pakua.*(matokeo|results)|download.*(results|matokeo))/i.test(prompt)
   const currentYear=prompt.match(/\b20\d{2}\b/)?.[0]
   if(pdfIntent && (currentYear || /(matokeo|results)/i.test(prompt))){
