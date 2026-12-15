@@ -1,3 +1,4 @@
+/* eslint-disable react-hooks/set-state-in-effect */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import AppLayout from '../components/layout/AppLayout'
 import { supabase } from '../lib/supabase'
@@ -91,6 +92,7 @@ export default function StudentsManagement() {
       const chunk = ids.slice(offset, offset + 80)
       const registrations = await supabase.from('student_subjects')
         .select('student_id,academic_year')
+        .in('approval_status', ['approved', 'pending'])
         .in('student_id', chunk)
       if (registrations.error) {
         setError(registrations.error.message)
@@ -237,19 +239,26 @@ export default function StudentsManagement() {
     setBusy(true);setError('');setMessage('')
     try{
       if(!subjectImportRows.length)throw new Error('Pakia Excel B kwanza.')
-      const batch=await supabase.from('student_import_batches').insert({file_name:subjectImportMode==='single'?'Excel B - Somo moja':'Excel B - Jedwali la masomo',academic_year:academicYear,total_rows:subjectImportRows.length,status:'processing'}).select('id').single()
-      if(batch.error)throw batch.error
-      const links=subjectImportRows.flatMap(r=>r.subject_ids.map(subject_id=>({student_id:r.student_id,subject_id,academic_year:academicYear,approval_status:'pending',import_batch_id:batch.data.id})))
-      if(!links.length)throw new Error('Hakuna miunganisho ya somo ya kuhifadhi.')
-      const saved=await supabase.from('student_subjects').upsert(links,{onConflict:'student_id,subject_id,academic_year',ignoreDuplicates:true})
-      if(saved.error)throw saved.error
-      const count=await supabase.from('student_subjects').select('id',{count:'exact',head:true}).eq('import_batch_id',batch.data.id)
-      if(count.error)throw count.error
-      const imported=count.count||0
-      const update=await supabase.from('student_import_batches').update({imported_rows:imported,skipped_rows:links.length-imported,status:'completed'}).eq('id',batch.data.id)
-      if(update.error)throw update.error
+      const { data: response, error: requestError } = await supabase.functions.invoke('mwiseco-admin-api', {
+        body: {
+          action: 'import_student_subjects',
+          payload: {
+            form_id: formId,
+            academic_year: academicYear,
+            rows: subjectImportRows.map(row => ({
+              student_id: row.student_id,
+              subject_ids: [...new Set(row.subject_ids)],
+            })),
+          },
+        },
+      })
+      if(requestError || response?.error || !response?.ok) {
+        throw new Error(response?.error || requestError?.message || 'Excel B haikuhifadhiwa.')
+      }
+      const result = response.data as { imported_rows?: number; skipped_rows?: number }
       setSubjectImportRows([]);if(subjectFileRef.current)subjectFileRef.current.value=''
-      setMessage(`Excel B imehifadhiwa: miunganisho mipya ${imported} iko Pending Approval; ${links.length-imported} ilikuwa tayari ipo na imerukwa.`)
+      await load()
+      setMessage(`Excel B imehifadhiwa: miunganisho mipya ${result.imported_rows ?? 0}; iliyokuwepo au kurudishwa ${result.skipped_rows ?? 0}.`)
     }catch(e){setError(e instanceof Error?e.message:'Imeshindikana kuhifadhi masomo.')}
     finally{setBusy(false)}
   }
@@ -257,54 +266,39 @@ export default function StudentsManagement() {
   async function saveRows(rows: ImportRow[]) {
     if (!formId) throw new Error('Chagua kidato kwanza.')
     if (!rows.length) throw new Error('Hakuna wanafunzi wa kuhifadhi.')
-    const unknownSubjects = [...new Set(rows.flatMap(row => row.subjects).map(key).filter(subject => !subjectMap.has(subject)))]
-    if (unknownSubjects.length) throw new Error('Masomo haya hayapo kwenye jedwali la Subjects: ' + unknownSubjects.join(', '))
-    const sorted = [...rows].sort((a, b) => (a.sex === b.sex ? a.full_name.localeCompare(b.full_name, 'en', { sensitivity: 'base' }) : a.sex === 'F' ? -1 : 1))
-    const batchResult = await supabase.from('student_import_batches').insert({
-      file_name: 'Secretary student entry',
-      academic_year: academicYear,
-      total_rows: sorted.length,
-      status: 'processing',
-    }).select('id').single()
-    if (batchResult.error) throw batchResult.error
-    const batchId = batchResult.data.id
-    let inserted = 0
-    try {
-      for (const row of sorted) {
-        const existing = await supabase.from('students').select('id').eq('form_id', formId).eq('academic_year', academicYear).ilike('full_name', row.full_name).limit(1)
-        if (existing.error) throw existing.error
-        if (existing.data?.length) continue
-        const student = await supabase.from('students').insert({
-          full_name: row.full_name,
-          sex: row.sex,
+    const unknownSubjects = [...new Set(rows.flatMap(row => row.subjects || []).map(key).filter(subject => !subjectMap.has(subject)))]
+    if (unknownSubjects.length) {
+      throw new Error('Masomo haya hayapo kwenye jedwali la Subjects: ' + unknownSubjects.join(', '))
+    }
+    const payloadRows = rows.map(row => ({
+      full_name: norm(row.full_name).replace(/\s+/g, ' '),
+      sex: row.sex,
+      subject_ids: [...new Set((row.subjects || []).map(subject => subjectMap.get(key(subject))).filter((id): id is string => Boolean(id)))],
+    }))
+    const { data: response, error: requestError } = await supabase.functions.invoke('mwiseco-admin-api', {
+      body: {
+        action: 'import_students',
+        payload: {
           form_id: formId,
           academic_year: academicYear,
-          import_batch_id: batchId,
-        }).select('id').single()
-        if (student.error) throw student.error
-        const ids = (row.subjects || []).map(s => subjectMap.get(s)).filter((id): id is string => Boolean(id))
-        if (ids.length) {
-          const linked = await supabase.from('student_subjects').insert(ids.map(subject_id => ({
-            student_id: student.data.id, subject_id, academic_year: academicYear,
-          })))
-          if (linked.error) throw linked.error
-        }
-        inserted++
-      }
-      const updated = await supabase.from('student_import_batches').update({
-        imported_rows: inserted, skipped_rows: sorted.length - inserted, status: 'completed',
-      }).eq('id', batchId)
-      if (updated.error) throw updated.error
-    } catch (e) {
-      await supabase.from('student_import_batches').update({ imported_rows: inserted, skipped_rows: sorted.length - inserted, status: 'failed' }).eq('id', batchId)
-      throw e
+          rows: payloadRows,
+        },
+      },
+    })
+    if (requestError || response?.error || !response?.ok) {
+      throw new Error(response?.error || requestError?.message || 'Import ya wanafunzi imeshindikana.')
+    }
+    const result = response.data as {
+      imported_rows?: number
+      skipped_rows?: number
+      subject_links_created?: number
     }
     await load()
     setImportRows([])
     setFullName('')
     setSelectedSubjects([])
     if (fileRef.current) fileRef.current.value = ''
-    setMessage(`Wanafunzi ${inserted} wamehifadhiwa. Namba za usajili zimetengenezwa moja kwa moja na mfumo kwa kidato na mwaka wa masomo.`)
+    setMessage(`Import imekamilika. Wanafunzi wapya: ${result.imported_rows ?? 0}; waliorukwa kwa sababu tayari wapo: ${result.skipped_rows ?? 0}; usajili mpya wa masomo: ${result.subject_links_created ?? 0}.`)
   }
 
   async function advanceAcademicYear() {
@@ -376,6 +370,7 @@ export default function StudentsManagement() {
     setError('')
     const result = await supabase.from('student_subjects').select('subject_id')
       .eq('student_id', student.id).eq('academic_year', student.academic_year)
+      .in('approval_status', ['approved', 'pending'])
     if (result.error) setError('Imeshindikana kupakia masomo ya mwanafunzi: ' + result.error.message)
     else setEditSubjectIds([...new Set((result.data || []).map(row => row.subject_id))])
     setEditSubjectsLoading(false)
@@ -393,31 +388,23 @@ export default function StudentsManagement() {
     }
     setEditBusy(true); setError(''); setMessage('')
     try {
-      const isNewCurriculum = editingStudent.cohort_start_year != null && editingStudent.cohort_start_year >= 2025
-      const requiredIds = isNewCurriculum ? subjects.filter(subject => newCurriculumRequiredNames.includes(subject.name)).map(subject => subject.id) : []
-      if (isNewCurriculum && requiredIds.length !== 6) throw new Error('Masomo sita ya lazima hayajapatikana yote kwenye jedwali la Subjects. Hakuna mabadiliko yaliyohifadhiwa.')
-      const finalSubjectIds = [...new Set([...editSubjectIds, ...requiredIds])]
-      const toAdd = finalSubjectIds.filter(id => !editSubjectIds.includes(id))
-      const toRemove = editSubjectIds.filter(id => !finalSubjectIds.includes(id))
-      if (toAdd.length) {
-        const added = await supabase.from('student_subjects').upsert(
-          toAdd.map(subject_id => ({ student_id: editingStudent.id, subject_id, academic_year: editingStudent.academic_year, approval_status: 'pending' })),
-          { onConflict: 'student_id,subject_id,academic_year', ignoreDuplicates: true }
-        )
-        if (added.error) throw added.error
+      const { data: response, error: requestError } = await supabase.functions.invoke('mwiseco-admin-api', {
+        body: {
+          action: 'save_student_record',
+          payload: {
+            student_id: editingStudent.id,
+            full_name: cleanedName,
+            sex: editSex,
+            subject_ids: [...new Set(editSubjectIds)],
+          },
+        },
+      })
+      if (requestError || response?.error || !response?.ok) {
+        throw new Error(response?.error || requestError?.message || 'Imeshindikana kuhifadhi taarifa za mwanafunzi.')
       }
-      if (toRemove.length) {
-        const removed = await supabase.from('student_subjects').delete().eq('student_id', editingStudent.id)
-          .eq('academic_year', editingStudent.academic_year).in('subject_id', toRemove)
-        if (removed.error) throw removed.error
-      }
-      const result = await supabase.from('students').update({ full_name: cleanedName, sex: editSex })
-        .eq('id', editingStudent.id).select('id').maybeSingle()
-      if (result.error) throw result.error
-      if (!result.data) throw new Error('Taarifa hazikubadilika. Hakikisha una ruhusa ya kuhariri mwanafunzi.')
       setEditingStudent(null)
       await load()
-      setMessage('Taarifa na masomo ya ' + cleanedName + ' zimehifadhiwa kikamilifu.')
+      setMessage('Taarifa za ' + cleanedName + ' na usajili wake wa masomo zimehifadhiwa kwa pamoja.')
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Imeshindikana kuhariri taarifa za mwanafunzi.')
     } finally { setEditBusy(false) }
@@ -445,9 +432,9 @@ export default function StudentsManagement() {
   async function addOne(event: React.FormEvent) {
     event.preventDefault(); setBusy(true); setError(''); setMessage('')
     try {
-      const names = fullName.trim().replace(/\s+/g, ' ').split(' ').filter(Boolean)
-      if (names.length !== 3) throw new Error('Andika majina matatu kamili ya mwanafunzi (mfano: Asha Juma Mushi).')
-      await saveRows([{ full_name: names.join(' '), sex, subjects: selectedSubjects.map(id => subjects.find(s => s.id === id)?.name || '').filter(Boolean) }])
+      const cleanedName = fullName.trim().replace(/\s+/g, ' ')
+      if (cleanedName.length < 2) throw new Error('Andika jina kamili la mwanafunzi.')
+      await saveRows([{ full_name: cleanedName, sex, subjects: selectedSubjects.map(id => subjects.find(s => s.id === id)?.name || '').filter(Boolean) }])
     } catch (e) { setError(e instanceof Error ? e.message : 'Imeshindikana kuhifadhi mwanafunzi.') }
     finally { setBusy(false) }
   }
