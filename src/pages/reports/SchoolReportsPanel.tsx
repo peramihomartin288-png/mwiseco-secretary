@@ -3,6 +3,17 @@ import * as XLSX from 'xlsx'
 import { supabase } from '../../lib/supabase'
 
 type ExportRow = Record<string, string | number | boolean | null>
+type ResultStudent = {
+  student_number: string
+  student_name: string
+  form: string
+  year: string
+  sex: string
+  points?: string
+  division?: string
+  gpa?: number
+  subjects?: Record<string, unknown> | null
+}
 
 async function readAllRows<T>(
   loadPage: (from: number, to: number) => Promise<{ data: T[] | null; error: { message: string } | null }>,
@@ -34,11 +45,11 @@ function downloadWorkbook(rows: ExportRow[], sheetName: string, fileName: string
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-export default function SchoolReportsPanel() {
+export default function SchoolReportsPanel({ results, resultTitle }: { results: ResultStudent[]; resultTitle: string }) {
   const [loading, setLoading] = useState('')
   const [status, setStatus] = useState('')
 
-  const runExport = async (kind: 'students' | 'teachers' | 'subjects') => {
+  const runExport = async (kind: 'students' | 'teachers' | 'subjects' | 'results') => {
     setLoading(kind)
     setStatus('')
     try {
@@ -76,7 +87,7 @@ export default function SchoolReportsPanel() {
         }))
         downloadWorkbook(rows, 'Walimu', 'mwiseco-ripoti-walimu.xlsx')
         setStatus('Ripoti ya walimu imepakuliwa: rekodi ' + rows.length.toLocaleString() + '.')
-      } else {
+      } else if (kind === 'subjects') {
         const subjects = await readAllRows((from, to) => supabase.from('subjects')
           .select('name,name_en').order('name', { ascending: true }).range(from, to))
         const rows: ExportRow[] = subjects.map(subject => ({
@@ -85,6 +96,33 @@ export default function SchoolReportsPanel() {
         }))
         downloadWorkbook(rows, 'Masomo', 'mwiseco-ripoti-masomo.xlsx')
         setStatus('Ripoti ya masomo imepakuliwa: rekodi ' + rows.length.toLocaleString() + '.')
+      } else {
+        if (!results.length) throw new Error('Chagua mtihani na kidato kwanza ili kuandaa ripoti ya matokeo.')
+        const subjectNames = Array.from(new Set(results.flatMap(student => Object.keys(student.subjects || {})))).sort()
+        const rows: ExportRow[] = results.map(student => {
+          const row: ExportRow = {
+            'Namba ya mwanafunzi': student.student_number,
+            'Jina kamili': student.student_name,
+            'Kidato': student.form,
+            'Mwaka': student.year,
+            'Jinsia': student.sex || '',
+            'Points': student.points || '',
+            'Division': student.division || '',
+            'GPA': student.gpa ?? '',
+          }
+          subjectNames.forEach(subject => {
+            const value = student.subjects?.[subject]
+            if (value && typeof value === 'object' && !Array.isArray(value)) {
+              const record = value as Record<string, unknown>
+              row[subject] = String(record.string ?? record.wastani ?? record.average ?? record.mark ?? '')
+            } else {
+              row[subject] = value == null ? '' : String(value)
+            }
+          })
+          return row
+        })
+        downloadWorkbook(rows, 'Matokeo', 'mwiseco-ripoti-matokeo.xlsx')
+        setStatus('Ripoti ya matokeo ya ' + resultTitle + ' imepakuliwa: rekodi ' + rows.length.toLocaleString() + '.')
       }
     } catch (error) {
       setStatus('Imeshindikana kutengeneza ripoti: ' + (error instanceof Error ? error.message : 'Hitilafu isiyojulikana.'))
@@ -93,16 +131,17 @@ export default function SchoolReportsPanel() {
     }
   }
 
-  const buttons: { kind: 'students' | 'teachers' | 'subjects'; title: string; description: string }[] = [
+  const buttons: { kind: 'students' | 'teachers' | 'subjects' | 'results'; title: string; description: string }[] = [
     { kind: 'students', title: 'Wanafunzi', description: 'Orodha ya wanafunzi kwa kidato na mwaka wa masomo.' },
     { kind: 'teachers', title: 'Walimu', description: 'Walimu, masomo na vidato walivyopangiwa.' },
     { kind: 'subjects', title: 'Masomo', description: 'Orodha ya masomo ya shule kwa Kiswahili na Kiingereza.' },
+    { kind: 'results', title: 'Matokeo', description: resultTitle ? 'Matokeo ya ' + resultTitle + ' kwenye Excel.' : 'Chagua mtihani na kidato ili kupakua matokeo.' },
   ]
 
   return <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 print:hidden">
     <div><h2 className="font-bold text-slate-900">Ripoti za Shule · Excel</h2><p className="text-xs text-slate-500">Pakua orodha kamili; data inasomwa kwa kurasa ili kuepuka kikomo cha rekodi 1,000.</p></div>
     <div className="grid gap-3 sm:grid-cols-3">
-      {buttons.map(item => <button key={item.kind} type="button" onClick={() => void runExport(item.kind)} disabled={Boolean(loading)} className="rounded-xl border border-slate-200 p-4 text-left transition hover:border-indigo-400 hover:bg-indigo-50 disabled:cursor-wait disabled:opacity-60">
+      {buttons.map(item => <button key={item.kind} type="button" onClick={() => void runExport(item.kind)} disabled={Boolean(loading) || (item.kind === 'results' && !results.length)} className="rounded-xl border border-slate-200 p-4 text-left transition hover:border-indigo-400 hover:bg-indigo-50 disabled:cursor-wait disabled:opacity-60">
         <span className="block font-bold text-slate-800">{loading === item.kind ? 'Inaandaa…' : 'Pakua ' + item.title}</span>
         <span className="mt-1 block text-xs text-slate-500">{item.description}</span>
       </button>)}
