@@ -151,9 +151,11 @@ export default function BackupPage() {
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
-  const loadUsage = useCallback(async () => {
-    setUsageLoading(true)
-    setUsageError('')
+  const loadUsage = useCallback(async (silent = false) => {
+    if (!silent) {
+      setUsageLoading(true)
+      setUsageError('')
+    }
     const { data, error } = await supabase.functions.invoke('storage-usage', { method: 'GET' })
     if (error) setUsageError(error.message || 'Imeshindikana kusoma matumizi ya storage')
     else if (data?.error) setUsageError(data.error)
@@ -161,7 +163,7 @@ export default function BackupPage() {
     setUsageLoading(false)
   }, [])
 
-  useEffect(() => { void loadUsage() }, [loadUsage])
+  useEffect(() => { void loadUsage(true) }, [loadUsage])
 
   const createBackup = async () => {
     setBackupLoading(true)
@@ -258,7 +260,11 @@ export default function BackupPage() {
           const rawBatch = rows.slice(start, start + RESTORE_BATCH_SIZE) as Record<string, unknown>[]
           // A backup must never be able to grant or change a user's access role.
           const batch = table === 'profiles'
-            ? rawBatch.map(({ role: _role, ...safeProfile }) => safeProfile)
+            ? rawBatch.map(row => {
+                const safeProfile = { ...row }
+                delete safeProfile.role
+                return safeProfile
+              })
             : rawBatch
           const { error } = await supabase.from(table).upsert(batch)
           if (error) {
