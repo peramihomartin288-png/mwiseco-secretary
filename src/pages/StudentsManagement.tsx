@@ -257,7 +257,7 @@ export default function StudentsManagement() {
       const result = response.data as { imported_rows?: number; skipped_rows?: number }
       setSubjectImportRows([]);if(subjectFileRef.current)subjectFileRef.current.value=''
       await load()
-      setMessage(\`Excel B imehifadhiwa: miunganisho mipya \${result.imported_rows ?? 0}; iliyokuwepo au kurudishwa \${result.skipped_rows ?? 0}.\`)
+      setMessage(`Excel B imehifadhiwa: miunganisho mipya ${result.imported_rows ?? 0}; iliyokuwepo au kurudishwa ${result.skipped_rows ?? 0}.`)
     }catch(e){setError(e instanceof Error?e.message:'Imeshindikana kuhifadhi masomo.')}
     finally{setBusy(false)}
   }
@@ -297,7 +297,7 @@ export default function StudentsManagement() {
     setFullName('')
     setSelectedSubjects([])
     if (fileRef.current) fileRef.current.value = ''
-    setMessage(\`Import imekamilika. Wanafunzi wapya: \${result.imported_rows ?? 0}; waliorukwa kwa sababu tayari wapo: \${result.skipped_rows ?? 0}; usajili mpya wa masomo: \${result.subject_links_created ?? 0}.\`)
+    setMessage(`Import imekamilika. Wanafunzi wapya: ${result.imported_rows ?? 0}; waliorukwa kwa sababu tayari wapo: ${result.skipped_rows ?? 0}; usajili mpya wa masomo: ${result.subject_links_created ?? 0}.`)
   }
 
   async function advanceAcademicYear() {
