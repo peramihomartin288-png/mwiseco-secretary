@@ -70,7 +70,7 @@ export default function PeramihoAssistance() {
       const responsePayload = payload as Record<string, unknown>
       if (typeof responsePayload.error === 'string') throw new Error(responsePayload.error)
       onProgress({ id: 'response-json', label: 'Jibu limepokelewa kutoka Peramiho Assistance', status: 'completed' })
-      return payload
+      return responsePayload
     }
     if (!response.body) throw new Error('Live progress haipatikani kwenye kivinjari hiki.')
     const reader = response.body.getReader(), decoder = new TextDecoder()
