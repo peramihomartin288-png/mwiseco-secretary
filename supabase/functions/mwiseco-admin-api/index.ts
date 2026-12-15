@@ -748,6 +748,8 @@ async function handleAuth(req: Request): Promise<Response> {
 
 const allowedTables = new Set([
   "announcements", "annual_results", "events", "exam_centres", "forms", "library",
+  "academic_subject_groups", "academic_group_members", "academic_lesson_plans", "academic_resources",
+  "academic_assessments", "academic_assessment_questions", "academic_notices",
   "messages", "profiles", "report_info", "results_necta", "results_school",
   "results_report", "results_school_internal", "student_annual_results", "student_terminal_results",
   "settings", "subjects", "terminal_results", "admin_settings",
