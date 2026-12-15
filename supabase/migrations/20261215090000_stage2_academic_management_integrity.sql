@@ -538,8 +538,8 @@ begin
      or coalesce(cardinality(p_subject_ids),0) < 1 or cardinality(p_subject_ids) > 17 then
     raise exception 'Chagua kidato kimoja hadi vinne na somo moja hadi kumi na saba.';
   end if;
-  if cardinality(p_form_ids) <> (select count(distinct x) from unnest(p_form_ids) x)
-     or cardinality(p_subject_ids) <> (select count(distinct x) from unnest(p_subject_ids) x) then
+  if cardinality(p_form_ids) <> (select count(distinct value) from unnest(p_form_ids) as requested(value))
+     or cardinality(p_subject_ids) <> (select count(distinct value) from unnest(p_subject_ids) as requested(value)) then
     raise exception 'Kuna kidato au somo lililochaguliwa zaidi ya mara moja.';
   end if;
 
