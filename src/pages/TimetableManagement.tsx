@@ -199,6 +199,13 @@ function parseExcelTimetableSheet(sheetName: string, sheet: XLSX.WorkSheet): Imp
 
   // Use the actual numbered period headers. Do not guess period numbers from
   // whichever columns happen to contain text: a FREE cell is still a period.
+  const afterClassColumns = new Set<number>()
+  for (let column = 2; column <= range.e.c; column++) {
+    if (/^AFTER[- ]CLASS\s+ACTIVITY$/i.test(cellText(headerRow, column).trim())) {
+      afterClassColumns.add(column)
+    }
+  }
+
   const periodColumns = new Map<number, number>()
   const periodHeaderTimes = new Map<number, [string, string]>()
   for (let column = 2; column <= range.e.c; column++) {
@@ -322,7 +329,8 @@ function parseExcelTimetableSheet(sheetName: string, sheet: XLSX.WorkSheet): Imp
         // example Friday MASJID) must not also become an after-class activity.
         if (periodColumns.has(mergeStartColumn) || markerColumns.has(mergeStartColumn)) continue
         const value = (merge?.value || cellText(item.row, column)).trim()
-        if (!value || !isExcelActivityLabel(value) || value.toUpperCase() === 'FREE') continue
+        if (!value || value.toUpperCase() === 'FREE' ||
+            (!afterClassColumns.has(column) && !isExcelActivityLabel(value))) continue
         const key = item.day + ':' + stream
         const labels = afterClassLabels.get(key) || new Set<string>()
         labels.add(value)
