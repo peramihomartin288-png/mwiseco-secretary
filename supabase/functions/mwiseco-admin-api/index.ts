@@ -268,6 +268,77 @@ async function handleAuth(req: Request): Promise<Response> {
       return json({ code: "SUBSCRIPTION_REQUIRED", error: "Akaunti ya Secretary inahitaji kifurushi hai. Tafadhali lipia ili kuendelea." }, 402)
     }
   }
+  if (action === "financial_report") {
+    const fromDate = String(body.from_date ?? "")
+    const toDate = String(body.to_date ?? "")
+    const isValidDate = (value: string) => {
+      if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return false
+      const parsed = new Date(value + "T00:00:00.000Z")
+      return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value
+    }
+    if (!isValidDate(fromDate) || !isValidDate(toDate) || fromDate > toDate) {
+      return json({ error: "Chagua tarehe sahihi ya mwanzo na mwisho." }, 400)
+    }
+    const fromMs = Date.parse(fromDate + "T00:00:00.000Z")
+    const toExclusiveMs = Date.parse(toDate + "T00:00:00.000Z") + 86400000
+    if (toExclusiveMs - fromMs > 731 * 86400000) {
+      return json({ error: "Ripoti ya malipo haiwezi kuzidi kipindi cha miaka miwili. Chagua tarehe fupi." }, 400)
+    }
+
+    const orders: Record<string, unknown>[] = []
+    const pageSize = 1000
+    const maxRows = 20000
+    for (let offset = 0; ; offset += pageSize) {
+      const query = new URLSearchParams({
+        select: "order_reference,subscriber_type,created_from_app,plan_code,amount_tzs,currency,provider,status,created_at,paid_at",
+        created_at: "gte." + new Date(fromMs).toISOString(),
+        order: "created_at.desc",
+      })
+      query.append("created_at", "lt." + new Date(toExclusiveMs).toISOString())
+      const response = await db("payment_orders?" + query.toString(), {
+        headers: { Range: offset + "-" + (offset + pageSize - 1), "Range-Unit": "items" },
+      })
+      if (!response.ok) {
+        const detail = await response.text()
+        console.error("financial report read failed", response.status, detail.slice(0, 500))
+        return json({ error: "Imeshindikana kusoma ripoti ya malipo kwa sasa." }, 502)
+      }
+      const page = await response.json()
+      if (!Array.isArray(page)) return json({ error: "Majibu ya ripoti ya malipo si sahihi." }, 502)
+      orders.push(...page)
+      if (page.length < pageSize) break
+      if (orders.length >= maxRows) {
+        return json({ error: "Ripoti ina zaidi ya rekodi 20,000. Punguza kipindi cha tarehe kisha ujaribu tena." }, 413)
+      }
+    }
+
+    const summary = {
+      total_orders: orders.length,
+      paid_orders: 0,
+      pending_orders: 0,
+      failed_orders: 0,
+      expired_orders: 0,
+      cancelled_orders: 0,
+      paid_amount_tzs: 0,
+    }
+    for (const order of orders) {
+      const status = String(order.status ?? "").toLowerCase()
+      if (status === "paid") {
+        summary.paid_orders++
+        summary.paid_amount_tzs += Number(order.amount_tzs) || 0
+      } else if (status === "pending" || status === "created") {
+        summary.pending_orders++
+      } else if (status === "failed") {
+        summary.failed_orders++
+      } else if (status === "expired") {
+        summary.expired_orders++
+      } else if (status === "cancelled" || status === "canceled") {
+        summary.cancelled_orders++
+      }
+    }
+    return json({ ok: true, from_date: fromDate, to_date: toDate, summary, orders })
+  }
+
   if (action === "import_students") {
     const payload = body.payload as Record<string, unknown>
     if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
