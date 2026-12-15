@@ -44,7 +44,7 @@ const readable:Record<string,string[]> = {
  events:["id","title","description","event_date","image_url","created_at"],
  library:["id","title","form","subject","file_type","file_url","created_at"],
  settings:["id","school_name","motto","hero_image_url","about_short","headmaster_message","headmaster_image_url","contact_phone","contact_email","contact_address","created_at","headmaster_name","headmaster_image"],
- subjects:["id","name","id","name"],
+ subjects:["id","name"],
  messages:["id","name","contact_info","message","is_read","created_at"],
  students:["id","form_id","academic_year","sex","is_active","created_at","updated_at","cohort_start_year"],
  student_subjects:["id","student_id","subject_id","academic_year","created_at","approval_status","approved_at","import_batch_id"],
