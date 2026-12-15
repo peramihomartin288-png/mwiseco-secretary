@@ -20,20 +20,20 @@ export function downloadExcelTemplate(headers: string[], sample: string[], filen
   XLSX.writeFile(wb, filename)
 }
 
-export async function readExcelRows(file: File): Promise<any[][]> {
+export async function readExcelRows(file: File): Promise<unknown[][]> {
   const buffer = await file.arrayBuffer()
   const wb = XLSX.read(buffer, { type: 'array', cellDates: false })
 
   // Excel files may contain a cover/summary sheet before the actual marks sheet.
   // Test every worksheet and select the one that the results parser can read,
   // preferring the sheet with the largest number of detected students.
-  const candidates: { rows: any[][]; students: number; subjects: number; index: number }[] = []
+  const candidates: { rows: unknown[][]; students: number; subjects: number; index: number }[] = []
 
   wb.SheetNames.forEach((sheetName, index) => {
     const sheet = wb.Sheets[sheetName]
     if (!sheet) return
 
-    const rows = XLSX.utils.sheet_to_json<any[]>(sheet, {
+    const rows = XLSX.utils.sheet_to_json<unknown[]>(sheet, {
       header: 1,
       defval: '',
       raw: false,
@@ -64,7 +64,7 @@ export async function readExcelRows(file: File): Promise<any[][]> {
   // Preserve the original parser error for workbooks with no recognizable sheet.
   const firstSheet = wb.SheetNames[0]
   if (!firstSheet || !wb.Sheets[firstSheet]) return []
-  return XLSX.utils.sheet_to_json<any[]>(wb.Sheets[firstSheet], {
+  return XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[firstSheet], {
     header: 1,
     defval: '',
     raw: false,
@@ -90,6 +90,9 @@ const SUBJECT_ALIASES: Record<string, string> = {
   'h. tanzania': 'HISTORY OF TANZANIA',
   'historia ya tanzania': 'HISTORIA YA TANZANIA NA MAADILI',
   'history of tanzania': 'HISTORIA YA TANZANIA NA MAADILI',
+  'hist ma': 'HISTORIA YA TANZANIA NA MAADILI',
+  'histma': 'HISTORIA YA TANZANIA NA MAADILI',
+  'history of tanzania and moral education': 'HISTORIA YA TANZANIA NA MAADILI',
   'historia': 'HISTORY',
   'historia ya kawaida': 'HISTORY',
   'history': 'HISTORY',
@@ -154,7 +157,7 @@ function isMissingCell(raw: string): 'ABS' | 'INC' | 'EMPTY' | null {
   return null
 }
 
-export function parseResultsWorkbook(rows: any[][]): ParsedStudent[] {
+export function parseResultsWorkbook(rows: unknown[][]): ParsedStudent[] {
   if (!rows.length) return []
 
   let headerIndex = -1
@@ -165,7 +168,7 @@ export function parseResultsWorkbook(rows: any[][]): ParsedStudent[] {
 
   for (let i = 0; i < Math.min(rows.length, 100); i++) {
     const row = rows[i] || []
-    let tempName = -1, tempSex = -1
+    let tempName = -1, tempSex = -1, tempNumber = -1
     const tempSubjects: { index: number; subject: string }[] = []
 
     for (let j = 0; j < row.length; j++) {
@@ -173,7 +176,7 @@ export function parseResultsWorkbook(rows: any[][]): ParsedStudent[] {
 
       if (val.includes('name') || val.includes('jina') || val.includes('mwanafunzi')) tempName = j
       if (val.includes('sex') || val.includes('gender') || val.includes('jinsia')) tempSex = j
-      if (val.includes('student no') || val.includes('student number') || val.includes('exam number') || val.includes('namba')) numberColIndex = j
+      if (val.includes('student no') || val.includes('student number') || val.includes('exam number') || val.includes('namba')) tempNumber = j
 
       const subj = normalizeSubject(val)
       if (subj) tempSubjects.push({ index: j, subject: subj })
@@ -183,6 +186,7 @@ export function parseResultsWorkbook(rows: any[][]): ParsedStudent[] {
       headerIndex = i
       nameColIndex = tempName
       sexColIndex = tempSex
+      numberColIndex = tempNumber
       subjectCols.push(...tempSubjects)
       break
     }
@@ -190,12 +194,6 @@ export function parseResultsWorkbook(rows: any[][]): ParsedStudent[] {
 
   if (headerIndex === -1 || !subjectCols.length) {
     throw new Error('Haikuweza kutambua vichwa vya Excel. Hakikisha kuna column ya Jina, Jinsia na angalau masomo 2.')
-  }
-
-  const hasHTanzania = subjectCols.some(c => c.subject === 'HISTORY OF TANZANIA')
-  if (!hasHTanzania) {
-    const firstSubjectCol = subjectCols.length > 0 ? subjectCols[0].index : 5
-    subjectCols.unshift({ index: firstSubjectCol - 1, subject: 'HISTORY OF TANZANIA' })
   }
 
   const seenSubjects = new Set<string>()
@@ -206,6 +204,7 @@ export function parseResultsWorkbook(rows: any[][]): ParsedStudent[] {
   })
 
   const students = new Map<string, ParsedStudent>()
+  const seenStudentNumbers = new Set<string>()
   let counter = 0
 
   for (let i = headerIndex + 1; i < rows.length; i++) {
@@ -221,7 +220,6 @@ export function parseResultsWorkbook(rows: any[][]): ParsedStudent[] {
 
     const subjects: Record<string, string> = {}
     const missing_subjects: string[] = []
-    let subjectCount = 0
 
     for (const { index, subject } of uniqueSubjectCols) {
       const raw = String(row[index] ?? '').trim()
@@ -246,7 +244,6 @@ export function parseResultsWorkbook(rows: any[][]): ParsedStudent[] {
 
       const grade = gradeFromMarks(num)
       subjects[subject] = `${grade} | ${num}`
-      subjectCount++
     }
 
     const existingNumber = numberColIndex !== -1 ? String(row[numberColIndex] || '').trim() : ''
@@ -254,29 +251,23 @@ export function parseResultsWorkbook(rows: any[][]): ParsedStudent[] {
       ? existingNumber
       : generateStudentNumber(counter)
 
-    const key = finalNumber.toUpperCase() + '-' + counter
-
-    let points = '--'
-    let division = '0'
-    let status: 'OK' | 'ABS' | 'INC' = 'OK'
+    const normalizedNumber = finalNumber.trim().toUpperCase()
+    if (seenStudentNumbers.has(normalizedNumber)) {
+      throw new Error('Namba ya mwanafunzi imejirudia kwenye Excel: ' + finalNumber)
+    }
+    seenStudentNumbers.add(normalizedNumber)
+    const key = normalizedNumber + '-' + counter
 
     const grades = Object.values(subjects).map(v => v.split(' | ')[0])
     const pointsArr = grades.map(g => ({ A: 1, B: 2, C: 3, D: 4, F: 5 }[g] ?? 5))
     pointsArr.sort((a, b) => a - b)
 
     const best7 = pointsArr.slice(0, 7)
-    if (best7.length > 0) {
-      while (best7.length < 7) best7.push(5)
-      points = best7.reduce((a, b) => a + b, 0).toString()
-    } else {
-      points = '--'
-    }
-    
-    division = calculateDivision(pointsArr)
-    
-    if (division === 'ABS') status = 'ABS'
-    else if (division === 'INC') status = 'INC'
-    else status = 'OK' 
+    const points = best7.length > 0
+      ? [...best7, ...Array(Math.max(0, 7 - best7.length)).fill(5)].reduce((a, b) => a + b, 0).toString()
+      : '--'
+    const division = calculateDivision(pointsArr)
+    const status: 'OK' | 'ABS' | 'INC' = division === 'ABS' ? 'ABS' : division === 'INC' ? 'INC' : 'OK'
 
     students.set(key, {
       key,
