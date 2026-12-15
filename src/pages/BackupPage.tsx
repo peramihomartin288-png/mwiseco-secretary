@@ -151,11 +151,9 @@ export default function BackupPage() {
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
-  const loadUsage = useCallback(async (silent = false) => {
-    if (!silent) {
-      setUsageLoading(true)
-      setUsageError('')
-    }
+  const loadUsage = useCallback(async () => {
+    setUsageLoading(true)
+    setUsageError('')
     const { data, error } = await supabase.functions.invoke('storage-usage', { method: 'GET' })
     if (error) setUsageError(error.message || 'Imeshindikana kusoma matumizi ya storage')
     else if (data?.error) setUsageError(data.error)
@@ -163,7 +161,21 @@ export default function BackupPage() {
     setUsageLoading(false)
   }, [])
 
-  useEffect(() => { void loadUsage(true) }, [loadUsage])
+  useEffect(() => {
+    let cancelled = false
+    void supabase.functions.invoke('storage-usage', { method: 'GET' }).then(({ data, error }) => {
+      if (cancelled) return
+      if (error) setUsageError(error.message || 'Imeshindikana kusoma matumizi ya storage')
+      else if (data?.error) setUsageError(data.error)
+      else setUsage(data)
+      setUsageLoading(false)
+    }).catch(error => {
+      if (cancelled) return
+      setUsageError(error instanceof Error ? error.message : 'Imeshindikana kusoma matumizi ya storage')
+      setUsageLoading(false)
+    })
+    return () => { cancelled = true }
+  }, [])
 
   const createBackup = async () => {
     setBackupLoading(true)
