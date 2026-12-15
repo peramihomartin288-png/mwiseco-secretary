@@ -113,7 +113,9 @@ function validateBackup(value: unknown): BackupDocument {
     throw new Error('Backup ina jedwali lisiloruhusiwa.')
   }
   const tableNames = Object.keys(value.tables)
-  if (tableNames.some(table => !BACKUP_TABLES.includes(table as typeof BACKUP_TABLES[number])) ||
+  const countNames = Object.keys(value.table_counts)
+  if (countNames.length !== tableNames.length || countNames.some(table => !tableNames.includes(table)) ||
+      tableNames.some(table => !BACKUP_TABLES.includes(table as typeof BACKUP_TABLES[number])) ||
       tableNames.some(table => !included.includes(table)) ||
       included.some(table => !tableNames.includes(String(table)))) {
     throw new Error('Orodha ya majedwali kwenye backup haifanani na yaliyomo.')
@@ -299,7 +301,7 @@ export default function BackupPage() {
         </div>
         {message && <div role="status" className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">{message}</div>}
         <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-800">
-          Backup inahifadhi data za shule kwenye faili la JSON linalopakuliwa kwenye kifaa chako. Ina checksum ya SHA-256 kuthibitisha uadilifu wa faili. Kwa usalama, nenosiri, credentials, session tokens, majaribio ya login, mawasiliano binafsi ya chat, na miamala hai ya malipo havijumuishwi. Faili za picha/nyaraka zilizo Uploadcare hazinakiliwi.
+          Backup inahifadhi data za shule kwenye faili la JSON linalopakuliwa kwenye kifaa chako. Ina checksum ya SHA-256 kuthibitisha uadilifu wa faili, lakini halijasimbwa kwa njia fiche; lihifadhi kwenye kifaa au eneo lenye ulinzi wa nenosiri. Kwa usalama, nenosiri, credentials, session tokens, majaribio ya login, mawasiliano binafsi ya chat, na miamala hai ya malipo havijumuishwi. Faili za picha/nyaraka zilizo Uploadcare hazinakiliwi.
         </p>
         {backupHistory.length > 0 && <div><h3 className="mb-2 text-sm font-semibold text-slate-700">Backup zilizotengenezwa kwenye kikao hiki</h3><ul className="space-y-1 text-sm text-slate-600">{backupHistory.map((item, index) => <li key={index}>✓ {item}</li>)}</ul></div>}
       </section>
