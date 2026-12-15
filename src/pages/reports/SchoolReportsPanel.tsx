@@ -16,7 +16,7 @@ type ResultStudent = {
 }
 
 async function readAllRows<T>(
-  loadPage: (from: number, to: number) => Promise<{ data: T[] | null; error: { message: string } | null }>,
+  loadPage: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
 ): Promise<T[]> {
   const rows: T[] = []
   const pageSize = 1000
@@ -55,7 +55,7 @@ export default function SchoolReportsPanel({ results, resultTitle }: { results: 
     try {
       if (kind === 'students') {
         const [students, formsResponse] = await Promise.all([
-          readAllRows((from, to) => supabase.from('students')
+          readAllRows<{ student_number: string; full_name: string; form_id: string; academic_year: string; sex: string | null; is_active: boolean }>((from, to) => supabase.from('students')
             .select('student_number,full_name,form_id,academic_year,sex,is_active')
             .order('student_number', { ascending: true }).range(from, to)),
           supabase.from('forms').select('id,name'),
@@ -73,7 +73,7 @@ export default function SchoolReportsPanel({ results, resultTitle }: { results: 
         downloadWorkbook(rows, 'Wanafunzi', 'mwiseco-ripoti-wanafunzi.xlsx')
         setStatus('Ripoti ya wanafunzi imepakuliwa: rekodi ' + rows.length.toLocaleString() + '.')
       } else if (kind === 'teachers') {
-        const teachers = await readAllRows((from, to) => supabase.from('profiles')
+        const teachers = await readAllRows<{ full_name: string; role: string | null; subject: string | null; forms: string[]; is_active: boolean; created_at: string }>((from, to) => supabase.from('profiles')
           .select('full_name,role,subject,forms,is_active,created_at')
           .in('role', ['Mwalimu', 'Head Academic Teacher', 'Mkuu wa shule '])
           .order('full_name', { ascending: true }).range(from, to))
@@ -88,7 +88,7 @@ export default function SchoolReportsPanel({ results, resultTitle }: { results: 
         downloadWorkbook(rows, 'Walimu', 'mwiseco-ripoti-walimu.xlsx')
         setStatus('Ripoti ya walimu imepakuliwa: rekodi ' + rows.length.toLocaleString() + '.')
       } else if (kind === 'subjects') {
-        const subjects = await readAllRows((from, to) => supabase.from('subjects')
+        const subjects = await readAllRows<{ name: string; name_en: string | null }>((from, to) => supabase.from('subjects')
           .select('name,name_en').order('name', { ascending: true }).range(from, to))
         const rows: ExportRow[] = subjects.map(subject => ({
           'Somo': subject.name,
