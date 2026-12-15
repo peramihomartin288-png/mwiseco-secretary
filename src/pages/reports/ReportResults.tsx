@@ -6,7 +6,12 @@ import { sortGirlsFirst, studentIdentityKey } from '../../lib/studentSort'
 
 type Student = {
   student_number: string; student_name: string; form: string; year: string; sex: string;
-  subjects?: any; points?: string; division?: string; gpa?: number | string;
+  subjects?: Record<string, unknown> | null; points?: string; division?: string; gpa?: number | string;
+}
+
+type ResultSourceRow = Student & {
+  exam_type: string
+  subjects: Record<string, unknown> | null
 }
 
 export default function ReportResults() {
@@ -33,7 +38,7 @@ export default function ReportResults() {
         const exams = new Set<string>()
         const forms = new Set<string>()
         
-        sch.forEach((s: any) => {
+        ;(sch as { form: string | null; exam_type: string | null }[]).forEach((s) => {
           if (s.form) forms.add(s.form)
           if (s.exam_type) {
             // Tunabadilisha March/June kuwa Terminal, October/December kuwa Annual
@@ -67,15 +72,15 @@ export default function ReportResults() {
       setError(error.message)
     } else if (data) {
       // Mchakato wa kuunganisha (Combining)
-      const grouped = new Map<string, any[]>()
-      data.forEach((s: any) => {
+      const grouped = new Map<string, ResultSourceRow[]>()
+      ;(data as ResultSourceRow[]).forEach((s) => {
         const key = studentIdentityKey(s)
         if (!grouped.has(key)) grouped.set(key, [])
         grouped.get(key)!.push(s)
       })
 
       const combinedStudents: Student[] = []
-      grouped.forEach((records, _studentNumber) => {
+      grouped.forEach((records) => {
         const first = records[0]
         
         // Kama ni mtihani mmoja tu
@@ -84,11 +89,11 @@ export default function ReportResults() {
         } 
         // Kama ni Terminal/Annual (kuunganisha alama)
         else {
-          const combinedSubjects: Record<string, any> = {}
+          const combinedSubjects: Record<string, number[]> = {}
           
           records.forEach(rec => {
             if (rec.subjects) {
-              Object.entries(rec.subjects).forEach(([subj, val]: [string, any]) => {
+              Object.entries(rec.subjects).forEach(([subj, val]) => {
                 const strVal = String(val ?? '').trim().toUpperCase()
                 if (!strVal || ['ABS','ABSENT','INC','INCOMPLETE','-','--'].includes(strVal)) return
                 const markText = strVal.includes('|') ? strVal.split('|').pop()?.trim() : strVal
@@ -104,7 +109,7 @@ export default function ReportResults() {
           // Hesabu wastani kwa kila somo
           const finalSubjects: Record<string, string> = {}
           
-          Object.entries(combinedSubjects).forEach(([subj, marks]: [string, number[]]) => {
+          Object.entries(combinedSubjects).forEach(([subj, marks]) => {
             const avg = marks.reduce((a,b) => a + b, 0) / marks.length
             let grade = "F"
             if (avg >= 75) grade = "A";

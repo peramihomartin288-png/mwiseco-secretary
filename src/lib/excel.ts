@@ -20,20 +20,20 @@ export function downloadExcelTemplate(headers: string[], sample: string[], filen
   XLSX.writeFile(wb, filename)
 }
 
-export async function readExcelRows(file: File): Promise<any[][]> {
+export async function readExcelRows(file: File): Promise<unknown[][]> {
   const buffer = await file.arrayBuffer()
   const wb = XLSX.read(buffer, { type: 'array', cellDates: false })
 
   // Excel files may contain a cover/summary sheet before the actual marks sheet.
   // Test every worksheet and select the one that the results parser can read,
   // preferring the sheet with the largest number of detected students.
-  const candidates: { rows: any[][]; students: number; subjects: number; index: number }[] = []
+  const candidates: { rows: unknown[][]; students: number; subjects: number; index: number }[] = []
 
   wb.SheetNames.forEach((sheetName, index) => {
     const sheet = wb.Sheets[sheetName]
     if (!sheet) return
 
-    const rows = XLSX.utils.sheet_to_json<any[]>(sheet, {
+    const rows = XLSX.utils.sheet_to_json<unknown[]>(sheet, {
       header: 1,
       defval: '',
       raw: false,
@@ -64,7 +64,7 @@ export async function readExcelRows(file: File): Promise<any[][]> {
   // Preserve the original parser error for workbooks with no recognizable sheet.
   const firstSheet = wb.SheetNames[0]
   if (!firstSheet || !wb.Sheets[firstSheet]) return []
-  return XLSX.utils.sheet_to_json<any[]>(wb.Sheets[firstSheet], {
+  return XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[firstSheet], {
     header: 1,
     defval: '',
     raw: false,
@@ -157,7 +157,7 @@ function isMissingCell(raw: string): 'ABS' | 'INC' | 'EMPTY' | null {
   return null
 }
 
-export function parseResultsWorkbook(rows: any[][]): ParsedStudent[] {
+export function parseResultsWorkbook(rows: unknown[][]): ParsedStudent[] {
   if (!rows.length) return []
 
   let headerIndex = -1
@@ -220,7 +220,6 @@ export function parseResultsWorkbook(rows: any[][]): ParsedStudent[] {
 
     const subjects: Record<string, string> = {}
     const missing_subjects: string[] = []
-    let subjectCount = 0
 
     for (const { index, subject } of uniqueSubjectCols) {
       const raw = String(row[index] ?? '').trim()
@@ -245,7 +244,6 @@ export function parseResultsWorkbook(rows: any[][]): ParsedStudent[] {
 
       const grade = gradeFromMarks(num)
       subjects[subject] = `${grade} | ${num}`
-      subjectCount++
     }
 
     const existingNumber = numberColIndex !== -1 ? String(row[numberColIndex] || '').trim() : ''
@@ -260,27 +258,16 @@ export function parseResultsWorkbook(rows: any[][]): ParsedStudent[] {
     seenStudentNumbers.add(normalizedNumber)
     const key = normalizedNumber + '-' + counter
 
-    let points = '--'
-    let division = '0'
-    let status: 'OK' | 'ABS' | 'INC' = 'OK'
-
     const grades = Object.values(subjects).map(v => v.split(' | ')[0])
     const pointsArr = grades.map(g => ({ A: 1, B: 2, C: 3, D: 4, F: 5 }[g] ?? 5))
     pointsArr.sort((a, b) => a - b)
 
     const best7 = pointsArr.slice(0, 7)
-    if (best7.length > 0) {
-      while (best7.length < 7) best7.push(5)
-      points = best7.reduce((a, b) => a + b, 0).toString()
-    } else {
-      points = '--'
-    }
-    
-    division = calculateDivision(pointsArr)
-    
-    if (division === 'ABS') status = 'ABS'
-    else if (division === 'INC') status = 'INC'
-    else status = 'OK' 
+    const points = best7.length > 0
+      ? [...best7, ...Array(Math.max(0, 7 - best7.length)).fill(5)].reduce((a, b) => a + b, 0).toString()
+      : '--'
+    const division = calculateDivision(pointsArr)
+    const status: 'OK' | 'ABS' | 'INC' = division === 'ABS' ? 'ABS' : division === 'INC' ? 'INC' : 'OK'
 
     students.set(key, {
       key,

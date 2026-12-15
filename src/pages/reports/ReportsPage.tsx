@@ -8,16 +8,20 @@ import { studentIdentityKey } from '../../lib/studentSort'
 
 type Student = {
   student_number: string; student_name: string; form: string; year: string; sex: string;
-  subjects?: any; points?: string; division?: string; rankPoints?: number; rankMarks?: number; gpa?: number;
+  subjects?: Record<string, unknown> | null; points?: string; division?: string; rankPoints?: number; rankMarks?: number; gpa?: number;
 }
+type ExamGroup = { exam_type: string; form: string; count: number }
+type ExamSourceRow = { exam_type: string; form: string; student_number: string | null }
+type ResultSourceRow = Student & { exam_type: string; subjects: Record<string, unknown> | null }
 
 const DIVISION_ORDER: Record<string, number> = { I: 1, II: 2, III: 3, IV: 4, '0': 5 }
 const GRADE_POINTS: Record<string, number> = { A: 1, B: 2, C: 3, D: 4, F: 5 }
 
-function getSubjectMark(value: any): number | null {
+function getSubjectMark(value: unknown): number | null {
   if (typeof value === 'number') return Number.isFinite(value) && value >= 0 && value <= 100 ? value : null
   if (value && typeof value === 'object') {
-    const candidate = value.wastani ?? value.average ?? value.mark ?? value.score ?? value.marks
+    const record = value as Record<string, unknown>
+    const candidate = record.wastani ?? record.average ?? record.mark ?? record.score ?? record.marks
     if (candidate === null || candidate === undefined || String(candidate).trim() === '') return null
     const n = Number(candidate)
     return Number.isFinite(n) && n >= 0 && n <= 100 ? n : null
@@ -29,17 +33,20 @@ function getSubjectMark(value: any): number | null {
   return Number.isFinite(n) && n >= 0 && n <= 100 ? n : null
 }
 
-function getSubjectGrade(mark: number, explicit?: any): string {
+function getSubjectGrade(mark: number, explicit?: unknown): string {
   const grade = String(explicit ?? '').trim().toUpperCase()
   if (GRADE_POINTS[grade] !== undefined) return grade
   return mark >= 75 ? 'A' : mark >= 65 ? 'B' : mark >= 45 ? 'C' : mark >= 30 ? 'D' : 'F'
 }
 
-function calculateBestSeven(subjects: Record<string, any>) {
-  const best = Object.values(subjects || {}).flatMap((value: any) => {
+function calculateBestSeven(subjects: Record<string, unknown>) {
+  const best = Object.values(subjects || {}).flatMap((value) => {
     const mark = getSubjectMark(value)
     if (mark === null) return []
-    const grade = getSubjectGrade(mark, value?.grade)
+    const explicitGrade = value && typeof value === 'object' && !Array.isArray(value)
+      ? (value as Record<string, unknown>).grade
+      : undefined
+    const grade = getSubjectGrade(mark, explicitGrade)
     return [{ mark, points: GRADE_POINTS[grade] }]
   }).sort((a, b) => a.points - b.points || b.mark - a.mark).slice(0, 7)
   const totalMarks = best.reduce((sum, item) => sum + item.mark, 0)
@@ -62,10 +69,10 @@ function compareReportStudents(a: Student, b: Student): number {
 export default function ReportsPage() {
   const navigate = useNavigate()
   const [year, setYear] = useState(String(new Date().getFullYear()))
-  const [examGroups, setExamGroups] = useState<any[]>([])
+  const [examGroups, setExamGroups] = useState<ExamGroup[]>([])
   const [loadingGroups, setLoadingGroups] = useState(true)
 
-  const [selectedExam, setSelectedExam] = useState<any | null>(null)
+  const [selectedExam, setSelectedExam] = useState<ExamGroup | null>(null)
   const [students, setStudents] = useState<Student[]>([])
   const [loadingStudents, setLoadingStudents] = useState(false)
   const [error, setError] = useState('')
@@ -90,7 +97,7 @@ export default function ReportsPage() {
       } else if (data) {
         setError('')
         const groups = new Map<string, { exam_type: string, form: string, studentNumbers: Set<string> }>()
-        data.forEach((d: any) => {
+        ;(data as ExamSourceRow[]).forEach((d) => {
           let displayExam = d.exam_type
           if (d.exam_type === 'March' || d.exam_type === 'June') displayExam = 'Terminal'
           else if (d.exam_type === 'October' || d.exam_type === 'December' || d.exam_type === 'Midannual' || d.exam_type === 'Annual') displayExam = 'Annual'
@@ -106,7 +113,7 @@ export default function ReportsPage() {
     fetchExams()
   }, [year])
 
-  const handleSelectExam = async (group: any) => {
+  const handleSelectExam = async (group: ExamGroup) => {
     setSelectedExam(group)
     setStep('students')
     setLoadingStudents(true)
@@ -130,8 +137,8 @@ export default function ReportsPage() {
 
     if (error) setError(error.message)
     else if (data) {
-      const grouped = new Map<string, any[]>()
-      data.forEach((s: any) => {
+      const grouped = new Map<string, ResultSourceRow[]>()
+      ;(data as ResultSourceRow[]).forEach((s) => {
         const key = studentIdentityKey(s)
         if (!grouped.has(key)) grouped.set(key, [])
         grouped.get(key)!.push(s)
@@ -157,8 +164,8 @@ export default function ReportsPage() {
         } else {
           const combinedSubjects: Record<string, { m1: number; m2: number; hasM1: boolean; hasM2: boolean; wastani: number | null; grade: string; string: string }> = {}
 
-          records.forEach((rec: any) => {
-            Object.entries(rec.subjects || {}).forEach(([subj, val]: [string, any]) => {
+          records.forEach((rec) => {
+            Object.entries(rec.subjects || {}).forEach(([subj, val]) => {
               const num = getSubjectMark(val)
               if (num === null) return
               if (!combinedSubjects[subj]) combinedSubjects[subj] = { m1: 0, m2: 0, hasM1: false, hasM2: false, wastani: null, grade: '', string: 'ABS' }
