@@ -157,10 +157,14 @@ export default function PeramihoAssistance() {
         const index = current.findIndex(item => item.id === step.id)
         return index < 0 ? [...current, step] : current.map((item, itemIndex) => itemIndex === index ? step : item)
       }), controller.signal)
-      if (typeof data?.reply !== 'string') throw new Error('Jibu la AI halijatambulika.')
+      const assistantReply = typeof data?.reply === 'string' ? data.reply : null
+      if (assistantReply === null) throw new Error('Jibu la AI halijatambulika.')
+      const approvalPayload = data.approval && typeof data.approval === 'object' && !Array.isArray(data.approval)
+        ? data.approval as Record<string, unknown>
+        : null
       setMessages(current => [...current, {
         role: 'assistant',
-        content: data.reply,
+        content: assistantReply,
         actions: Array.isArray(data.actions) ? data.actions as AssistantAction[] : [],
         fast: data.fast === true,
         process: {
@@ -169,7 +173,7 @@ export default function PeramihoAssistance() {
           toolActivity: Array.isArray(data.tool_activity) ? data.tool_activity.filter((value: unknown): value is string => typeof value === 'string') : [],
           verification: Array.isArray(data.tool_verification) ? data.tool_verification : [],
         },
-        approval: data.approval && typeof data.approval.id === 'string' ? data.approval as ApprovalInfo : undefined,
+        approval: approvalPayload && typeof approvalPayload.id === 'string' ? approvalPayload as unknown as ApprovalInfo : undefined,
       }])
     } catch (err) {
       if (controller.signal.aborted) {
