@@ -42,6 +42,7 @@ declare
   v_insert_columns text := '';
   v_insert_values text := '';
   v_rows jsonb := '[]'::jsonb;
+  v_target_tid tid;
   v_before jsonb;
   v_after jsonb;
   v_deleted boolean;
@@ -172,8 +173,8 @@ begin
       end loop;
 
       execute format(
-        'select coalesce(jsonb_agg(to_jsonb(s)), ''[]''::jsonb)
-           from (select t.* from public.%I as t where %s for update limit 2) as s',
+        'select coalesce(jsonb_agg(jsonb_build_object(''tid'',s._peramiho_tid,''data'',to_jsonb(s)-''_peramiho_tid'')), ''[]''::jsonb)
+           from (select t.ctid::text as _peramiho_tid, t.* from public.%I as t where %s for update limit 2) as s',
         v_approval.table_name, v_where
       ) into v_rows;
 
@@ -182,7 +183,8 @@ begin
           jsonb_array_length(v_rows);
       end if;
 
-      v_before := v_rows -> 0;
+      v_before := v_rows -> 0 -> 'data';
+      v_target_tid := (v_rows -> 0 ->> 'tid')::tid;
       if v_approval.preview_json -> 'before' is null
          or v_approval.preview_json -> 'before' is distinct from v_before then
         raise exception 'Rekodi imebadilika tangu ilipoonyeshwa. Tengeneza ombi jipya na uhakiki upya.';
@@ -207,8 +209,8 @@ begin
         end loop;
 
         execute format(
-          'update public.%I as t set %s where %s returning to_jsonb(t)',
-          v_approval.table_name, v_set, v_where
+          'update public.%I as t set %s where t.ctid = %L::tid returning to_jsonb(t)',
+          v_approval.table_name, v_set, v_target_tid::text
         ) into v_after;
 
         if v_after is null then
@@ -216,8 +218,8 @@ begin
         end if;
       else
         execute format(
-          'delete from public.%I as t where %s returning true',
-          v_approval.table_name, v_where
+          'delete from public.%I as t where t.ctid = %L::tid returning true',
+          v_approval.table_name, v_target_tid::text
         ) into v_deleted;
         if v_deleted is distinct from true then
           raise exception 'Rekodi haikufutwa.';
