@@ -212,6 +212,34 @@ async function handleLogin(body: Record<string, unknown>, req: Request): Promise
   return json({ token, email, expiresAt })
 }
 
+
+async function executeAcademicRpc(
+  functionName: string,
+  args: Record<string, unknown>,
+  fallbackMessage: string,
+): Promise<Response> {
+  const response = await db("rpc/" + functionName, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(args),
+  })
+  const result = await response.text()
+  if (!response.ok) {
+    let message = fallbackMessage
+    try {
+      const payload = JSON.parse(result)
+      message = payload?.message || payload?.error || fallbackMessage
+    } catch {}
+    console.error("academic RPC failed", functionName, response.status, result.slice(0, 500))
+    return json({ error: message }, response.status)
+  }
+  let data: unknown = null
+  try { data = result ? JSON.parse(result) : null } catch {}
+  return json({ ok: true, data })
+}
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
 async function handleAuth(req: Request): Promise<Response> {
   let body: Record<string, unknown>
   try {
@@ -240,6 +268,120 @@ async function handleAuth(req: Request): Promise<Response> {
       return json({ code: "SUBSCRIPTION_REQUIRED", error: "Akaunti ya Secretary inahitaji kifurushi hai. Tafadhali lipia ili kuendelea." }, 402)
     }
   }
+  if (action === "import_students") {
+    const payload = body.payload as Record<string, unknown>
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+      return json({ error: "Taarifa za import hazijakamilika." }, 400)
+    }
+    const formId = String(payload.form_id ?? "")
+    const academicYear = String(payload.academic_year ?? "")
+    const rows = payload.rows
+    if (!UUID_PATTERN.test(formId) || !/^[0-9]{4}$/.test(academicYear) ||
+        !Array.isArray(rows) || rows.length < 1 || rows.length > 5000) {
+      return json({ error: "Kidato, mwaka na orodha halali ya wanafunzi vinahitajika." }, 400)
+    }
+    return await executeAcademicRpc(
+      "import_students_batch",
+      { p_form_id: formId, p_academic_year: academicYear, p_rows: rows },
+      "Imeshindikana kuingiza wanafunzi.",
+    )
+  }
+
+  if (action === "import_student_subjects") {
+    const payload = body.payload as Record<string, unknown>
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+      return json({ error: "Taarifa za import ya masomo hazijakamilika." }, 400)
+    }
+    const formId = String(payload.form_id ?? "")
+    const academicYear = String(payload.academic_year ?? "")
+    const rows = payload.rows
+    if (!UUID_PATTERN.test(formId) || !/^[0-9]{4}$/.test(academicYear) ||
+        !Array.isArray(rows) || rows.length < 1 || rows.length > 5000) {
+      return json({ error: "Kidato, mwaka na orodha halali ya wanafunzi vinahitajika." }, 400)
+    }
+    return await executeAcademicRpc(
+      "import_student_subjects_batch",
+      { p_form_id: formId, p_academic_year: academicYear, p_rows: rows },
+      "Imeshindikana kuingiza masomo ya wanafunzi.",
+    )
+  }
+
+  if (action === "save_student_record") {
+    const payload = body.payload as Record<string, unknown>
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+      return json({ error: "Taarifa za mwanafunzi hazijakamilika." }, 400)
+    }
+    const studentId = String(payload.student_id ?? "")
+    const fullName = String(payload.full_name ?? "").trim()
+    const sex = String(payload.sex ?? "").toUpperCase()
+    const subjectIds = payload.subject_ids
+    if (!UUID_PATTERN.test(studentId) || fullName.length < 2 || fullName.length > 180 ||
+        !["F","M"].includes(sex) || !Array.isArray(subjectIds) || subjectIds.length > 17 ||
+        subjectIds.some((id) => typeof id !== "string" || !UUID_PATTERN.test(id))) {
+      return json({ error: "Jina, jinsia au masomo ya mwanafunzi si sahihi." }, 400)
+    }
+    const session = await getSession(token, true)
+    if (!session) return json({ error: "Kikao cha Katibu kimeisha. Ingia tena." }, 401)
+    return await executeAcademicRpc(
+      "save_student_record",
+      {
+        p_student_id: studentId,
+        p_full_name: fullName,
+        p_sex: sex,
+        p_subject_ids: [...new Set(subjectIds as string[])],
+        p_actor: session.email,
+      },
+      "Imeshindikana kuhifadhi taarifa za mwanafunzi.",
+    )
+  }
+
+  if (action === "save_teacher_academic_assignments") {
+    const payload = body.payload as Record<string, unknown>
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+      return json({ error: "Taarifa za mgawanyo wa mwalimu hazijakamilika." }, 400)
+    }
+    const teacherId = String(payload.teacher_id ?? "")
+    const academicYear = String(payload.academic_year ?? "")
+    const formIds = payload.form_ids
+    const subjectIds = payload.subject_ids
+    if (!UUID_PATTERN.test(teacherId) || !/^[0-9]{4}$/.test(academicYear) ||
+        !Array.isArray(formIds) || formIds.length < 1 || formIds.length > 4 ||
+        !Array.isArray(subjectIds) || subjectIds.length < 1 || subjectIds.length > 17 ||
+        formIds.some((id) => typeof id !== "string" || !UUID_PATTERN.test(id)) ||
+        subjectIds.some((id) => typeof id !== "string" || !UUID_PATTERN.test(id))) {
+      return json({ error: "Chagua mwalimu, mwaka, vidato na masomo sahihi." }, 400)
+    }
+    return await executeAcademicRpc(
+      "save_teacher_academic_assignments",
+      {
+        p_teacher_id: teacherId,
+        p_academic_year: academicYear,
+        p_form_ids: [...new Set(formIds as string[])],
+        p_subject_ids: [...new Set(subjectIds as string[])],
+      },
+      "Imeshindikana kuhifadhi mgawanyo wa mwalimu.",
+    )
+  }
+
+  if (action === "deactivate_teacher_profile") {
+    const payload = body.payload as Record<string, unknown>
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+      return json({ error: "Taarifa za kuzima akaunti hazijakamilika." }, 400)
+    }
+    const teacherId = String(payload.teacher_id ?? "")
+    const reason = String(payload.reason ?? "").trim().slice(0, 500)
+    if (!UUID_PATTERN.test(teacherId)) {
+      return json({ error: "Kitambulisho cha mwalimu si sahihi." }, 400)
+    }
+    const session = await getSession(token, true)
+    if (!session) return json({ error: "Kikao cha Katibu kimeisha. Ingia tena." }, 401)
+    return await executeAcademicRpc(
+      "deactivate_teacher_profile",
+      { p_teacher_id: teacherId, p_actor_email: session.email, p_reason: reason },
+      "Imeshindikana kuzima akaunti ya mwalimu.",
+    )
+  }
+
   if (action === "advance_academic_year") {
     const session = await getSession(token, true)
     if (!session) return json({ error: "Kikao cha Katibu kimeisha. Ingia tena." }, 401)
@@ -612,7 +754,7 @@ const allowedTables = new Set([
   "student_import_batches", "students", "student_subjects",
   "result_requests", "result_request_subjects", "result_request_students",
   "teacher_result_entries", "teacher_result_progress", "teacher_notifications",
-  "teaching_allocations_2027", "timetables", "timetable_slots",
+  "teaching_allocations_2027", "teacher_form_subjects", "timetables", "timetable_slots",
 ])
 
 async function proxyRest(req: Request, restPath: string, url: URL): Promise<Response> {
