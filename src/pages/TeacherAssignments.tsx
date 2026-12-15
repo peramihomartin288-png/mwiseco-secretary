@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import AppLayout from '../components/layout/AppLayout'
 import { supabase } from '../lib/supabase'
 
@@ -36,7 +36,7 @@ export default function TeacherAssignments() {
     [assignments, teacherId, academicYear],
   )
 
-  async function load() {
+  const load = useCallback(async () => {
     setLoading(true)
     setError('')
     const [profileResult, formResult, subjectResult, assignmentResult] = await Promise.all([
@@ -60,9 +60,7 @@ export default function TeacherAssignments() {
         supportedRoles.has(String(profile.role || '').trim().toLocaleLowerCase()),
       ) as Profile[]
       setProfiles(validProfiles)
-      if (!validProfiles.some(profile => profile.id === teacherId)) {
-        setTeacherId(validProfiles[0]?.id || '')
-      }
+      setTeacherId(current => validProfiles.some(profile => profile.id === current) ? current : (validProfiles[0]?.id || ''))
     }
     if (formResult.error) setError('Imeshindikana kupakia vidato: ' + formResult.error.message)
     else setForms(formResult.data || [])
@@ -71,9 +69,9 @@ export default function TeacherAssignments() {
     if (assignmentResult.error) setError('Imeshindikana kupakia assignments: ' + assignmentResult.error.message)
     else setAssignments((assignmentResult.data || []) as AssignmentRow[])
     setLoading(false)
-  }
+  }, [academicYear])
 
-  useEffect(() => { void load() }, [academicYear])
+  useEffect(() => { void load() }, [load])
 
   useEffect(() => {
     if (!teacher) {
@@ -92,7 +90,7 @@ export default function TeacherAssignments() {
     const legacySubjects = new Set((teacher.subject || '').split(',').map(value => value.trim().toLocaleLowerCase()).filter(Boolean))
     setSelectedForms(forms.filter(form => legacyForms.has(form.name.toLocaleLowerCase())).map(form => form.id))
     setSelectedSubjects(subjects.filter(subject => legacySubjects.has(subject.name.toLocaleLowerCase())).map(subject => subject.id))
-  }, [teacherId, profiles, forms, subjects, teacherAssignments])
+  }, [teacher, teacherId, forms, subjects, teacherAssignments])
 
   function toggleSelection(current: string[], id: string, setter: (value: string[]) => void) {
     setter(current.includes(id) ? current.filter(value => value !== id) : [...current, id])
