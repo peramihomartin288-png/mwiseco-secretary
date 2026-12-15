@@ -65,12 +65,33 @@ const readable:Record<string,string[]> = {
  teacher_notifications:["id","profile_id","request_id","request_subject_id","title","message","read_at","created_at"],
  teacher_result_entries:["id","request_subject_id","profile_id","student_number","student_name","marks","created_at","updated_at"],
  student_registration_map:["form","normalized_name","display_name","sex_group","old_student_numbers","new_student_number","created_at"],
- peramiho_knowledge:["id","title","content","tags","created_by","created_at","updated_at"]
+ peramiho_knowledge:["id","title","content","tags","created_by","created_at","updated_at"],
+ annual_results:["id","student_number","student_name","form","year","sex","subjects","points","division","created_at","october_published","december_published","october_published_at","december_published_at","gpa","total_average"],
+ terminal_results:["id","student_number","student_name","form","year","sex","subjects","points","division","created_at","march_published","june_published","march_published_at","june_published_at","gpa","total_average"],
+ report_info:["id","form","exam_type","year","school_name","council_name","phone","email","postal_address","report_date","class_teacher_name","class_teacher_comment","headteacher_name","headteacher_comment","created_at","updated_at","school_closed_date","school_open_date","return_items"],
+ result_requests:["id","title","exam_type","form","year","instructions","due_at","status","created_by","created_at","workflow_status","exam_date","max_marks","grading_scale","submitted_at","reviewed_at","approved_at","published_at"],
+ result_request_subjects:["id","request_id","subject_id","subject_name","assigned_profile_id","created_at"],
+ result_request_students:["id","request_subject_id","student_id","student_number","student_name","created_at","assigned_profile_id"],
+ teacher_form_subjects:["id","profile_id","form_id","subject_id","academic_year","is_active","created_at","periods_per_week","streams"],
+ academic_subject_groups:["id","subject_id","title","description","created_by","created_at","updated_at"],
+ academic_group_members:["group_id","profile_id","member_role","joined_at"],
+ academic_resources:["id","group_id","uploaded_by","title","description","resource_type","resource_url","created_at"],
+ academic_lesson_plans:["id","group_id","created_by","title","topic","objectives","content","lesson_date","duration_minutes","status","created_at","updated_at"],
+ academic_assessments:["id","group_id","created_by","title","assessment_type","instructions","due_at","max_score","status","created_at"],
+ academic_notices:["id","created_by","title","body","published_at","expires_at","created_at"],
+ teaching_allocations_2027:["id","form_id","teacher_profile_id","teacher_name","subject_id","subject_name","periods_per_week","streams","academic_year","source_note","created_at"],
+ timetable_slots:["id","timetable_id","allocation_id","stream","day_of_week","period_no","start_time","end_time","subject_id","subject_name","teacher_profile_id","teacher_name","created_at","slot_type","activity_name","activity_group_id"],
+ timetables:["id","form_id","academic_year","stream_count","streams","status","created_at","updated_at","published_at"],
+ student_subjects:["id","student_id","subject_id","academic_year","created_at","approval_status","approved_at","import_batch_id"],
+ teacher_result_progress:["id","request_subject_id","profile_id","students_total","students_entered","status","completed_at","updated_at"],
+ student_subject_approval_history:["id","student_subject_id","student_id","subject_id","academic_year","previous_status","new_status","reviewer_name","note","reviewed_at"],
+ teacher_mark_audit:["id","entry_id","request_subject_id","profile_id","student_id","student_number","previous_marks","new_marks","action","changed_at"],
+ academic_assessment_questions:["id","assessment_id","question_number","question_text","question_type","options","marks","created_at"]
 }
 const protectedTables = new Set(["admin_settings","mwiseco_admin_credentials","mwiseco_admin_sessions","mwiseco_admin_login_attempts","teacher_credentials","teacher_sessions","teacher_login_attempts","peramiho_action_approvals","peramiho_chat_messages","student_registration_backup_20261106","student_registration_map"])
 function isDatabaseReadRequest(p:string){
  const action=/(nionyeshe|onyesha|nipe|tafuta|pata|angalia|orodhesha|soma|display|get|retrieve|fetch|show|list|search|find|count|wangapi|ngapi|how many|rekodi|taarifa|database|jedwali|table|wote|yote|all)/i.test(p)
- const domain=/(wanafunzi|mwanafunzi|students?|walimu|mwalimu|teachers?|staff|matokeo|results|form|kidato|subjects|masomo|events|matukio|announcements|matangazo|library|maktaba|messages|ujumbe|ripoti|report|profiles|registration|usajili|request|maombi|settings|mipangilio|NECTA|database|jedwali|table|schema|school|shule|users|akaunti|data)/i.test(p)
+ const domain=/(wanafunzi|mwanafunzi|students?|walimu|mwalimu|teachers?|staff|matokeo|results|form|kidato|subjects|masomo|events|matukio|announcements|matangazo|library|maktaba|messages|ujumbe|ripoti|report|profiles|registration|usajili|request|maombi|settings|mipangilio|NECTA|database|jedwali|table|schema|school|shule|users|akaunti|data|ratiba|timetable|assessment|mtihani|lesson|somo|resource|nyenzo|notice|tangazo|progress|maendeleo|allocation|mgawanyo|academic|elimu|matokeo ya mwisho)/i.test(p)
  return action && domain && !/(github|repository|repo|commit|workflow|deployment)/i.test(p)
 }
 function parseJsonModel(raw:string){
@@ -395,7 +416,7 @@ async function handleRequest(req:Request){
   const capabilityText=prompt.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/wowowte|wowte|wowotee|wowte/g,"wowote").replace(/uwez[ui]o|uwezo/g,"uwezo").replace(/\s+/g," ").trim()
   const capabilityQuestion=/(uwezo|unaweza|una uwezo|umeongez|bado una|can you|capabilit|write access|database access|crud|insert|update|delete)/i.test(capabilityText)&&/(uwezo|unaweza|una uwezo|umeongez|bado una|can you|capabilit|write access|database access|crud|insert|update|delete|supabase|database|github|data)/i.test(capabilityText)
   if(capabilityQuestion){
-   const reply="Ndiyo. Nimeunganishwa na Supabase kupitia Edge Function yenye ruhusa za server-side, na ninaweza kuandaa maombi ya INSERT, UPDATE na DELETE kwenye jedwali yanayoruhusiwa tu: announcements, events, library, subjects, forms, exam_centres na results_school (kwa masharti maalumu). Mabadiliko hayafanyiki moja kwa moja: kwanza natengeneza ombi la uthibitisho lenye ID, kisha Secretary lazima aandike THIBITISHA pamoja na ID hiyo. DELETE ya results_school hairuhusiwi; marekebisho ya matokeo yana utaratibu maalumu. Kwa GitHub, kwa sasa ninaweza kusoma repository na hali ya workflows tu; sina ruhusa ya kuandika commits kupitia njia hii. Hivyo si sahihi kusema nina uwezo wa kubadilisha kila kitu au kwamba kila operesheni imejaribiwa kikamilifu."
+   const reply="Ndiyo. Nimeunganishwa na Supabase kupitia Edge Function. Ninaweza kusoma taarifa kutoka maeneo mengi ya kiutendaji ya shule, yakiwemo wanafunzi, masomo, walimu, usajili, matokeo, maombi ya matokeo, maendeleo ya walimu, ratiba, ripoti na moduli za kitaaluma. Pia ninaweza kuandaa INSERT, UPDATE na DELETE kwa jedwali maalumu zilizoidhinishwa: announcements, events, library, subjects, forms, exam_centres na marekebisho maalumu ya results_school. Kwa sasa siwezi kuandika moja kwa moja kwenye kila jedwali; taarifa za usajili, alama, ratiba, akaunti, malipo na audit zinahitaji workflows na ruhusa maalumu. Kila mabadiliko yanayoidhinishwa huonyeshwa kwanza kwa preview na huhifadhiwa baada ya uthibitisho wako. Kwa GitHub ninaweza kusoma repository na workflows tu."
    await save(memoryHash,"assistant",reply)
    return json({reply,fast:true,capabilities:{supabase_read:true,write_approval:true,insert:true,update:true,delete:true,github_read:true,github_write:false}})
   }
