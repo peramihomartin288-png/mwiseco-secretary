@@ -265,6 +265,10 @@ export default function StudentsManagement() {
   async function saveRows(rows: ImportRow[]) {
     if (!formId) throw new Error('Chagua kidato kwanza.')
     if (!rows.length) throw new Error('Hakuna wanafunzi wa kuhifadhi.')
+    const unknownSubjects = [...new Set(rows.flatMap(row => row.subjects || []).map(key).filter(subject => !subjectMap.has(subject)))]
+    if (unknownSubjects.length) {
+      throw new Error('Masomo haya hayapo kwenye jedwali la Subjects: ' + unknownSubjects.join(', '))
+    }
     const payloadRows = rows.map(row => ({
       full_name: norm(row.full_name).replace(/\s+/g, ' '),
       sex: row.sex,
