@@ -89,6 +89,9 @@ async function checksumTables(tables: Record<string, unknown[]>): Promise<string
 
 function downloadJson(data: unknown, fileName: string) {
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json;charset=utf-8' })
+  if (blob.size > MAX_BACKUP_BYTES) {
+    throw new Error('Backup imezidi 100 MB. Gawanya data kwa miaka au makundi kabla ya kutengeneza nakala.')
+  }
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
@@ -197,12 +200,13 @@ export default function BackupPage() {
         table_counts: counts,
         tables,
       }
+      const totalRows = Object.values(counts).reduce((sum, count) => sum + count, 0)
+      if (totalRows > 250000) throw new Error('Backup imezidi kikomo cha rekodi 250,000. Tengeneza nakala kwa vipindi tofauti.')
       backup.checksum_sha256 = await checksumTables(tables)
 
       const stamp = new Date().toISOString().replace(/[:.]/g, '-')
       downloadJson(backup, 'mwiseco-secretary-backup-' + stamp + '.json')
       setBackupHistory(prev => [new Date().toLocaleString('sw-TZ'), ...prev].slice(0, 10))
-      const totalRows = Object.values(counts).reduce((sum, count) => sum + count, 0)
       setMessage('Backup imekamilika: ' + totalRows.toLocaleString() + ' rekodi kutoka majedwali ' + BACKUP_TABLES.length + '. Faili limepakuliwa kwenye kifaa chako.')
     } catch (error) {
       setMessage('Backup imeshindwa: ' + (error instanceof Error ? error.message : 'Hitilafu isiyojulikana'))
