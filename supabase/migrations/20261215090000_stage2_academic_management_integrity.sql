@@ -33,6 +33,12 @@ for each row execute function public.set_students_updated_at();
 alter table public.profiles
   add column if not exists is_active boolean not null default true;
 
+-- Public staff-directory reads should no longer expose deactivated teacher profiles.
+drop policy if exists "Public read access for profiles" on public.profiles;
+create policy "Public read access for active profiles"
+  on public.profiles for select to public
+  using (is_active = true);
+
 create table if not exists public.student_subject_change_audit (
   id uuid primary key default gen_random_uuid(),
   student_id uuid not null references public.students(id) on delete restrict,
