@@ -39,8 +39,12 @@ export default function ProfilesList() {
 
   const fetchProfiles = async () => {
     setLoading(true)
-    const { data } = await supabase.from('profiles').select('*').order('full_name', { ascending: true })
-    if (data) setProfiles(data)
+    const { data, error } = await supabase.from('profiles')
+      .select('*')
+      .eq('is_active', true)
+      .order('full_name', { ascending: true })
+    if (error) showToast('Imeshindikana kupakia walimu: ' + error.message, 'error')
+    else setProfiles(data || [])
     setLoading(false)
   }
 
@@ -156,23 +160,21 @@ export default function ProfilesList() {
     if (!deleteId) return
     setIsDeleting(true)
 
-    const profile = profiles.find(p => p.id === deleteId)
-    const { error } = await supabase.from('profiles').delete().eq('id', deleteId)
+    const { data: response, error: requestError } = await supabase.functions.invoke('mwiseco-admin-api', {
+      body: {
+        action: 'deactivate_teacher_profile',
+        payload: {
+          teacher_id: deleteId,
+          reason: 'Deactivated from Secretary staff management',
+        },
+      },
+    })
 
-    if (!error) {
-      // Futa picha kwenye storage kama ni yetu
-      if (profile?.image_url?.includes('9vbq81oa0c.ucarecd.net/')) {
-        const fileUuid = profile.image_url.match(/ucarecdn\.com\/([0-9a-f-]{36})/i)?.[1]
-        if (fileUuid) {
-          await supabase.functions.invoke('uploadcare-storage', {
-            body: { action: 'delete', project: 'profiles', uuid: fileUuid }
-          })
-        }
-      }
-      setProfiles(profiles.filter(p => p.id !== deleteId))
-      showToast('Mwalimu amefutwa.', 'success')
+    if (!requestError && response?.ok && !response?.error) {
+      setProfiles(current => current.filter(profile => profile.id !== deleteId))
+      showToast('Akaunti imezimwa. Historia ya mwalimu imehifadhiwa bila kufuta rekodi zake.', 'success')
     } else {
-      showToast('Kosa: ' + error.message, 'error')
+      showToast('Kosa: ' + (response?.error || requestError?.message || 'Imeshindikana kuzima akaunti.'), 'error')
     }
 
     setIsDeleting(false)
@@ -628,7 +630,7 @@ export default function ProfilesList() {
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
                 </svg>
               </div>
-              <h3 className="text-lg font-bold text-slate-800 mb-1">Futa Mwalimu?</h3>
+              <h3 className="text-lg font-bold text-slate-800 mb-1">Zima Akaunti ya Mwalimu?</h3>
               <p className="text-sm text-slate-500 mb-6">Taarifa zake zitaondolewa kwenye mfumo.</p>
 
               <div className="flex gap-2">
@@ -652,7 +654,7 @@ export default function ProfilesList() {
                       Inafuta...
                     </>
                   ) : (
-                    'Ndio, Futa'
+                    'Ndio, Zima Akaunti'
                   )}
                 </button>
               </div>
