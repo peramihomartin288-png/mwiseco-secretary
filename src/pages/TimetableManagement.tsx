@@ -393,7 +393,7 @@ function parseExcelTimetableWorkbook(fileName: string, workbook: XLSX.WorkBook):
       result = parseExcelTimetableSheet(sheetName, sheet)
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err)
-      throw new Error('Worksheet "' + sheetName + '" ina tatizo: ' + reason)
+      throw new Error('Worksheet "' + sheetName + '" ina tatizo: ' + reason, { cause: err })
     }
     if (!result) continue
     if (seen.has(result.formKey)) {
@@ -548,9 +548,11 @@ export default function TimetableManagement() {
     return { number, start, end, label: start && end ? start + '–' + end : 'Muda haijawekwa' }
   })
   const latestDraftRef = useRef({ formId, academicYear, streams: selectedStreamsSorted, slots })
-  latestDraftRef.current = { formId, academicYear, streams: selectedStreamsSorted, slots }
   const editorReadyRef = useRef(editorReady)
-  editorReadyRef.current = editorReady
+  useEffect(() => {
+    latestDraftRef.current = { formId, academicYear, streams: selectedStreamsSorted, slots }
+    editorReadyRef.current = editorReady
+  }, [formId, academicYear, selectedStreamsSorted, slots, editorReady])
   const slotsByCell = useMemo(() => {
     const map = new Map<string, TimetableSlot>()
     for (const slot of slots) map.set(cellKey(slot.stream, slot.day_of_week, slot.period_no), slot)
