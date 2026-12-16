@@ -45,7 +45,7 @@ const readable:Record<string,string[]> = {
  library:["id","title","form","subject","file_type","file_url","created_at"],
  settings:["id","school_name","motto","hero_image_url","about_short","headmaster_message","headmaster_image_url","contact_phone","contact_email","contact_address","created_at","headmaster_name","headmaster_image"],
  subjects:["id","name"],
- messages:["id","name","contact_info","message","is_read","created_at"],
+
  students:["id","student_number","full_name","form_id","academic_year","sex","is_active","created_at","updated_at","cohort_start_year","normalized_full_name"],
  student_subjects:["id","student_id","subject_id","academic_year","created_at","approval_status","approved_at","import_batch_id"],
  student_form_history:["id","student_id","academic_year","form_id","cohort_start_year","recorded_at"],
@@ -62,7 +62,7 @@ const readable:Record<string,string[]> = {
  result_requests:["id","title","exam_type","form","year","instructions","due_at","status","created_by","created_at"],
  result_request_subjects:["id","request_id","subject_id","subject_name","assigned_profile_id","created_at"],
  teacher_result_progress:["id","request_subject_id","profile_id","students_total","students_entered","status","completed_at","updated_at"],
- teacher_notifications:["id","profile_id","request_id","request_subject_id","title","message","read_at","created_at"],
+
  teacher_result_entries:["id","request_subject_id","profile_id","student_number","student_name","marks","created_at","updated_at"],
  student_registration_map:["form","normalized_name","display_name","sex_group","old_student_numbers","new_student_number","created_at"],
  peramiho_knowledge:["id","title","content","tags","created_by","created_at","updated_at"],
@@ -75,10 +75,10 @@ const readable:Record<string,string[]> = {
  academic_assessments:["id","group_id","created_by","title","assessment_type","instructions","due_at","max_score","status","created_at"],
  academic_notices:["id","created_by","title","body","published_at","expires_at","created_at"],
  student_subject_approval_history:["id","student_subject_id","student_id","subject_id","academic_year","previous_status","new_status","reviewer_name","note","reviewed_at"],
- teacher_mark_audit:["id","entry_id","request_subject_id","profile_id","student_id","student_number","previous_marks","new_marks","action","changed_at"],
+
  academic_assessment_questions:["id","assessment_id","question_number","question_text","question_type","options","marks","created_at"]
 }
-const protectedTables = new Set(["admin_settings","mwiseco_admin_credentials","mwiseco_admin_sessions","mwiseco_admin_login_attempts","teacher_credentials","teacher_sessions","teacher_login_attempts","peramiho_action_approvals","peramiho_chat_messages","student_registration_backup_20261106","student_registration_map"])
+const protectedTables = new Set(["admin_settings","mwiseco_admin_credentials","mwiseco_admin_sessions","mwiseco_admin_login_attempts","teacher_credentials","teacher_sessions","teacher_login_attempts","peramiho_action_approvals","peramiho_chat_messages","student_registration_backup_20261106","student_registration_map","messages","teacher_notifications","teacher_mark_audit"])
 function isDatabaseReadRequest(p:string){
  const action=/(nionyeshe|onyesha|nipe|naomba|tafuta|pata|angalia|orodhesha|orodha|soma|display|get|retrieve|fetch|show|show me|give me|list|search|find|count|wangapi|ngapi|idadi ya|takwimu|how many|rekodi|taarifa|database|jedwali|table|wote|yote|all|je kuna)/i.test(p)
  const domain=/(wanafunzi|mwanafunzi|students?|walimu|mwalimu|teachers?|staff|matokeo|results|form|kidato|subjects|masomo|events|matukio|announcements|matangazo|library|maktaba|messages|ujumbe|ripoti|report|profiles|registration|usajili|request|maombi|settings|mipangilio|NECTA|database|jedwali|table|schema|school|shule|users|akaunti|data|ratiba|timetable|assessment|mtihani|lesson|somo|resource|nyenzo|notice|tangazo|progress|maendeleo|allocation|mgawanyo|academic|elimu|matokeo ya mwisho)/i.test(p)
@@ -305,7 +305,7 @@ const routes=[
 ]
 function nav(p:string){const s=p.toLowerCase();if(!/(nenda|nataka kwenda|fungua|nipeleke|navigate|open|go to|wapi)/i.test(s))return null;if((/kidato cha kwanza|form\s*(one|1)/.test(s)&&/(excel|upload|pakia|ingiza|weka|matokeo)/.test(s))||(/nataka\s+(ku)?(weka|ingiza|pakia)\s+matokeo/.test(s)))return{label:"Fungua sehemu ya kupakia matokeo ya Excel",url:"/dashboard/results/upload"};const r=routes.find(x=>x.words.some(w=>s.includes(w)));return r?{label:r.label,url:r.url}:null}
 function liveNeeded(p:string){return /(supabase|database|rekodi|idadi|wangapi|ngapi|matokeo|results|wanafunzi|walimu|github|repository|repo|code|commit|build|workflow|deployment|edge function|table|jedwali|taarifa mpya|imeongezwa|new data)/i.test(p)}
-const writable:Record<string,string[]>={announcements:["title","content","attachment_url"],events:["title","description","event_date","image_url"],library:["title","form","subject","file_type","file_url"],subjects:["name"],forms:["name"],exam_centres:["school_number","year","region","total_passed","centre_gpa","div_1","div_2","div_3","div_4","div_0","exam_type","form"],report_info:["form","exam_type","year","school_name","council_name","phone","email","postal_address","report_date","class_teacher_name","class_teacher_comment","headteacher_name","headteacher_comment","school_closed_date","school_open_date","return_items","class_teacher_signature","headteacher_signature"],results_school:["student_number","student_name","exam_type","form","year","sex","points","division","subjects","total_average"]}
+const writable:Record<string,string[]>={announcements:["title","content","attachment_url"],events:["title","description","event_date","image_url"],library:["title","form","subject","file_type","file_url"],academic_notices:["title","body","expires_at"],subjects:["name"],forms:["name"],exam_centres:["school_number","year","region","total_passed","centre_gpa","div_1","div_2","div_3","div_4","div_0","exam_type","form"],report_info:["form","exam_type","year","school_name","council_name","phone","email","postal_address","report_date","class_teacher_name","class_teacher_comment","headteacher_name","headteacher_comment","school_closed_date","school_open_date","return_items","class_teacher_signature","headteacher_signature"],results_school:["student_number","student_name","exam_type","form","year","sex","points","division","subjects","total_average"]}
 function valid(a:any){
  if(!a||!["insert","update","delete"].includes(a.operation)||!writable[a.table]||typeof a.summary!=="string"||!a.summary.trim())return false;
 
@@ -338,11 +338,12 @@ function valid(a:any){
  }
 
  if(a.values&&Object.keys(a.values).some((key:string)=>!writable[a.table].includes(key)))return false;
- const required:Record<string,string[]>={announcements:["title","content"],events:["title","event_date"],library:["title","form","subject","file_type","file_url"],subjects:["name"],forms:["name"],exam_centres:["school_number","year","exam_type"],report_info:[]};
+ const required:Record<string,string[]>={announcements:["title","content"],events:["title","event_date"],library:["title","form","subject","file_type","file_url"],academic_notices:["title","body"],subjects:["name"],forms:["name"],exam_centres:["school_number","year","exam_type"],report_info:[]};
  if(a.operation==="insert"&&required[a.table].some((key:string)=>a.values?.[key]===undefined||a.values?.[key]===null||a.values?.[key]===""))return false;
  if(a.operation!=="delete"&&(!a.values||typeof a.values!=="object"||Array.isArray(a.values)||Object.keys(a.values).length===0))return false;
  if(a.operation!=="insert"&&(!a.filters||typeof a.filters!=="object"||Array.isArray(a.filters)||!Object.keys(a.filters).length||!["id","student_number","school_number","title"].some((key:string)=>Object.prototype.hasOwnProperty.call(a.filters,key))))return false;
  if(a.filters&&Object.keys(a.filters).some((key:string)=>!["id","student_number","school_number","title","year","form","exam_type","event_date","subject"].includes(key)))return false;
+ if(a.table==="academic_notices"&&a.operation==="delete")return false;
  if(a.table==="report_info"&&(a.operation!=="update"||Object.keys(a.filters??{}).some((key:string)=>key!=="id")))return false;
  if(a.operation==="delete"&&!["announcements","events","library"].includes(a.table))return false;
  return true;
