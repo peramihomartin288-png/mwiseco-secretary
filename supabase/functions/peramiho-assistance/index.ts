@@ -46,7 +46,7 @@ const readable:Record<string,string[]> = {
  settings:["id","school_name","motto","hero_image_url","about_short","headmaster_message","headmaster_image_url","contact_phone","contact_email","contact_address","created_at","headmaster_name","headmaster_image"],
  subjects:["id","name"],
  messages:["id","name","contact_info","message","is_read","created_at"],
- students:["id","form_id","academic_year","sex","is_active","created_at","updated_at","cohort_start_year"],
+ students:["id","student_number","full_name","form_id","academic_year","sex","is_active","created_at","updated_at","cohort_start_year","normalized_full_name"],
  student_subjects:["id","student_id","subject_id","academic_year","created_at","approval_status","approved_at","import_batch_id"],
  student_form_history:["id","student_id","academic_year","form_id","cohort_start_year","recorded_at"],
  student_import_batches:["id","file_name","academic_year","total_rows","imported_rows","skipped_rows","status","created_at"],
@@ -80,7 +80,7 @@ const readable:Record<string,string[]> = {
 }
 const protectedTables = new Set(["admin_settings","mwiseco_admin_credentials","mwiseco_admin_sessions","mwiseco_admin_login_attempts","teacher_credentials","teacher_sessions","teacher_login_attempts","peramiho_action_approvals","peramiho_chat_messages","student_registration_backup_20261106","student_registration_map"])
 function isDatabaseReadRequest(p:string){
- const action=/(nionyeshe|onyesha|nipe|tafuta|pata|angalia|orodhesha|soma|display|get|retrieve|fetch|show|list|search|find|count|wangapi|ngapi|how many|rekodi|taarifa|database|jedwali|table|wote|yote|all)/i.test(p)
+ const action=/(nionyeshe|onyesha|nipe|naomba|tafuta|pata|angalia|orodhesha|orodha|soma|display|get|retrieve|fetch|show|show me|give me|list|search|find|count|wangapi|ngapi|idadi ya|takwimu|how many|rekodi|taarifa|database|jedwali|table|wote|yote|all|je kuna)/i.test(p)
  const domain=/(wanafunzi|mwanafunzi|students?|walimu|mwalimu|teachers?|staff|matokeo|results|form|kidato|subjects|masomo|events|matukio|announcements|matangazo|library|maktaba|messages|ujumbe|ripoti|report|profiles|registration|usajili|request|maombi|settings|mipangilio|NECTA|database|jedwali|table|schema|school|shule|users|akaunti|data|ratiba|timetable|assessment|mtihani|lesson|somo|resource|nyenzo|notice|tangazo|progress|maendeleo|allocation|mgawanyo|academic|elimu|matokeo ya mwisho)/i.test(p)
  return action && domain && !/(github|repository|repo|commit|workflow|deployment)/i.test(p)
 }
@@ -305,7 +305,7 @@ const routes=[
 ]
 function nav(p:string){const s=p.toLowerCase();if(!/(nenda|nataka kwenda|fungua|nipeleke|navigate|open|go to|wapi)/i.test(s))return null;if((/kidato cha kwanza|form\s*(one|1)/.test(s)&&/(excel|upload|pakia|ingiza|weka|matokeo)/.test(s))||(/nataka\s+(ku)?(weka|ingiza|pakia)\s+matokeo/.test(s)))return{label:"Fungua sehemu ya kupakia matokeo ya Excel",url:"/dashboard/results/upload"};const r=routes.find(x=>x.words.some(w=>s.includes(w)));return r?{label:r.label,url:r.url}:null}
 function liveNeeded(p:string){return /(supabase|database|rekodi|idadi|wangapi|ngapi|matokeo|results|wanafunzi|walimu|github|repository|repo|code|commit|build|workflow|deployment|edge function|table|jedwali|taarifa mpya|imeongezwa|new data)/i.test(p)}
-const writable:Record<string,string[]>={announcements:["title","content","attachment_url"],events:["title","description","event_date","image_url"],library:["title","form","subject","file_type","file_url"],subjects:["name"],forms:["name"],exam_centres:["school_number","year","region","total_passed","centre_gpa","div_1","div_2","div_3","div_4","div_0","exam_type","form"],results_school:["student_number","student_name","exam_type","form","year","sex","points","division","subjects","total_average"]}
+const writable:Record<string,string[]>={announcements:["title","content","attachment_url"],events:["title","description","event_date","image_url"],library:["title","form","subject","file_type","file_url"],subjects:["name"],forms:["name"],exam_centres:["school_number","year","region","total_passed","centre_gpa","div_1","div_2","div_3","div_4","div_0","exam_type","form"],report_info:["form","exam_type","year","school_name","council_name","phone","email","postal_address","report_date","class_teacher_name","class_teacher_comment","headteacher_name","headteacher_comment","school_closed_date","school_open_date","return_items","class_teacher_signature","headteacher_signature"],results_school:["student_number","student_name","exam_type","form","year","sex","points","division","subjects","total_average"]}
 function valid(a:any){
  if(!a||!["insert","update","delete"].includes(a.operation)||!writable[a.table]||typeof a.summary!=="string"||!a.summary.trim())return false;
 
@@ -338,11 +338,12 @@ function valid(a:any){
  }
 
  if(a.values&&Object.keys(a.values).some((key:string)=>!writable[a.table].includes(key)))return false;
- const required:Record<string,string[]>={announcements:["title","content"],events:["title","event_date"],library:["title","form","subject","file_type","file_url"],subjects:["name"],forms:["name"],exam_centres:["school_number","year","exam_type"]};
+ const required:Record<string,string[]>={announcements:["title","content"],events:["title","event_date"],library:["title","form","subject","file_type","file_url"],subjects:["name"],forms:["name"],exam_centres:["school_number","year","exam_type"],report_info:[]};
  if(a.operation==="insert"&&required[a.table].some((key:string)=>a.values?.[key]===undefined||a.values?.[key]===null||a.values?.[key]===""))return false;
  if(a.operation!=="delete"&&(!a.values||typeof a.values!=="object"||Array.isArray(a.values)||Object.keys(a.values).length===0))return false;
  if(a.operation!=="insert"&&(!a.filters||typeof a.filters!=="object"||Array.isArray(a.filters)||!Object.keys(a.filters).length||!["id","student_number","school_number","title"].some((key:string)=>Object.prototype.hasOwnProperty.call(a.filters,key))))return false;
  if(a.filters&&Object.keys(a.filters).some((key:string)=>!["id","student_number","school_number","title","year","form","exam_type","event_date","subject"].includes(key)))return false;
+ if(a.table==="report_info"&&(a.operation!=="update"||Object.keys(a.filters??{}).some((key:string)=>key!=="id")))return false;
  if(a.operation==="delete"&&!["announcements","events","library"].includes(a.table))return false;
  return true;
 }
@@ -406,7 +407,7 @@ async function handleRequest(req:Request){
   const capabilityText=prompt.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/wowowte|wowte|wowotee|wowte/g,"wowote").replace(/uwez[ui]o|uwezo/g,"uwezo").replace(/\s+/g," ").trim()
   const capabilityQuestion=/(uwezo|unaweza|una uwezo|umeongez|bado una|can you|capabilit|write access|database access|crud|insert|update|delete)/i.test(capabilityText)&&/(uwezo|unaweza|una uwezo|umeongez|bado una|can you|capabilit|write access|database access|crud|insert|update|delete|supabase|database|github|data)/i.test(capabilityText)
   if(capabilityQuestion){
-   const reply="Ndiyo. Nimeunganishwa na Supabase kupitia Edge Function. Ninaweza kusoma taarifa kutoka maeneo mengi ya kiutendaji ya shule, yakiwemo wanafunzi, masomo, walimu, usajili, matokeo, maombi ya matokeo, maendeleo ya walimu, ratiba, ripoti na moduli za kitaaluma. Pia ninaweza kuandaa INSERT, UPDATE na DELETE kwa jedwali maalumu zilizoidhinishwa: announcements, events, library, subjects, forms, exam_centres na marekebisho maalumu ya results_school. Kwa sasa siwezi kuandika moja kwa moja kwenye kila jedwali; taarifa za usajili, alama, ratiba, akaunti, malipo na audit zinahitaji workflows na ruhusa maalumu. Kila mabadiliko yanayoidhinishwa huonyeshwa kwanza kwa preview na huhifadhiwa baada ya uthibitisho wako. Kwa GitHub ninaweza kusoma repository na workflows tu."
+   const reply="Ndiyo. Naweza kukusaidia kusimamia taarifa za shule kwa maelekezo ya kawaida ya Kiswahili. Unaweza kuniomba nitafute mwanafunzi au mwalimu, nionyeshe matokeo na ratiba, nikague taarifa za darasa, nikuandalie ripoti, au nibadilishe taarifa za ripoti, matangazo, matukio, masomo na maktaba. Pia naweza kukusaidia kuchunguza maendeleo ya uingizaji wa matokeo na taarifa za kitaaluma. Unachotakiwa ni kueleza kazi unayotaka kwa lugha ya kawaida; si lazima ujue majina ya jedwali au lugha ya programu. Kabla ya kuhifadhi mabadiliko nitakuonyesha taarifa zitakazobadilika na kukuomba uthibitishe. Baadhi ya kazi nyeti kama kufuta taarifa, kubadilisha alama, kusajili wanafunzi na kupanga ratiba zina taratibu maalumu za usalama, kwa hiyo nitakuongoza kwenye njia sahihi badala ya kubadilisha data bila ukaguzi."
    await save(memoryHash,"assistant",reply)
    return json({reply,fast:true,capabilities:{supabase_read:true,write_approval:true,insert:true,update:true,delete:true,github_read:true,github_write:false}})
   }
