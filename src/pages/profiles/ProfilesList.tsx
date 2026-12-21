@@ -4,6 +4,8 @@ import { supabase } from '../../lib/supabase'
 import AppLayout from '../../components/layout/AppLayout'
 
 import { translatePublicText } from '../../lib/translatePublicText'
+import DiagnosticAlert from '../../components/diagnostics/DiagnosticAlert'
+import { createDiagnostic, type AppDiagnostic } from '../../lib/diagnostics'
 export default function ProfilesList() {
   const [profiles, setProfiles] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
@@ -32,6 +34,7 @@ export default function ProfilesList() {
 
   // Toast
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null)
+  const [diagnostic, setDiagnostic] = useState<AppDiagnostic | null>(null)
   const showToast = (message: string, type: 'success' | 'error' = 'success') => {
     setToast({ message, type })
     setTimeout(() => setToast(null), 3000)
@@ -39,13 +42,31 @@ export default function ProfilesList() {
 
   const fetchProfiles = async () => {
     setLoading(true)
-    const { data, error } = await supabase.from('profiles')
-      .select('*')
-      .eq('is_active', true)
-      .order('full_name', { ascending: true })
-    if (error) showToast('Imeshindikana kupakia walimu: ' + error.message, 'error')
-    else setProfiles(data || [])
-    setLoading(false)
+    try {
+      const { data, error } = await supabase.from('profiles')
+        .select('*')
+        .eq('is_active', true)
+        .order('full_name', { ascending: true })
+
+      if (error) {
+        setDiagnostic(createDiagnostic(error, {
+          module: 'Walimu na Wasimamizi',
+          action: 'Kupakia orodha ya walimu',
+        }))
+        setProfiles([])
+        return
+      }
+
+      setDiagnostic(null)
+      setProfiles(data || [])
+    } catch (error) {
+      setDiagnostic(createDiagnostic(error, {
+        module: 'Walimu na Wasimamizi',
+        action: 'Kupakia orodha ya walimu',
+      }))
+    } finally {
+      setLoading(false)
+    }
   }
 
   useEffect(() => { fetchProfiles() }, [])
@@ -54,24 +75,41 @@ export default function ProfilesList() {
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (!file) return
-    
+
     if (!file.type.startsWith('image/')) {
-      showToast('Tafadhali chagua picha (JPG, PNG)', 'error')
+      setDiagnostic(createDiagnostic(new Error('Faili iliyochaguliwa si picha.'), {
+        module: 'Picha ya mwalimu',
+        action: 'Kuchagua faili la picha',
+        severity: 'warning',
+      }))
+      e.target.value = ''
       return
     }
     if (file.size > 2 * 1024 * 1024) {
-      showToast('Picha ni kubwa mno. Kiwango ni 2MB', 'error')
+      setDiagnostic(createDiagnostic(new Error('Picha imezidi kiwango cha 2MB.'), {
+        module: 'Picha ya mwalimu',
+        action: 'Kukagua ukubwa wa picha',
+        severity: 'warning',
+      }))
+      e.target.value = ''
       return
     }
 
+    setDiagnostic(null)
     setSelectedFile(file)
-    // Create preview
     const reader = new FileReader()
     reader.onloadend = () => setPreviewUrl(reader.result as string)
+    reader.onerror = () => {
+      setDiagnostic(createDiagnostic(reader.error || new Error('Picha haikuweza kusomwa na kifaa.'), {
+        module: 'Picha ya mwalimu',
+        action: 'Kusoma picha iliyochaguliwa',
+      }))
+    }
     reader.readAsDataURL(file)
   }
 
   const resetForm = () => {
+    setDiagnostic(null)
     setEditingProfile(null)
     setFullName(''); setRole('Mwalimu'); setRoleEn(''); setSubject(''); setSubjectEn(''); setBio(''); setBioEn('')
     setSelectedFile(null); setPreviewUrl(null); setImageUrlInput('')
@@ -79,6 +117,7 @@ export default function ProfilesList() {
   }
 
   const openEdit = (profile: any) => {
+    setDiagnostic(null)
     setEditingProfile(profile)
     setFullName(profile.full_name || '')
     setRole(profile.role || 'Mwalimu')
@@ -96,89 +135,124 @@ export default function ProfilesList() {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault()
+    setDiagnostic(null)
+
     if (!fullName.trim()) {
-      showToast('Jina kamili linahitajika.', 'error')
+      setDiagnostic(createDiagnostic(new Error('Jina kamili linahitajika.'), {
+        module: 'Walimu na Wasimamizi',
+        action: 'Kukagua fomu ya mwalimu',
+        severity: 'warning',
+      }))
       return
     }
+
     setIsSaving(true)
+    let currentAction = editingProfile ? 'Kuhariri taarifa za mwalimu' : 'Kuongeza mwalimu'
 
-    let imageUrl: string | null = editingProfile?.image_url || null
+    try {
+      let imageUrl: string | null = editingProfile?.image_url || null
 
-    // Pakia picha mpya pale tu mtumiaji anapochagua faili jipya.
-    if (selectedFile) {
-      const { data: uploadData, error: uploadError } = await supabase.functions.invoke('uploadcare-storage', {
-        body: (() => {
-          const form = new FormData()
-          form.append('action', 'upload')
-          form.append('project', 'profiles')
-          form.append('file', selectedFile)
-          return form
-        })()
-      })
+      // Upload the new image first, without changing the existing profile on failure.
+      if (selectedFile) {
+        currentAction = 'Kupakia picha ya mwalimu'
+        const { data: uploadData, error: uploadError } = await supabase.functions.invoke('uploadcare-storage', {
+          body: (() => {
+            const form = new FormData()
+            form.append('action', 'upload')
+            form.append('project', 'profiles')
+            form.append('file', selectedFile)
+            return form
+          })()
+        })
 
-      if (uploadError || !uploadData?.url) {
-        showToast('Kosa la kupandisha picha: ' + (uploadError?.message || uploadData?.error || 'Uploadcare haikurudisha link'), 'error')
-        setIsSaving(false)
+        if (uploadError) throw uploadError
+        if (!uploadData?.url) {
+          throw new Error(String(uploadData?.error || 'Huduma ya picha haikurudisha anwani ya picha.'))
+        }
+        imageUrl = uploadData.url
+      } else if (editingProfile && imageUrlInput.trim()) {
+        imageUrl = imageUrlInput.trim()
+      } else if (editingProfile && !imageUrlInput.trim()) {
+        imageUrl = null
+      } else if (!editingProfile && imageUrlInput.trim()) {
+        imageUrl = imageUrlInput.trim()
+      }
+
+      currentAction = editingProfile ? 'Kuhifadhi mabadiliko ya mwalimu' : 'Kuhifadhi mwalimu mpya'
+      const payload = {
+        full_name: fullName.trim(),
+        role: role.trim(),
+        role_en: roleEn.trim() || null,
+        subject: subject.trim(),
+        subject_en: subjectEn.trim() || null,
+        bio: bio.trim(),
+        bio_en: bioEn.trim() || null,
+        image_url: imageUrl,
+      }
+
+      const result = editingProfile
+        ? await supabase.from('profiles').update(payload).eq('id', editingProfile.id)
+        : await supabase.from('profiles').insert([{ id: crypto.randomUUID(), ...payload }])
+
+      if (result.error) {
+        setDiagnostic(createDiagnostic(result.error, {
+          module: 'Walimu na Wasimamizi',
+          action: currentAction,
+        }))
         return
       }
-      imageUrl = uploadData.url
-    } else if (editingProfile && imageUrlInput.trim()) {
-      imageUrl = imageUrlInput.trim()
-    } else if (editingProfile && !imageUrlInput.trim()) {
-      imageUrl = null
-    } else if (!editingProfile && imageUrlInput.trim()) {
-      imageUrl = imageUrlInput.trim()
-    }
 
-    const payload = {
-      full_name: fullName.trim(),
-      role: role.trim(),
-      role_en: roleEn.trim() || null,
-      subject: subject.trim(),
-      subject_en: subjectEn.trim() || null,
-      bio: bio.trim(),
-      bio_en: bioEn.trim() || null,
-      image_url: imageUrl,
-    }
-
-    const result = editingProfile
-      ? await supabase.from('profiles').update(payload).eq('id', editingProfile.id)
-      : await supabase.from('profiles').insert([{ id: crypto.randomUUID(), ...payload }])
-
-    if (!result.error) {
       setIsModalOpen(false)
       resetForm()
       await fetchProfiles()
       showToast(editingProfile ? 'Taarifa za mwalimu zimeboreshwa.' : 'Mwalimu ameongezwa kikamilifu!', 'success')
-    } else {
-      showToast('Kosa: ' + result.error.message, 'error')
+    } catch (error) {
+      setDiagnostic(createDiagnostic(error, {
+        module: 'Walimu na Wasimamizi',
+        action: currentAction,
+      }))
+    } finally {
+      setIsSaving(false)
     }
-    setIsSaving(false)
   }
 
   const handleDelete = async () => {
     if (!deleteId) return
+    setDiagnostic(null)
     setIsDeleting(true)
 
-    const { data: response, error: requestError } = await supabase.functions.invoke('mwiseco-admin-api', {
-      body: {
-        action: 'deactivate_teacher_profile',
-        payload: {
-          teacher_id: deleteId,
-          reason: 'Deactivated from Secretary staff management',
+    try {
+      const { data: response, error: requestError } = await supabase.functions.invoke('mwiseco-admin-api', {
+        body: {
+          action: 'deactivate_teacher_profile',
+          payload: {
+            teacher_id: deleteId,
+            reason: 'Deactivated from Secretary staff management',
+          },
         },
-      },
-    })
+      })
 
-    if (!requestError && response?.ok && !response?.error) {
-      setProfiles(current => current.filter(profile => profile.id !== deleteId))
-      showToast('Akaunti imezimwa. Historia ya mwalimu imehifadhiwa bila kufuta rekodi zake.', 'success')
-    } else {
-      showToast('Kosa: ' + (response?.error || requestError?.message || 'Imeshindikana kuzima akaunti.'), 'error')
+      if (!requestError && response?.ok && !response?.error) {
+        setProfiles(current => current.filter(profile => profile.id !== deleteId))
+        showToast('Akaunti imezimwa. Historia ya mwalimu imehifadhiwa bila kufuta rekodi zake.', 'success')
+      } else {
+        setDiagnostic(createDiagnostic(
+          response?.error || requestError || new Error('Imeshindikana kuzima akaunti ya mwalimu.'),
+          {
+            module: 'Walimu na Wasimamizi',
+            action: 'Kuzima akaunti ya mwalimu',
+          },
+        ))
+      }
+    } catch (error) {
+      setDiagnostic(createDiagnostic(error, {
+        module: 'Walimu na Wasimamizi',
+        action: 'Kuzima akaunti ya mwalimu',
+      }))
+    } finally {
+      setIsDeleting(false)
+      setDeleteId(null)
     }
-
-    setIsDeleting(false)
-    setDeleteId(null)
   }
 
   // Filter
@@ -232,6 +306,10 @@ export default function ProfilesList() {
             </svg>
             <span className="text-sm font-medium">{toast.message}</span>
           </div>
+        )}
+
+        {diagnostic && !isModalOpen && (
+          <DiagnosticAlert diagnostic={diagnostic} onDismiss={() => setDiagnostic(null)} />
         )}
 
         {/* Header Banner - Cyan Theme */}
@@ -492,6 +570,12 @@ export default function ProfilesList() {
               </div>
             </div>
             
+            {diagnostic && isModalOpen && (
+              <div className="px-6 pt-4">
+                <DiagnosticAlert diagnostic={diagnostic} onDismiss={() => setDiagnostic(null)} />
+              </div>
+            )}
+
             <form onSubmit={handleSave} className="p-6 space-y-4 max-h-[70vh] overflow-y-auto">
               {/* Picha Preview */}
               <div className="flex items-center gap-4">
@@ -560,7 +644,7 @@ export default function ProfilesList() {
                     className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-400 focus:bg-white outline-none text-sm transition-all" 
                     placeholder="Physics" 
                   />
-                  <button type="button" disabled={!subject.trim()} onClick={async () => { try { setSubjectEn(await translatePublicText(subject, 'sw', 'en')); showToast('Somo limetafsiriwa', 'success'); } catch (err) { showToast('Translation imeshindwa: ' + (err instanceof Error ? err.message : String(err)), 'error'); } }} className="mt-3 px-3 py-2 rounded-lg bg-cyan-600 text-white text-xs font-semibold disabled:opacity-50">Tafsiri somo kwenda English</button>
+                  <button type="button" disabled={!subject.trim()} onClick={async () => { try { setSubjectEn(await translatePublicText(subject, 'sw', 'en')); showToast('Somo limetafsiriwa', 'success'); } catch (err) { setDiagnostic(createDiagnostic(err, { module: 'Tafsiri ya somo', action: 'Kutafsiri jina la somo' })); } }} className="mt-3 px-3 py-2 rounded-lg bg-cyan-600 text-white text-xs font-semibold disabled:opacity-50">Tafsiri somo kwenda English</button>
                   <label className="block text-xs font-bold text-slate-700 mt-3 mb-1.5 uppercase tracking-widest">Subject (English)</label>
                   <input type="text" value={subjectEn} onChange={(e) => setSubjectEn(e.target.value)} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm" placeholder="Subject in English" />
                 </div>
@@ -576,7 +660,7 @@ export default function ProfilesList() {
                   placeholder="Maelezo mafupi kuhusu mwalimu..."
                 ></textarea>
                 <p className="text-[10px] text-slate-400 mt-1.5">{bio.length} herufi</p>
-                <button type="button" disabled={!bio.trim()} onClick={async () => { try { setBioEn(await translatePublicText(bio, 'sw', 'en')); showToast('Wasifu umetafsiriwa', 'success'); } catch (err) { showToast('Translation imeshindwa: ' + (err instanceof Error ? err.message : String(err)), 'error'); } }} className="mt-4 mb-2 px-3 py-2 rounded-lg bg-cyan-600 text-white text-xs font-semibold disabled:opacity-50">Tafsiri wasifu kwenda English</button>
+                <button type="button" disabled={!bio.trim()} onClick={async () => { try { setBioEn(await translatePublicText(bio, 'sw', 'en')); showToast('Wasifu umetafsiriwa', 'success'); } catch (err) { setDiagnostic(createDiagnostic(err, { module: 'Tafsiri ya wasifu', action: 'Kutafsiri wasifu wa mwalimu' })); } }} className="mt-4 mb-2 px-3 py-2 rounded-lg bg-cyan-600 text-white text-xs font-semibold disabled:opacity-50">Tafsiri wasifu kwenda English</button>
                 <label className="block text-xs font-bold text-slate-700 mt-4 mb-1.5 uppercase tracking-widest">Biography (English)</label>
                 <textarea value={bioEn} onChange={(e) => setBioEn(e.target.value)} rows={3} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm" placeholder="Write the teacher biography in English..."></textarea>
               </div>
