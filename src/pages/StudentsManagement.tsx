@@ -1,6 +1,8 @@
 /* eslint-disable react-hooks/set-state-in-effect */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import AppLayout from '../components/layout/AppLayout'
+import DiagnosticAlert from '../components/diagnostics/DiagnosticAlert'
+import { createDiagnostic, type AppDiagnostic } from '../lib/diagnostics'
 import { supabase } from '../lib/supabase'
 import * as XLSX from 'xlsx'
 
@@ -41,7 +43,15 @@ export default function StudentsManagement() {
   const [progressionBusy, setProgressionBusy] = useState(false)
   const [loading, setLoading] = useState(true)
   const [message, setMessage] = useState('')
-  const [error, setError] = useState('')
+  const [error, setErrorState] = useState('')
+  const [diagnostic, setDiagnostic] = useState<AppDiagnostic | null>(null)
+  const setError = (value: string) => {
+    setErrorState(value)
+    setDiagnostic(value ? createDiagnostic(new Error(value), {
+      module: 'Usimamizi wa wanafunzi',
+      action: 'Kusoma, kuingiza au kubadilisha taarifa za mwanafunzi',
+    }) : null)
+  }
   const [activeService, setActiveService] = useState<'single'|'excel'|'roster'|'progression'|null>(null)
   const [rosterSearch, setRosterSearch] = useState('')
   const [rosterFormFilter, setRosterFormFilter] = useState('all')
@@ -473,7 +483,7 @@ export default function StudentsManagement() {
         </div>
       </header>
 
-      {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800"><b>Kuna tatizo:</b> {error}</div>}
+      {diagnostic && <DiagnosticAlert diagnostic={diagnostic} onDismiss={() => { setErrorState(''); setDiagnostic(null) }} />}
       {message && <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">{message}</div>}
 
       <section>
