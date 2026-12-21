@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import AppLayout from '../components/layout/AppLayout'
+import DiagnosticAlert from '../components/diagnostics/DiagnosticAlert'
+import { createDiagnostic, type AppDiagnostic } from '../lib/diagnostics'
 import { supabase } from '../lib/supabase'
 
 type FormRow={id:string;name:string}
@@ -26,7 +28,12 @@ export default function ResultsRequests(){
  const [maxMarks,setMaxMarks]=useState('100')
  const [gradeA]=useState('75'),[gradeB]=useState('65'),[gradeC]=useState('45'),[gradeD]=useState('30')
  const [allocations,setAllocations]=useState<AllocationMap>({})
- const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('')
+ const [busy,setBusy]=useState(false),[error,setErrorState]=useState(''),[notice,setNotice]=useState('')
+ const [diagnostic,setDiagnostic]=useState<AppDiagnostic|null>(null)
+ const setError=(value:string)=>{
+  setErrorState(value)
+  setDiagnostic(value?createDiagnostic(new Error(value),{module:'Matokeo na maombi',action:'Kuandaa au kutuma ombi la matokeo'}):null)
+ }
  const examTypes=['Midterm','Terminal','Midannual','Annual','Mock','Other']
  const form=forms.find(f=>f.id===formId)
 
@@ -187,7 +194,7 @@ export default function ResultsRequests(){
 
  return <AppLayout><div className="mx-auto max-w-6xl space-y-5">
   <header className="rounded-2xl bg-gradient-to-r from-indigo-950 to-blue-900 p-6 text-white"><p className="text-xs uppercase tracking-widest text-blue-200">Examination Workflow</p><h1 className="mt-2 text-2xl font-bold">Maombi ya Matokeo</h1><p className="mt-1 text-sm text-blue-100">Chagua kidato na mwaka; mfumo utaonyesha wanafunzi wote, masomo na idadi ya wanafunzi kwa kila somo.</p></header>
-  {error&&<p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}{notice&&<p className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}
+  {diagnostic&&<DiagnosticAlert diagnostic={diagnostic} onDismiss={()=>{setErrorState('');setDiagnostic(null)}}/>}{notice&&<p className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}
   <section className="rounded-2xl border bg-white p-5 shadow-sm space-y-4">
    <div className="grid gap-3 sm:grid-cols-2">
     <label className="text-sm font-semibold">Kidato<select className="mt-1 w-full rounded-lg border p-3" value={formId} onChange={e=>setFormId(e.target.value)}><option value="">Chagua kidato</option>{forms.map(f=><option key={f.id} value={f.id}>{f.name}</option>)}</select></label>
