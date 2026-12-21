@@ -21,6 +21,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const location = useLocation()
   const email = localStorage.getItem('mwiseco_email')
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
+  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({
+    'Menyu Kuu': true,
+    'Walimu na Uingizaji wa Matokeo': true,
+    'Usimamizi': true,
+  })
 
   const handleLogout = () => {
     signOut(); window.location.href = '/login'
@@ -56,6 +61,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       items: [
         { name: 'Malipo na Subscription', path: '/dashboard/payments', icon: Icons.results },
         { name: 'Matokeo', path: '/dashboard/results', icon: Icons.results },
+        { name: 'Vituo vya Mitihani', path: '/dashboard/exam-centres', icon: Icons.results },
         { name: 'Academic Analytics', path: '/dashboard/academic-analytics', icon: Icons.reports },
         { name: 'Ripoti', path: '/dashboard/reports', icon: Icons.reports },
         { name: 'Wanafunzi', path: '/dashboard/students', icon: Icons.profiles },
@@ -74,7 +80,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     if (location.pathname === '/dashboard/examinations') return 'Maendeleo ya Upakiaji wa Matokeo'
     if (location.pathname === '/dashboard/teacher-performance') return 'Teacher Performance'
     if (location.pathname === '/dashboard/backup') return 'Backup na Storage'
-    const current = allItems.find(item => item.path === location.pathname)
+    const current = allItems.find(item => location.pathname === item.path || (item.path !== '/dashboard' && location.pathname.startsWith(`${item.path}/`)))
     return current?.name || 'Dashibodi'
   }
 
@@ -92,42 +98,57 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           <p className="text-[10px] text-blue-300/80 uppercase tracking-widest font-semibold">Secretary Panel</p>
         </div>
       </div>
-      <nav className="flex-1 overflow-y-auto py-3 px-3">
-        {menuGroups.map((group) => (
-          <div key={group.label} className="mb-4">
-            <p className="px-3 mb-2 text-[9px] uppercase tracking-widest text-blue-300/50 font-bold">{group.label}</p>
-            <div className="space-y-1">
-              {group.items.map((item) => {
-                const isActive = location.pathname === item.path
-                const isAlwaysAvailable = item.path === '/dashboard' || item.path === '/dashboard/payments'
-                const isLocked = !hasActiveSubscription && !isAlwaysAvailable
-                const itemClass = `group relative flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 ${isLocked ? 'cursor-not-allowed text-blue-200/35 opacity-60' : isActive ? 'bg-gradient-to-r from-blue-600/90 to-blue-500/80 text-white shadow-lg shadow-blue-900/50' : 'text-blue-200/80 hover:bg-white/5 hover:text-white hover:translate-x-0.5'}`
-                const itemContent = (
-                  <>
-                    {isActive && !isLocked && <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-6 bg-gradient-to-b from-cyan-400 to-blue-500 rounded-r-full"></span>}
-                    <span className={`transition-transform duration-200 ${isLocked ? 'text-blue-300/30' : isActive ? 'text-white' : 'text-blue-300/70 group-hover:text-cyan-300 group-hover:scale-110'}`}>{item.icon}</span>
-                    <span className="flex-1">{item.name}</span>
-                    {isLocked ? (
-                      <span className="flex items-center gap-1 text-[10px] font-semibold text-amber-300/70" aria-label="Imefungwa">
-                        <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="5" y="10" width="14" height="11" rx="2" strokeWidth="2"/><path d="M8 10V7a4 4 0 118 0v3" strokeWidth="2" strokeLinecap="round"/></svg>
-                        <span>Imefungwa</span>
-                      </span>
-                    ) : isActive && <span className="w-1.5 h-1.5 rounded-full bg-cyan-300 animate-pulse"></span>}
-                  </>
-                )
-                return isLocked ? (
-                  <div key={item.path} aria-disabled="true" title="Lipa kifurushi ili kufungua menyu hii" className={itemClass}>
-                    {itemContent}
-                  </div>
-                ) : (
-                  <Link key={item.path} to={item.path} onClick={() => setIsSidebarOpen(false)} className={itemClass}>
-                    {itemContent}
-                  </Link>
-                )
-              })}
-            </div>
-          </div>
-        ))}
+      <nav aria-label="Menyu ya mfumo" className="flex-1 overflow-y-auto py-3 px-2.5 sm:px-3">
+        {menuGroups.map((group, groupIndex) => {
+          const isExpanded = expandedGroups[group.label] ?? true
+          const groupId = `menu-group-${groupIndex}`
+          return (
+            <section key={group.label} className="mb-3">
+              <button
+                type="button"
+                aria-expanded={isExpanded}
+                aria-controls={groupId}
+                onClick={() => setExpandedGroups(current => ({ ...current, [group.label]: !isExpanded }))}
+                className="flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-[10px] font-bold uppercase tracking-[0.12em] text-blue-300/65 transition-colors hover:bg-white/5 hover:text-blue-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+              >
+                <span>{group.label}</span>
+                <svg className={`h-3.5 w-3.5 shrink-0 transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`} viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                  <path d="m5 7.5 5 5 5-5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </button>
+              <div id={groupId} hidden={!isExpanded} className="mt-1 space-y-1">
+                {group.items.map((item) => {
+                  const isActive = location.pathname === item.path || (item.path !== '/dashboard' && location.pathname.startsWith(`${item.path}/`))
+                  const isAlwaysAvailable = item.path === '/dashboard' || item.path === '/dashboard/payments'
+                  const isLocked = !hasActiveSubscription && !isAlwaysAvailable
+                  const itemClass = `group relative flex min-h-10 items-center gap-3 rounded-lg px-3 py-2 text-[13px] font-medium transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${isLocked ? 'cursor-not-allowed text-blue-200/35 opacity-60' : isActive ? 'bg-blue-500/20 text-white ring-1 ring-inset ring-blue-400/30 shadow-sm shadow-blue-950/30' : 'text-blue-100/75 hover:bg-white/[0.07] hover:text-white'}`
+                  const itemContent = (
+                    <>
+                      {isActive && !isLocked && <span className="absolute inset-y-2 left-0 w-0.5 rounded-full bg-cyan-300" />}
+                      <span className={`shrink-0 transition-colors ${isLocked ? 'text-blue-300/30' : isActive ? 'text-cyan-200' : 'text-blue-300/70 group-hover:text-cyan-200'}`}>{item.icon}</span>
+                      <span className="min-w-0 flex-1 leading-5">{item.name}</span>
+                      {isLocked ? (
+                        <span className="flex shrink-0 items-center gap-1 text-[9px] font-semibold text-amber-200/70" aria-label="Imefungwa">
+                          <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2" strokeWidth="2"/><path d="M8 10V7a4 4 0 118 0v3" strokeWidth="2" strokeLinecap="round"/></svg>
+                          <span>Imefungwa</span>
+                        </span>
+                      ) : isActive && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-cyan-300" />}
+                    </>
+                  )
+                  return isLocked ? (
+                    <div key={item.path} aria-disabled="true" title="Lipa kifurushi ili kufungua menyu hii" className={itemClass}>
+                      {itemContent}
+                    </div>
+                  ) : (
+                    <Link key={item.path} to={item.path} onClick={() => setIsSidebarOpen(false)} aria-current={isActive ? 'page' : undefined} className={itemClass}>
+                      {itemContent}
+                    </Link>
+                  )
+                })}
+              </div>
+            </section>
+          )
+        })}
       </nav>
       <div className="relative p-3 border-t border-white/10 space-y-3">
         <div className="flex items-center gap-3 p-2.5 rounded-xl bg-white/5 border border-white/10">
@@ -152,7 +173,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         <div className="fixed inset-0 z-50 flex md:hidden">
           <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm animate-fade-in" onClick={() => setIsSidebarOpen(false)}></div>
           <div className="relative w-72 h-full animate-slide-in shadow-2xl">
-            <button onClick={() => setIsSidebarOpen(false)} className="absolute top-4 right-4 z-10 rounded-full bg-white/10 p-2 hover:bg-white/20">{Icons.dashboard}</button>
+            <button type="button" aria-label="Funga menyu" onClick={() => setIsSidebarOpen(false)} className="absolute top-4 right-4 z-10 rounded-full bg-white/10 p-2 text-white hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"><svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" strokeWidth="2" strokeLinecap="round"/></svg></button>
             {sidebarContent}
           </div>
         </div>
@@ -160,7 +181,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         <header className="bg-white border-b border-slate-200 px-4 sm:px-6 py-4 flex items-center justify-between shadow-sm">
           <div className="flex items-center gap-3">
-            <button onClick={() => setIsSidebarOpen(true)} className="md:hidden p-2 rounded-lg hover:bg-slate-100">{Icons.dashboard}</button>
+            <button type="button" aria-label="Fungua menyu" aria-expanded={isSidebarOpen} onClick={() => setIsSidebarOpen(true)} className="md:hidden rounded-lg p-2 text-slate-600 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">{Icons.dashboard}</button>
             <div>
               <h2 className="text-lg font-semibold text-slate-800">{getPageTitle()}</h2>
               <p className="text-xs text-slate-500 hidden sm:block">Mwisho wa Shamba Secondary School</p>
