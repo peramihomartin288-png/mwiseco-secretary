@@ -1,0 +1,46 @@
+name: Supabase Keep Alive
+
+on:
+  schedule:
+    # Three real, read-only database requests per day (UTC).
+    - cron: "13 */8 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-keep-alive
+  cancel-in-progress: false
+
+jobs:
+  keep-alive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check Supabase with a read-only database query
+        shell: bash
+        env:
+          SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          set -euo pipefail
+
+          if [[ -z "${SUPABASE_URL:-}" || -z "${SUPABASE_ANON_KEY:-}" ]]; then
+            echo "::error::Missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY repository secrets."
+            exit 1
+          fi
+
+          BASE_URL="${SUPABASE_URL%/}"
+
+          # Read only one public announcement ID; never print database response data.
+          # This is a real PostgREST query, not just a ping to the project hostname.
+          curl --fail --silent --show-error \
+            --retry 2 --retry-delay 5 --max-time 30 \
+            -H "apikey: ${SUPABASE_ANON_KEY}" \
+            -H "Authorization: Bearer ${SUPABASE_ANON_KEY}" \
+            -H "Accept: application/json" \
+            "${BASE_URL}/rest/v1/announcements?select=id&limit=1" \
+            --output /dev/null
+
+          echo "Supabase read-only database check succeeded at $(date -u +'%Y-%m-%dT%H:%M:%SZ')."
