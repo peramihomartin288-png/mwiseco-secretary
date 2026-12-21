@@ -203,6 +203,23 @@ export function createDiagnostic(
     recommendedAction = 'Usirudie mara nyingi mfululizo. Hakiki kama kitendo hakikuhifadhiwa tayari, kisha jaribu tena.'
   }
 
+  if (severity === 'warning' && message.includes('jina kamili')) {
+    title = 'Jina la mwalimu halijaingizwa'
+    summary = 'Huwezi kuhifadhi fomu mpaka sehemu ya Jina Kamili ijazwe.'
+    probableCause = 'Sehemu ya Jina Kamili imeachwa wazi.'
+    recommendedAction = 'Andika jina kamili la mwalimu kisha ujaribu kuhifadhi tena.'
+  } else if (severity === 'warning' && message.includes('si picha')) {
+    title = 'Faili ulilochagua si picha'
+    summary = 'Faili hili haliwezi kutumika kama picha ya mwalimu.'
+    probableCause = 'Aina ya faili haijaripotiwa kama picha.'
+    recommendedAction = 'Chagua faili la picha kama JPG au PNG.'
+  } else if (severity === 'warning' && message.includes('2mb')) {
+    title = 'Picha imezidi ukubwa unaoruhusiwa'
+    summary = 'Picha ya mwalimu lazima iwe na ukubwa usiozidi 2MB.'
+    probableCause = 'Faili ulilochagua ni kubwa kuliko kiwango cha juu cha 2MB.'
+    recommendedAction = 'Punguza ukubwa wa picha au chagua picha ndogo kisha ujaribu tena.'
+  }
+
   return {
     id: referenceId(),
     severity,
