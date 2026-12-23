@@ -762,7 +762,7 @@ export default function ViewResultDetails() {
                       </div>
                       <input
                         type="text"
-                        placeholder={isNecta ? "Tafuta namba ya mtihani..." : "Tafuta jina la mwanafunzi..."}
+                        placeholder={isNecta ? "Tafuta jina au namba ya mtihani..." : "Tafuta jina la mwanafunzi..."}
                         value={searchTerm}
                         onChange={(e) => setSearchTerm(e.target.value)}
                         className="w-full pl-10 pr-10 py-2 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-400 transition-all"
@@ -822,7 +822,7 @@ export default function ViewResultDetails() {
                         <th className="px-4 py-3 text-[10px] font-black text-white uppercase tracking-widest text-left">
                           {isNecta ? 'Namba ya Mtihani' : 'Namba'}
                         </th>
-                        {!isNecta && <th className="px-4 py-3 text-[10px] font-black text-white uppercase tracking-widest text-left">Jina la Mwanafunzi</th>}
+                        <th className="px-4 py-3 text-[10px] font-black text-white uppercase tracking-widest text-left">Jina la Mwanafunzi</th>
                         <th className="px-4 py-3 text-[10px] font-black text-white uppercase tracking-widest">Jinsia</th>
                         <th className="px-4 py-3 text-[10px] font-black text-white uppercase tracking-widest">Points</th>
                         <th className="px-4 py-3 text-[10px] font-black text-white uppercase tracking-widest">Division</th>
@@ -848,18 +848,18 @@ export default function ViewResultDetails() {
                             <td className="px-4 py-3 font-mono font-bold text-black text-xs whitespace-nowrap">
                               {isNecta ? (s.exam_number || s.student_number || '—') : (s.student_number || '—')}
                             </td>
-                            {!isNecta && <td className="px-4 py-3 font-semibold text-slate-800 text-xs">
-                              {isRowEditing ? (
-                                <input 
-                                  type="text" 
-                                  value={studentForm.student_name} 
-                                  onChange={e => setStudentForm({...studentForm, student_name: e.target.value})} 
+                            <td className="px-4 py-3 font-semibold text-slate-800 text-xs">
+                              {!isNecta && isRowEditing ? (
+                                <input
+                                  type="text"
+                                  value={studentForm.student_name}
+                                  onChange={e => setStudentForm({...studentForm, student_name: e.target.value})}
                                   className="w-full text-xs bg-white border border-slate-200 rounded-md px-2 py-1 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-400 outline-none"
                                 />
                               ) : (
                                 s.student_name || '—'
                               )}
-                            </td>}
+                            </td>
                             <td className="px-4 py-3">
                               {isRowEditing ? (
                                 <select 
