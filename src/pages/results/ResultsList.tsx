@@ -192,17 +192,17 @@ export default function ResultsList() {
             .summary tr:nth-child(2) td{background:#f7f5df;color:#241b38;font-weight:400;text-align:left}
             .summary tr:nth-child(3) th{background:#f7f5df;color:#241b38}
             .summary tr:last-child td{background:#f7f5df;font-weight:400;color:#241b38}
-            .candidate-list{width:100%}
+            .candidate-list{width:100%;table-layout:fixed}
             .candidate-list th{background:#f7f5df;color:#241b38;font-size:10px;font-weight:400}
             .candidate-list td{background:#fffde8;color:#241b38;font-size:9px;padding:2px 3px}
             .candidate-list tr:nth-child(even) td{background:#f8f5dc}
-            .candidate-list .cno{width:13%;text-align:left;white-space:nowrap}
+            .candidate-list .cno{width:15%;text-align:left;white-space:normal;overflow-wrap:anywhere}
             .candidate-list .cno strong,.candidate-list .cno span{display:block;font-weight:400}
             .candidate-list .cno span{font-size:8px;text-transform:uppercase}
-            .candidate-list td:nth-child(2){width:5%}
-            .candidate-list td:nth-child(3){width:7%}
-            .candidate-list td:nth-child(4){width:6%}
-            .candidate-list .detailed-subjects{text-align:left;font-size:8.5px;overflow-wrap:anywhere}
+            .candidate-list th:nth-child(2),.candidate-list td:nth-child(2){width:5%}
+            .candidate-list th:nth-child(3),.candidate-list td:nth-child(3){width:6%}
+            .candidate-list th:nth-child(4),.candidate-list td:nth-child(4){width:6%}
+            .candidate-list th:nth-child(5),.candidate-list td:nth-child(5){width:68%}.candidate-list .detailed-subjects{text-align:left;font-size:8.5px;overflow-wrap:anywhere}
             .meta{text-align:center;margin:8px 0 12px;color:#321044;font-size:8px}
             .print{margin:14px auto;display:block;padding:11px 22px;background:#6b087b;color:#fff;border:0;border-radius:0;font-weight:700;font-size:12px}
             @media screen{body{padding:8px 10px;background:#add8e6}.report-head,.summary,.candidate-list{background:#add8e6}}
