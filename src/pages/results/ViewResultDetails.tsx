@@ -67,36 +67,45 @@ export default function ViewResultDetails() {
       }
       let enrichedResults = results || []
 
-      // NECTA stores CNO in results_necta.exam_number, while the official
-      // candidate names live in the school registry (students.full_name).
-      // Match by the exact student number; do not filter registry academic_year
-      // because the 2026 NECTA candidates are in the 2027 active registry cohort.
-      if (isNecta && enrichedResults.length > 0) {
+      // FTNA 2026 candidate names must come from the Form Two Mock 2026
+      // results, not the current student registry (which may contain promoted
+      // Form Three records or later cohort names).
+      if (isNecta && examType === 'FTNA' && year === '2026' && enrichedResults.length > 0) {
         const candidateNumbers = enrichedResults
           .map((row: any) => String(row.exam_number || row.student_number || '').trim())
           .filter(Boolean)
-        const registryByNumber = new Map<string, string>()
+        const mockNameByNumber = new Map<string, string>()
+
         for (let offset = 0; offset < candidateNumbers.length; offset += 100) {
           const numberChunk = candidateNumbers.slice(offset, offset + 100)
-          const { data: registryRows, error: registryError } = await supabase
-            .from('students')
-            .select('student_number,full_name')
+          const { data: mockRows, error: mockError } = await supabase
+            .from('results_school')
+            .select('student_number,student_name')
+            .eq('exam_type', 'Mock')
+            .eq('form', 'Form 2')
+            .eq('year', '2026')
             .in('student_number', numberChunk)
-          if (registryError) {
-            console.error('NECTA candidate-name lookup failed:', registryError)
-            showToast('Majina ya watahiniwa hayakuweza kusomwa kutoka sajili: ' + registryError.message, 'error')
+
+          if (mockError) {
+            console.error('FTNA 2026 Form Two Mock name lookup failed:', mockError)
+            showToast('Majina ya Mock Form Two 2026 hayakuweza kusomwa: ' + mockError.message, 'error')
             break
           }
-          for (const row of registryRows || []) {
-            registryByNumber.set(String(row.student_number).trim(), String(row.full_name || '').trim())
+
+          for (const row of mockRows || []) {
+            const number = String(row.student_number || '').trim()
+            const name = String(row.student_name || '').trim()
+            if (number && name) mockNameByNumber.set(number, name)
           }
         }
+
         enrichedResults = enrichedResults.map((row: any) => {
           const number = String(row.exam_number || row.student_number || '').trim()
-          const registryName = registryByNumber.get(number) || ''
+          const mockName = mockNameByNumber.get(number) || ''
           return {
             ...row,
-            student_name: String(row.student_name || row.full_name || row.name || registryName).trim(),
+            // Prefer the verified Mock 2026 name over any stale name in FTNA.
+            student_name: mockName,
           }
         })
       }
