@@ -40,23 +40,39 @@ export default function ViewResultDetails() {
 
   const fetchData = async () => {
     setLoading(true)
-    let centreQuery = supabase.from('exam_centres').select('*')
-      .eq('school_number', schoolNumber).eq('exam_type', examType).eq('year', year)
-    if (!isNecta && form) centreQuery = centreQuery.eq('form', form)
-    const { data: centre, error: centreError } = await centreQuery.maybeSingle()
-    if (centreError) showToast('Imeshindikana kusoma muhtasari: ' + centreError.message, 'error')
-    if (centre) { setCentreData(centre); setEditCentre(centre) }
+    try {
+      let centreQuery = supabase.from('exam_centres').select('*')
+        .eq('school_number', schoolNumber).eq('exam_type', examType).eq('year', year)
+      if (!isNecta && form) centreQuery = centreQuery.eq('form', form)
+      const { data: centre, error: centreError } = await centreQuery.maybeSingle()
+      if (centreError) {
+        console.error('Results centre summary query failed:', centreError)
+        showToast('Imeshindikana kusoma muhtasari: ' + centreError.message, 'error')
+      }
+      setCentreData(centre || null)
+      setEditCentre(centre || {})
 
-    let resultsQuery = supabase.from(tableName).select('*').eq('exam_type', examType).eq('year', year)
-    if (!isNecta) {
-      if (form) resultsQuery = resultsQuery.eq('form', form)
-      resultsQuery = resultsQuery.like('student_number', `${schoolNumber}/%`)
+      let resultsQuery = supabase.from(tableName).select('*').eq('exam_type', examType).eq('year', year)
+      if (!isNecta) {
+        if (form) resultsQuery = resultsQuery.eq('form', form)
+        resultsQuery = resultsQuery.like('student_number', `${schoolNumber}/%`)
+      }
+      const { data: results, error: resultsError } = await resultsQuery
+        .order(isNecta ? 'exam_number' : 'student_name', { ascending: true })
+      if (resultsError) {
+        console.error('Results candidates query failed:', resultsError)
+        showToast('Imeshindikana kupakia orodha ya wanafunzi: ' + resultsError.message, 'error')
+        setStudents([])
+        return
+      }
+      setStudents(sortGirlsFirst(results || []))
+    } catch (error) {
+      console.error('Unexpected error while loading results:', error)
+      showToast('Hitilafu imetokea wakati wa kupakia matokeo. Tafadhali jaribu tena.', 'error')
+      setStudents([])
+    } finally {
+      setLoading(false)
     }
-    const { data: results, error: resultsError } = await resultsQuery
-      .order(isNecta ? 'exam_number' : 'student_name', { ascending: true })
-    if (resultsError) showToast('Imeshindikana kupakia orodha ya wanafunzi: ' + resultsError.message, 'error')
-    setStudents(sortGirlsFirst(results || []))
-    setLoading(false)
   }
 
   useEffect(() => { fetchData() }, [schoolNumber, examType, year, form])
@@ -146,6 +162,9 @@ export default function ViewResultDetails() {
     const grade = String(value ?? '').split('|')[0].trim().toUpperCase()
     return ({ A: 1, B: 2, C: 3, D: 4, F: 5 } as Record<string, number>)[grade] ?? null
   }
+
+  // Define this before building nectaSubjects: the mapping executes immediately.
+  const displaySubjectName = (subject: string) => subject.trim().toUpperCase() === 'HISTORIA' ? 'HISTORY' : subject.toUpperCase()
   const nectaSubjects = Array.from(new Set<string>(students.flatMap(student =>
     student.subjects && typeof student.subjects === 'object' && !Array.isArray(student.subjects)
       ? Object.keys(student.subjects) : []
@@ -186,7 +205,6 @@ export default function ViewResultDetails() {
     return Object.entries(subjects).map(([key, val]) => ({ subject: key, grade: val as string }))
   }
 
-  const displaySubjectName = (subject: string) => subject.trim().toUpperCase() === 'HISTORIA' ? 'HISTORY' : subject.toUpperCase()
 
   const getGradeColor = (grade: string) => {
     const g = grade?.split('|')[0].trim().toUpperCase()
