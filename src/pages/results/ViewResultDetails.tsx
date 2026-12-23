@@ -205,6 +205,92 @@ export default function ViewResultDetails() {
     return Object.entries(subjects).map(([key, val]) => ({ subject: key, grade: val as string }))
   }
 
+  // Print the complete NECTA candidate list. Include a name column only when
+  // at least one imported candidate record actually contains a name.
+  const handleDownloadNectaPdf = () => {
+    if (!isNecta || students.length === 0) {
+      showToast('Hakuna matokeo ya NECTA ya kupakua.', 'error')
+      return
+    }
+
+    const escapeHtml = (value: unknown) => String(value ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;')
+    const hasCandidateNames = students.some(student =>
+      String(student.student_name || student.full_name || student.name || '').trim() !== ''
+    )
+    const subjectNames = Array.from(new Set<string>(students.flatMap(student =>
+      student.subjects && typeof student.subjects === 'object' && !Array.isArray(student.subjects)
+        ? Object.keys(student.subjects) : []
+    ))).sort()
+    const headers = [
+      '#',
+      'EXAMINATION NUMBER',
+      ...(hasCandidateNames ? ['CANDIDATE NAME'] : []),
+      'SEX',
+      'POINTS',
+      'DIVISION',
+      ...subjectNames,
+    ]
+    const rows = students.map((student, index) => {
+      const cells = [
+        String(index + 1),
+        escapeHtml(student.exam_number || student.student_number || '—'),
+        ...(hasCandidateNames ? [escapeHtml(student.student_name || student.full_name || student.name || '')] : []),
+        escapeHtml(student.sex || '—'),
+        escapeHtml(student.points ?? '—'),
+        escapeHtml(student.division || '—'),
+        ...subjectNames.map(subject => escapeHtml(student.subjects?.[subject] ?? '—')),
+      ]
+      return '<tr>' + cells.map(cell => '<td>' + cell + '</td>').join('') + '</tr>'
+    }).join('')
+
+    const printWindow = window.open('', '_blank')
+    if (!printWindow) {
+      showToast('Ruhusu pop-up kwenye browser ili kupakua PDF.', 'error')
+      return
+    }
+
+    const fileName = `${schoolNumber || 'NECTA'}-${examType || 'RESULTS'}-${year || ''}`
+    printWindow.document.open()
+    printWindow.document.write(`<!doctype html>
+      <html><head><meta charset="utf-8"><title>${escapeHtml(fileName)}</title>
+      <style>
+        @page{size:A4 landscape;margin:12mm}
+        *{box-sizing:border-box}
+        body{font-family:Arial,sans-serif;color:#111;margin:0;font-size:9px}
+        h1{text-align:center;font-size:17px;margin:0 0 5px}
+        .meta{text-align:center;font-size:10px;margin:0 0 12px}
+        .summary{display:flex;gap:18px;justify-content:center;margin:0 0 12px;font-size:10px}
+        table{width:100%;border-collapse:collapse}
+        th,td{border:1px solid #333;padding:4px 5px;text-align:center;vertical-align:middle}
+        th{background:#e5e7eb;font-weight:700}
+        tbody tr:nth-child(even){background:#f3f4f6}
+        td:nth-child(2){white-space:nowrap}
+        .note{margin-top:8px;font-size:8px;color:#555}
+        @media print{thead{display:table-header-group}tr{break-inside:avoid}}
+      </style></head><body>
+      <h1>${escapeHtml(examType)} ${escapeHtml(year)} EXAMINATION RESULTS</h1>
+      <p class="meta">EXAMINATION CENTRE: ${escapeHtml(schoolNumber)}</p>
+      <div class="summary">
+        <span>TOTAL CANDIDATES: <b>${students.length}</b></span>
+        <span>DIV I: <b>${nectaDivisions.I}</b></span>
+        <span>DIV II: <b>${nectaDivisions.II}</b></span>
+        <span>DIV III: <b>${nectaDivisions.III}</b></span>
+        <span>DIV IV: <b>${nectaDivisions.IV}</b></span>
+        <span>DIV 0: <b>${nectaDivisions['0']}</b></span>
+        <span>GPA: <b>${escapeHtml(nectaGpa)}</b></span>
+      </div>
+      <table><thead><tr>${headers.map(header => '<th>' + escapeHtml(header) + '</th>').join('')}</tr></thead>
+      <tbody>${rows}</tbody></table>
+      <p class="note">Candidate names are shown only when names are available in the imported NECTA results.</p>
+      <script>window.onload=()=>setTimeout(()=>window.print(),300);</script>
+      </body></html>`)
+    printWindow.document.close()
+  }
 
   const getGradeColor = (grade: string) => {
     const g = grade?.split('|')[0].trim().toUpperCase()
@@ -542,6 +628,16 @@ export default function ViewResultDetails() {
                       {filteredStudents.length}
                     </span>
                   </div>
+                  {isNecta && (
+                    <button
+                      type="button"
+                      onClick={handleDownloadNectaPdf}
+                      disabled={students.length === 0}
+                      className="inline-flex items-center justify-center gap-2 rounded-lg bg-indigo-700 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-indigo-800 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      ⬇ Pakua Matokeo PDF
+                    </button>
+                  )}
                 </div>
 
                 {!isEditing && (
