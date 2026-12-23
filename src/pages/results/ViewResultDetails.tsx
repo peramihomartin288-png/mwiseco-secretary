@@ -230,7 +230,7 @@ export default function ViewResultDetails() {
     )
 
     const subjectShortName = (subject: string) => {
-      const key = subject.trim().toLowerCase().replace(/[_-]+/g, ' ').replace(/\\s+/g, ' ')
+      const key = subject.trim().toLowerCase().replace(/[_-]+/g, ' ').replace(/\s+/g, ' ')
       const aliases: Record<string, string> = {
         'civics': 'CIV', 'history': 'HIST', 'historia': 'HIST',
         'geography': 'GEO', 'elimu ya dini ya kiislamu': 'EDK',
