@@ -306,15 +306,18 @@ export default function ViewResultDetails() {
         th,td{border:1.5px solid #000;padding:3px 2px;text-align:center;vertical-align:middle;font-weight:700;color:#000;background:#fff}
         .summary th,.summary td{padding:3px 4px}
         .candidate-list{width:100%;table-layout:fixed}
-        .candidate-list th{font-size:10px;font-weight:900}
-        .candidate-list td{font-size:9px;padding:2px 3px}
-        .candidate-list .cno{width:18%;text-align:left;overflow-wrap:anywhere}
+        .candidate-list th{font-size:9px;font-weight:900;padding:3px 1px;white-space:nowrap}
+        .candidate-list td{font-size:8px;padding:2px 2px;line-height:1.15}
+        .candidate-list th:nth-child(1),.candidate-list td:nth-child(1){width:15%;text-align:left}
+        .candidate-list th:nth-child(2),.candidate-list td:nth-child(2){width:5%;text-align:center}
+        .candidate-list th:nth-child(3),.candidate-list td:nth-child(3){width:6%;text-align:center}
+        .candidate-list th:nth-child(4),.candidate-list td:nth-child(4){width:6%;text-align:center}
+        .candidate-list th:nth-child(5),.candidate-list td:nth-child(5){width:68%}
+        .candidate-list .cno{overflow-wrap:anywhere;word-break:break-word}
         .candidate-list .cno strong,.candidate-list .cno span{display:block;font-weight:700}
-        .candidate-list .cno span{font-size:8px;text-transform:uppercase}
-        .candidate-list td:nth-child(2){width:6%}
-        .candidate-list td:nth-child(3){width:7%}
-        .candidate-list td:nth-child(4){width:7%}
-        .candidate-list .detailed-subjects{text-align:left;font-size:8.5px;overflow-wrap:anywhere}
+        .candidate-list .cno strong{font-size:7.5px}
+        .candidate-list .cno span{font-size:7px;text-transform:uppercase;line-height:1.1}
+        .candidate-list .detailed-subjects{text-align:left;font-size:8px;overflow-wrap:anywhere;word-break:normal}
         .meta{text-align:center;margin:8px 0 12px;font-size:8px}
         .print{margin:14px auto;display:block;padding:11px 22px;background:#000;color:#fff;border:0;font-weight:700;font-size:12px}
         @media print{.print,.print-help{display:none!important}html,body{background:#fff!important;color:#000!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}thead{display:table-header-group}tr{break-inside:avoid}*{box-shadow:none!important}}
@@ -330,7 +333,7 @@ export default function ViewResultDetails() {
         <tr><td>T</td>${divisions.map(div => '<td>' + total(div) + '</td>').join('')}</tr>
       </tbody></table>
       <h3> </h3>
-      <table class="candidate-list"><thead><tr>${['CNO','SEX','AGCT','DIV','DETAILED SUBJECTS'].map(header => '<th>' + header + '</th>').join('')}</tr></thead><tbody>${candidateRowsHtml}</tbody></table>
+      <table class="candidate-list"><colgroup><col style="width:15%"><col style="width:5%"><col style="width:6%"><col style="width:6%"><col style="width:68%"></colgroup><thead><tr>${['CNO','SEX','AGGT','DIV','DETAILED SUBJECTS'].map(header => '<th>' + header + '</th>').join('')}</tr></thead><tbody>${candidateRowsHtml}</tbody></table>
       <h3>Examination Centre Overall Performance</h3><table class="summary"><tbody>${overallHtml}</tbody></table>
       <h3>Examination Centre Division Performance</h3><table class="summary division-performance"><colgroup>${Array.from({length:11}, () => '<col>').join('')}</colgroup><tbody>${divisionHtml}</tbody></table>
       <h3>Examination Centre Subjects Performance</h3><table class="summary"><thead><tr>${['SUBJECT NAME','REG','SAT','NO-CA','W/HD','CLEAN','PASS','GPA','COMPETENCY LEVEL'].map(header => '<th>' + header + '</th>').join('')}</tr></thead><tbody>${subjectsHtml}</tbody></table>
