@@ -213,83 +213,149 @@ export default function ViewResultDetails() {
       return
     }
 
-    const escapeHtml = (value: unknown) => String(value ?? '')
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;')
+    const escapeHtml = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, char => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[char] || char))
+    const divisions = ['I', 'II', 'III', 'IV', '0']
+    const genders = ['F', 'M']
+    const count = (sex: string, division: string) => students.filter(student =>
+      String(student.sex || '').toUpperCase() === sex &&
+      String(student.division || '').toUpperCase() === division).length
+    const total = (division: string) => students.filter(student =>
+      String(student.division || '').toUpperCase() === division).length
+    const absentCandidates = students.filter(student =>
+      !student.division || ['ABS', 'ABSENT'].includes(String(student.division).toUpperCase())).length
     const hasCandidateNames = students.some(student =>
       String(student.student_name || student.full_name || student.name || '').trim() !== ''
     )
-    const subjectNames = Array.from(new Set<string>(students.flatMap(student =>
-      student.subjects && typeof student.subjects === 'object' && !Array.isArray(student.subjects)
-        ? Object.keys(student.subjects) : []
-    ))).sort()
-    const headers = [
-      '#',
-      'EXAMINATION NUMBER',
-      ...(hasCandidateNames ? ['CANDIDATE NAME'] : []),
-      'SEX',
-      'POINTS',
-      'DIVISION',
-      ...subjectNames,
-    ]
-    const rows = students.map((student, index) => {
-      const cells = [
-        String(index + 1),
-        escapeHtml(student.exam_number || student.student_number || '—'),
-        ...(hasCandidateNames ? [escapeHtml(student.student_name || student.full_name || student.name || '')] : []),
-        escapeHtml(student.sex || '—'),
-        escapeHtml(student.points ?? '—'),
-        escapeHtml(student.division || '—'),
-        ...subjectNames.map(subject => escapeHtml(student.subjects?.[subject] ?? '—')),
-      ]
-      return '<tr>' + cells.map(cell => '<td>' + cell + '</td>').join('') + '</tr>'
+
+    const subjectShortName = (subject: string) => {
+      const key = subject.trim().toLowerCase().replace(/[_-]+/g, ' ').replace(/\\s+/g, ' ')
+      const aliases: Record<string, string> = {
+        'civics': 'CIV', 'history': 'HIST', 'historia': 'HIST',
+        'geography': 'GEO', 'elimu ya dini ya kiislamu': 'EDK',
+        'kiswahili': 'KISW', 'english': 'ENGLISH', 'english language': 'ENGLISH',
+        'literature in english': 'LIT', 'physics': 'PHY', 'chemistry': 'CHEM',
+        'biology': 'BIO', 'basic mathematics': 'B/MATH',
+        'business studies': 'B/STUDIES', 'business study': 'B/STUDIES',
+        'historia ya tanzania na maadili': 'HISTORIA'
+      }
+      return aliases[key] || displaySubjectName(subject).slice(0, 10).toUpperCase()
+    }
+    const candidateRowsHtml = students.map(student => {
+      const number = String(student.exam_number || student.student_number || '—')
+      const name = String(student.student_name || student.full_name || student.name || '').trim()
+      const sex = String(student.sex || '—').toUpperCase()
+      const division = String(student.division || 'ABS').toUpperCase()
+      const points = student.points == null || student.points === '' ? '—' : String(student.points)
+      const gradeList = parseSubjects(student.subjects).map((item: any) => {
+        const grade = String(item.grade ?? '').split('|')[0].trim().toUpperCase()
+        return grade ? subjectShortName(item.subject) + ' - ' + grade : null
+      }).filter(Boolean).join(', ')
+      const candidateCell = '<strong>' + escapeHtml(number) + '</strong>' +
+        (hasCandidateNames && name ? '<span>' + escapeHtml(name.toUpperCase()) + '</span>' : '')
+      return '<tr><td class="cno">' + candidateCell + '</td>' +
+        '<td>' + escapeHtml(sex) + '</td><td>' + escapeHtml(points) + '</td>' +
+        '<td>' + escapeHtml(division) + '</td><td class="detailed-subjects">' +
+        escapeHtml(gradeList || '—') + '</td></tr>'
     }).join('')
+
+    const overallHtml = [
+      ['EXAMINATION CENTRE', schoolNumber || '—'],
+      ['TOTAL REGISTERED CANDIDATES', students.length],
+      ['TOTAL PASSED CANDIDATES', nectaPassed],
+      ['EXAMINATION CENTRE GPA', nectaGpa]
+    ].map(row => '<tr><th>' + escapeHtml(row[0]) + '</th><td>' + escapeHtml(row[1]) + '</td></tr>').join('')
+    const divisionHtml = [
+      ['REGIST', 'ABSENT', 'SAT', 'WITHHELD', 'NO-CA', 'CLEAN', 'DIV I', 'DIV II', 'DIV III', 'DIV IV', 'DIV 0'],
+      [students.length, absentCandidates, students.length - absentCandidates, '—', '—',
+        students.length - absentCandidates, total('I'), total('II'), total('III'), total('IV'), total('0')]
+    ].map((row, index) => '<tr>' + row.map(cell =>
+      '<' + (index === 0 ? 'th' : 'td') + '>' + escapeHtml(cell) + '</' + (index === 0 ? 'th' : 'td') + '>'
+    ).join('') + '</tr>').join('')
+    const subjectsHtml = nectaSubjects.map(subject =>
+      '<tr><td>' + escapeHtml(subject.name) + '</td><td>' + subject.registered +
+      '</td><td>' + subject.sat + '</td><td>—</td><td>—</td><td>' + subject.sat +
+      '</td><td>' + subject.pass + '</td><td>' + subject.gpa +
+      '</td><td>' + escapeHtml(subject.competency) + '</td></tr>'
+    ).join('')
+    const fileBase = `${schoolNumber || 'NECTA'}_${examType || 'RESULTS'}_${year || ''}`
 
     const printWindow = window.open('', '_blank')
     if (!printWindow) {
-      showToast('Ruhusu pop-up kwenye browser ili kupakua PDF.', 'error')
+      showToast('Ruhusu pop-up kwenye browser ili kufungua ukurasa wa PDF.', 'error')
       return
     }
 
-    const fileName = `${schoolNumber || 'NECTA'}-${examType || 'RESULTS'}-${year || ''}`
     printWindow.document.open()
-    printWindow.document.write(`<!doctype html>
-      <html><head><meta charset="utf-8"><title>${escapeHtml(fileName)}</title>
+    printWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(fileBase)}</title>
       <style>
-        @page{size:A4 landscape;margin:12mm}
+        @page{size:A4 portrait;margin:8mm 7mm}
         *{box-sizing:border-box}
-        body{font-family:Arial,sans-serif;color:#111;margin:0;font-size:9px}
-        h1{text-align:center;font-size:17px;margin:0 0 5px}
-        .meta{text-align:center;font-size:10px;margin:0 0 12px}
-        .summary{display:flex;gap:18px;justify-content:center;margin:0 0 12px;font-size:10px}
-        table{width:100%;border-collapse:collapse}
-        th,td{border:1px solid #333;padding:4px 5px;text-align:center;vertical-align:middle}
-        th{background:#e5e7eb;font-weight:700}
-        tbody tr:nth-child(even){background:#f3f4f6}
-        td:nth-child(2){white-space:nowrap}
-        .note{margin-top:8px;font-size:8px;color:#555}
-        @media print{thead{display:table-header-group}tr{break-inside:avoid}}
+        body{margin:0;padding:8px;font-family:'Times New Roman',Times,serif;color:#000;font-size:10px;line-height:1.2;background:#fff;font-weight:600}
+        .report-head{padding:8px 0 12px;margin-bottom:22px;text-align:left}
+        .school-name{font-size:18px;font-weight:700;color:#000;margin:0 0 18px}
+        .exam-title{display:block;background:transparent;color:#000;padding:0;font-family:'Times New Roman',Times,serif;font-size:24px;font-weight:700;letter-spacing:0;margin:0 0 20px}
+        h3{font-size:12px;font-weight:700;text-transform:uppercase;margin:15px 0 4px;color:#000;border:0;padding:0}
+        table{width:100%;border-collapse:collapse;table-layout:auto}
+        .summary{margin:0 0 34px}
+        .division-performance{width:100%;table-layout:fixed}
+        .division-summary{width:100%;table-layout:fixed}
+        .division-summary th,.division-summary td{padding:4px 2px;text-align:center;vertical-align:middle;white-space:nowrap;font-size:9px;font-variant-numeric:tabular-nums}
+        .division-performance th,.division-performance td{width:9.09%;padding:3px 1px;font-size:8px;line-height:1.15;text-align:center;white-space:normal;overflow-wrap:anywhere}
+        th,td{border:1.5px solid #000;padding:3px 2px;text-align:center;vertical-align:middle;font-weight:700;color:#000;background:#fff}
+        .summary th,.summary td{padding:3px 4px}
+        .candidate-list{width:100%;table-layout:fixed}
+        .candidate-list th{font-size:10px;font-weight:900}
+        .candidate-list td{font-size:9px;padding:2px 3px}
+        .candidate-list .cno{width:18%;text-align:left;overflow-wrap:anywhere}
+        .candidate-list .cno strong,.candidate-list .cno span{display:block;font-weight:700}
+        .candidate-list .cno span{font-size:8px;text-transform:uppercase}
+        .candidate-list td:nth-child(2){width:6%}
+        .candidate-list td:nth-child(3){width:7%}
+        .candidate-list td:nth-child(4){width:7%}
+        .candidate-list .detailed-subjects{text-align:left;font-size:8.5px;overflow-wrap:anywhere}
+        .meta{text-align:center;margin:8px 0 12px;font-size:8px}
+        .print{margin:14px auto;display:block;padding:11px 22px;background:#000;color:#fff;border:0;font-weight:700;font-size:12px}
+        @media print{.print,.print-help{display:none!important}html,body{background:#fff!important;color:#000!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}thead{display:table-header-group}tr{break-inside:avoid}*{box-shadow:none!important}}
       </style></head><body>
-      <h1>${escapeHtml(examType)} ${escapeHtml(year)} EXAMINATION RESULTS</h1>
-      <p class="meta">EXAMINATION CENTRE: ${escapeHtml(schoolNumber)}</p>
-      <div class="summary">
-        <span>TOTAL CANDIDATES: <b>${students.length}</b></span>
-        <span>DIV I: <b>${nectaDivisions.I}</b></span>
-        <span>DIV II: <b>${nectaDivisions.II}</b></span>
-        <span>DIV III: <b>${nectaDivisions.III}</b></span>
-        <span>DIV IV: <b>${nectaDivisions.IV}</b></span>
-        <span>DIV 0: <b>${nectaDivisions['0']}</b></span>
-        <span>GPA: <b>${escapeHtml(nectaGpa)}</b></span>
-      </div>
-      <table><thead><tr>${headers.map(header => '<th>' + escapeHtml(header) + '</th>').join('')}</tr></thead>
-      <tbody>${rows}</tbody></table>
-      <p class="note">Candidate names are shown only when names are available in the imported NECTA results.</p>
-      <script>window.onload=()=>setTimeout(()=>window.print(),300);</script>
+      <header class="report-head">
+        <h1 class="exam-title">${escapeHtml(String(examType || '').toUpperCase())} ${escapeHtml(year || '')} EXAMINATION RESULTS</h1>
+        <h2 class="school-name">${escapeHtml(schoolNumber || '')} MWISHO WA SHAMBA SECONDARY SCHOOL</h2>
+      </header>
+      <h3>DIVISION PERFORMANCE SUMMARY</h3>
+      <table class="summary division-summary"><colgroup><col style="width:18%"><col style="width:16.4%"><col style="width:16.4%"><col style="width:16.4%"><col style="width:16.4%"><col style="width:16.4%"></colgroup><tbody>
+        <tr><th>SEX</th><th>I</th><th>II</th><th>III</th><th>IV</th><th>0</th></tr>
+        ${genders.map(sex => '<tr><td>' + sex + '</td>' + divisions.map(div => '<td>' + count(sex, div) + '</td>').join('') + '</tr>').join('')}
+        <tr><td>T</td>${divisions.map(div => '<td>' + total(div) + '</td>').join('')}</tr>
+      </tbody></table>
+      <h3> </h3>
+      <table class="candidate-list"><thead><tr>${['CNO','SEX','AGCT','DIV','DETAILED SUBJECTS'].map(header => '<th>' + header + '</th>').join('')}</tr></thead><tbody>${candidateRowsHtml}</tbody></table>
+      <h3>Examination Centre Overall Performance</h3><table class="summary"><tbody>${overallHtml}</tbody></table>
+      <h3>Examination Centre Division Performance</h3><table class="summary division-performance"><colgroup>${Array.from({length:11}, () => '<col>').join('')}</colgroup><tbody>${divisionHtml}</tbody></table>
+      <h3>Examination Centre Subjects Performance</h3><table class="summary"><thead><tr>${['SUBJECT NAME','REG','SAT','NO-CA','W/HD','CLEAN','PASS','GPA','COMPETENCY LEVEL'].map(header => '<th>' + header + '</th>').join('')}</tr></thead><tbody>${subjectsHtml}</tbody></table>
+      <p class="meta print-help">Kwenye simu: chagua “Save as PDF / Hifadhi kama PDF” kwenye menyu ya kuchapisha.</p>
+      <button class="print" onclick="window.focus();window.print()">CHAPISHA / HIFADHI KAMA PDF</button>
       </body></html>`)
     printWindow.document.close()
+
+    // Match the school-results PDF flow: wait for layout before opening Android print.
+    const openPrintDialog = async () => {
+      if (printWindow.closed) return
+      try { await printWindow.document.fonts.ready } catch { /* use system fonts */ }
+      await new Promise<void>(resolve => {
+        printWindow.requestAnimationFrame(() => {
+          printWindow.requestAnimationFrame(() => resolve())
+        })
+      })
+      window.setTimeout(() => {
+        if (!printWindow.closed) {
+          printWindow.focus()
+          printWindow.print()
+        }
+      }, 500)
+    }
+    void openPrintDialog()
   }
 
   const getGradeColor = (grade: string) => {
