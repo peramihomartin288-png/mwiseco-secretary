@@ -68,7 +68,8 @@ export default function ViewResultDetails() {
 
       const { data: results, error: resultsError } = await resultsQuery
         .order(isNecta ? 'display_gender_order' : 'student_name', { ascending: true })
-        .order('student_name', { ascending: true, nullsFirst: false })
+        .order(isNecta ? 'display_name_order' : 'student_name', { ascending: true, nullsFirst: false })
+        .order(isNecta ? 'student_name' : 'student_number', { ascending: true, nullsFirst: false })
         .order(isNecta ? 'exam_number' : 'student_number', { ascending: true })
 
       if (resultsError) {
