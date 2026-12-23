@@ -52,65 +52,35 @@ export default function ViewResultDetails() {
       setCentreData(centre || null)
       setEditCentre(centre || {})
 
-      let resultsQuery = supabase.from(tableName).select('*').eq('exam_type', examType).eq('year', year)
-      if (!isNecta) {
+      // NECTA candidates are read from the Supabase view so the database
+      // defines the same girls-first, then boys, A-Z order for every exam/year.
+      let resultsQuery = supabase.from(isNecta ? 'results_necta_ordered' : tableName)
+        .select('*')
+        .eq('exam_type', examType)
+        .eq('year', year)
+
+      if (isNecta) {
+        resultsQuery = resultsQuery.eq('school_number', schoolNumber)
+      } else {
         if (form) resultsQuery = resultsQuery.eq('form', form)
         resultsQuery = resultsQuery.like('student_number', `${schoolNumber}/%`)
       }
+
       const { data: results, error: resultsError } = await resultsQuery
-        .order(isNecta ? 'exam_number' : 'student_name', { ascending: true })
+        .order(isNecta ? 'display_gender_order' : 'student_name', { ascending: true })
+        .order('student_name', { ascending: true, nullsFirst: false })
+        .order(isNecta ? 'exam_number' : 'student_number', { ascending: true })
+
       if (resultsError) {
         console.error('Results candidates query failed:', resultsError)
         showToast('Imeshindikana kupakia orodha ya wanafunzi: ' + resultsError.message, 'error')
         setStudents([])
         return
       }
-      let enrichedResults = results || []
 
-      // FTNA 2026 candidate names must come from the Form Two Mock 2026
-      // results, not the current student registry (which may contain promoted
-      // Form Three records or later cohort names).
-      if (isNecta && examType === 'FTNA' && year === '2026' && enrichedResults.length > 0) {
-        const candidateNumbers = enrichedResults
-          .map((row: any) => String(row.exam_number || row.student_number || '').trim())
-          .filter(Boolean)
-        const mockNameByNumber = new Map<string, string>()
-
-        for (let offset = 0; offset < candidateNumbers.length; offset += 100) {
-          const numberChunk = candidateNumbers.slice(offset, offset + 100)
-          const { data: mockRows, error: mockError } = await supabase
-            .from('results_school')
-            .select('student_number,student_name')
-            .eq('exam_type', 'Mock')
-            .eq('form', 'Form 2')
-            .eq('year', '2026')
-            .in('student_number', numberChunk)
-
-          if (mockError) {
-            console.error('FTNA 2026 Form Two Mock name lookup failed:', mockError)
-            showToast('Majina ya Mock Form Two 2026 hayakuweza kusomwa: ' + mockError.message, 'error')
-            break
-          }
-
-          for (const row of mockRows || []) {
-            const number = String(row.student_number || '').trim()
-            const name = String(row.student_name || '').trim()
-            if (number && name) mockNameByNumber.set(number, name)
-          }
-        }
-
-        enrichedResults = enrichedResults.map((row: any) => {
-          const number = String(row.exam_number || row.student_number || '').trim()
-          const mockName = mockNameByNumber.get(number) || ''
-          return {
-            ...row,
-            // Prefer the verified Mock 2026 name over any stale name in FTNA.
-            student_name: mockName,
-          }
-        })
-      }
-
-      setStudents(sortGirlsFirst(enrichedResults))
+      // Keep the database order for NECTA; school results retain the shared
+      // client-side ordering used by their existing workflow.
+      setStudents(isNecta ? (results || []) : sortGirlsFirst(results || []))
     } catch (error) {
       console.error('Unexpected error while loading results:', error)
       showToast('Hitilafu imetokea wakati wa kupakia matokeo. Tafadhali jaribu tena.', 'error')
@@ -177,10 +147,12 @@ export default function ViewResultDetails() {
     setIsSaving(false)
   }
 
-  // Filter & sort
-  const filteredStudents = sortGirlsFirst(students.filter(s => !searchTerm ||
-    (isNecta ? s.exam_number : s.student_name)?.toLowerCase().includes(searchTerm.toLowerCase())
-  ))
+  // Search without changing the database-defined NECTA order.
+  const matchingStudents = students.filter(s => !searchTerm ||
+    String((isNecta ? s.student_name || s.exam_number : s.student_name) || '')
+      .toLowerCase().includes(searchTerm.toLowerCase())
+  )
+  const filteredStudents = isNecta ? matchingStudents : sortGirlsFirst(matchingStudents)
 
   const divisionCounts = {
     I: centreData?.div_1 || 0,
