@@ -54,7 +54,7 @@ export default function ViewResultDetails() {
 
       // NECTA candidates are read from the Supabase view so the database
       // defines the same girls-first, then boys, A-Z order for every exam/year.
-      let resultsQuery = supabase.from(isNecta ? 'results_necta_ordered' : tableName)
+      let resultsQuery = supabase.from(tableName)
         .select('*')
         .eq('exam_type', examType)
         .eq('year', year)
