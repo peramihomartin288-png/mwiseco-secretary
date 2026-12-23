@@ -65,7 +65,43 @@ export default function ViewResultDetails() {
         setStudents([])
         return
       }
-      setStudents(sortGirlsFirst(results || []))
+      let enrichedResults = results || []
+
+      // NECTA stores CNO in results_necta.exam_number, while the official
+      // candidate names live in the school registry (students.full_name).
+      // Match by the exact student number; do not filter registry academic_year
+      // because the 2026 NECTA candidates are in the 2027 active registry cohort.
+      if (isNecta && enrichedResults.length > 0) {
+        const candidateNumbers = enrichedResults
+          .map((row: any) => String(row.exam_number || row.student_number || '').trim())
+          .filter(Boolean)
+        const registryByNumber = new Map<string, string>()
+        for (let offset = 0; offset < candidateNumbers.length; offset += 100) {
+          const numberChunk = candidateNumbers.slice(offset, offset + 100)
+          const { data: registryRows, error: registryError } = await supabase
+            .from('students')
+            .select('student_number,full_name')
+            .in('student_number', numberChunk)
+          if (registryError) {
+            console.error('NECTA candidate-name lookup failed:', registryError)
+            showToast('Majina ya watahiniwa hayakuweza kusomwa kutoka sajili: ' + registryError.message, 'error')
+            break
+          }
+          for (const row of registryRows || []) {
+            registryByNumber.set(String(row.student_number).trim(), String(row.full_name || '').trim())
+          }
+        }
+        enrichedResults = enrichedResults.map((row: any) => {
+          const number = String(row.exam_number || row.student_number || '').trim()
+          const registryName = registryByNumber.get(number) || ''
+          return {
+            ...row,
+            student_name: String(row.student_name || row.full_name || row.name || registryName).trim(),
+          }
+        })
+      }
+
+      setStudents(sortGirlsFirst(enrichedResults))
     } catch (error) {
       console.error('Unexpected error while loading results:', error)
       showToast('Hitilafu imetokea wakati wa kupakia matokeo. Tafadhali jaribu tena.', 'error')
